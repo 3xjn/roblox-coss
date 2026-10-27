@@ -8,13 +8,10 @@
     "src",
     "upstream",
     "LICENSE.upstream",
-    "README.md"
+    "README.md",
+    "default.project.json",
+    "scripts"
   ],
-  "peerDependencies": {
-    "@3xjn/roblox-css": "0.0.0",
-    "@3xjn/roblox-css-react": "0.0.0",
-    "@3xjn/roblox-primitives": "0.0.0"
-  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/3xjn/roblox-coss.git"
@@ -24,9 +21,32 @@
     "url": "https://github.com/3xjn/roblox-coss/issues"
   },
   "description": "Experimental Coss UI integration for React Luau and roblox-ts.",
+  "types": "./src/init.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/init.d.ts",
+      "default": "./src/init.luau"
+    },
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@3xjn/roblox-css": "github:3xjn/roblox-css#57f7ee2b55679b0e57279e84177adb8213f8923c",
+    "@3xjn/roblox-css-react": "github:3xjn/roblox-css-react#492bcde3b9dbc3922ab8df1a66eb72fcc72d3fb0",
+    "@3xjn/roblox-primitives": "github:3xjn/roblox-primitives#293846860ecb466993e68e29294966e983861f4d",
+    "@rbxts/react": "17.2.3",
+    "@types/react": "^17.0.93",
+    "@types/use-sync-external-store": "^1.7.0"
+  },
   "devDependencies": {
-    "@3xjn/roblox-css": "git+https://github.com/3xjn/roblox-css.git#c49d5525cf8091c25ace5b98a057abc1d157ce0b",
-    "@3xjn/roblox-css-react": "git+https://github.com/3xjn/roblox-css-react.git#12410d09efbdee9bbb0f4a99a169316e60651e27",
-    "@3xjn/roblox-primitives": "git+https://github.com/3xjn/roblox-primitives.git#cb79b22fc20a0c94e97686e79bce108a6166a813"
-  }
+    "@types/node": "^24.0.0",
+    "tailwind-merge": "3.7.0",
+    "typescript": "~5.8.3"
+  },
+  "scripts": {
+    "build": "node --experimental-strip-types scripts/build-component-classes.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "type": "module"
 }

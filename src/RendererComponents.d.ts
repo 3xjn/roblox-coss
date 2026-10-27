@@ -1,4 +1,4 @@
-import type React from '@rbxts/react';
+import type * as React from '@rbxts/react';
 
 export type ButtonVariant = 'default' | 'destructive' | 'destructive-outline' | 'ghost' | 'link' | 'outline' | 'secondary';
 export type ButtonSize = 'default' | 'xs' | 'sm' | 'lg' | 'xl' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg' | 'icon-xl';

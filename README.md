@@ -3,41 +3,41 @@
 An unfinished React Roblox integration of Coss components. This package is not
 ready for application use.
 
-An experimental [source build](../../examples/compiled-coss/README.md) now
+An experimental source build now
 compiles upstream Checkbox, Label, Separator, Toggle, Badge, Button, Spinner, Input, InputGroupInput,
 InputGroupText, Progress, eight selected Card parts, Field, CheckboxGroup and four registry Particles through
 TypeScript and roblox-ts. Imported native behavior still uses explicit adapters;
 arbitrary Coss modules and complete upstream APIs remain unfinished.
 
-The unchanged nested-checkbox Particle now uses [ordered anonymous flex text](../../docs/ordered-flex-text.md).
+The unchanged nested-checkbox Particle now uses ordered anonymous flex text.
 Its caption follows the control without adding a logical span. Both language
 consumers retain implicit label activation and native targets through updates.
 
-The [CheckboxGroup adapter](../../docs/checkbox-groups.md) connects the unchanged
+The CheckboxGroup adapter connects the unchanged
 group Particle to the same checkboxes. Controlled and uncontrolled arrays,
 cancelable requests and parent selection cycles have both-language native
 evidence. Group Field/form integration remains unfinished.
 
-The [Field adapter](../../docs/fields.md) shares the native input and label
+The Field adapter shares the native input and label
 bindings. Its exported control/validity aliases and unchanged name-field Particle
 have ordinary-client evidence through both languages. One text control per root
 is qualified; groups, forms and browser-specific APIs remain unfinished.
 
-The source-built [Label](../../docs/labels.md) links to controls through the
+The source-built Label links to controls through the
 shared renderer. It focuses an existing bound text input on press or activates
 an existing bound button on pointer release. Checkbox captions use that path;
 other control kinds still require a provider.
 
-The [Studio gallery](../../examples/compiled-coss/README.md#studio-gallery)
+The Studio gallery
 shows the working experimental set together, including source-built loading
 buttons, Badge variants, input groups and the badge/search particle. The older
 four-control demo remains a separate performance fixture.
 
 The main gallery now uses Coss dark mode and includes four
-[source-built Checkbox states](../../docs/static-svg-assets.md), using the
+source-built Checkbox states, using the
 existing SVG compiler/runtime through the shared image bridge.
 
-Coss [Particles](../../docs/particles.md) are also in scope for React Luau and
+Coss Particles are also in scope for React Luau and
 roblox-ts consumers. Their separate pinned registry inventory records composed
 components and dependencies; it does not yet establish working particle ports.
 
@@ -48,14 +48,14 @@ components for `CssReact.createRenderer`. They return ordinary React elements,
 without per-component mount targets, stylesheets or CSS hosts.
 
 The source-build factory now exports the five Progress components, using the
-shared [Progress adapter](../../docs/progress.md). This is not yet an export of
+shared Progress adapter. This is not yet an export of
 the older `createRendererComponents` factory. The default bar and label
 composition have native geometry/state evidence in both languages; Value's
 tabular-number styling and layout-size transitions remain gaps.
 
 The mount target's collector must use `Enum.ZIndexBehavior.Sibling` for Coss's
 disabled opacity and any rounded subtree clipping. Set that property on your
-own ScreenGui before mounting. The [React renderer setup](../react/README.md)
+own ScreenGui before mounting. The [React renderer setup](https://github.com/3xjn/roblox-css-react)
 shows the native surface; the runtime preserves application-owned settings.
 
 Render the components into that root:
@@ -94,7 +94,7 @@ Include the upstream classes and overrides in the same build. The merger follows
 Without an override, components use their existing classes directly. Input's
 override applies to the editor, while its existing wrapper remains in place.
 The InputGroup family forwards overrides to its corresponding root, addon, text
-or input. See [Tailwind setup](../tailwind/README.md) for scope and configuration.
+or input. See [Tailwind setup](https://github.com/3xjn/roblox-tailwind) for scope and configuration.
 
 Native checks cover changed/removed overrides, sizes, colors, disabled state,
 keyed control retention and input value/focus/selection retention. The emitted
@@ -215,7 +215,7 @@ item. Its child alignment uses the shared flex formatter. It adds no clipping,
 native automatic sizing, input scope or React host. The shared renderer creates
 one passive native box plus the existing paint/text resources.
 
-The [search-and-badge particle](../../docs/particles.md#search-and-badge-particle)
+The search-and-badge particle
 passed 264 native checks across all 24 variant/size combinations, type changes,
 both inline addon alignments, controlled edits, disabled state and cleanup. The
 editor retained identity and one input/delegate lease. The same sequence also
@@ -343,7 +343,7 @@ place could not be reopened. Studio 0.744.0.7441077 rendered the Button, Toggle,
 Separator and Input harness again. Separate temporary hosts verified bounded
 font shorthand selection/reset behavior and keyed-tree native identity across
 moves; those probes were removed, leaving the normal demo running. See
-[font shorthands](../../docs/font-shorthand.md) and the React package's tree
+font shorthands and the React package's tree
 contract for the exact scope and remaining limitations.
 
 The default Button renders with the actual upstream classes and theme. Empty
@@ -368,14 +368,14 @@ not establish Coss font, shaping or baseline parity. Box-shadow transitions now 
 geometry/color, and reverse from their current value with CSS shortening.
 Studio recorded intermediate pixels, unchanged bounds, focus-visible shadow
 changes and cleanup, including destruction during a run. See
-[the transition contract](../../docs/transitions.md).
+the transition contract.
 
 Disabled group opacity now renders through a bounded native CanvasGroup around
 the original TextButton. Initial disabled mount and five disable/enable cycles
 preserved the target and bounds, disabled/restored native input flags, and removed
 the group on enable. The demo has a second Coss Button to toggle this state.
 A native background pixel matched the expected 64% composite over white.
-See [group opacity](../../docs/opacity.md) for evidence and limitations.
+See group opacity for evidence and limitations.
 
 A separate temporary compiled CSS fixture exercised the generic opacity
 transition path on this same Button, including delayed steps, interruption,
@@ -423,7 +423,7 @@ In Studio 0.744.0.7441077, isolated selector styles followed empty/nonempty text
 placeholder removal/restoration, and disabled/read-only changes without replacing
 the TextBox. Controlled rejection restored accepted text without a duplicate
 edit callback. These bounded programmatic checks do not establish IME, keyboard
-or browser parity. See [editable selector states](../../docs/selectors.md).
+or browser parity. See editable selector states.
 
 The experimental text Input consumes upstream wrapper, input and size classes
 extracted with the TypeScript parser. It uses the shared CSS editable target and
@@ -452,7 +452,7 @@ controlled echo with retained caret, uncontrolled default persistence, read-only
 Backspace, disabled focus release and actual focus-visible invalid rendering.
 The native placeholder path has a small shared fallback for independent alpha;
 no input-specific replacement classes are used. See
-[editable targets](../../docs/native-controls.md#editable-targets) for evidence.
+editable targets for evidence.
 In a 220-pixel probe mount, default/small/large TextBox heights were 34/30/38;
 changing back to default restored 34 and retained uncontrolled text. The small
 size initially exposed missing class merging and was corrected with the same
@@ -469,7 +469,7 @@ This does not make standalone unstyled flow supported. The default formatter
 currently rejects its ordinary inline editor layout with
 `formatting-provider-required:inline` and retains the previous committed view.
 Consumers need a supported enclosing formatting context or provider. See the
-[particle observations](../../docs/particles.md#input-group-composition-observation).
+particle observations.
 
 This is a single-line text/search input harness. Arbitrary children/class merging,
 numeric HTML size, further input types, autofill workarounds, complete

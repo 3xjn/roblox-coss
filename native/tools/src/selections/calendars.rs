@@ -26,8 +26,20 @@ impl Sheet {
                 .get("number")
                 .map(|n| format!("week={{p[{}][0]}}", self.slot(&[n], &[])))
                 .unwrap_or_default();
+            let reset = group
+                .get("reset")
+                .map(|n| format!("reset={{p[{}][0]}}", self.slot(&[n], &[&n["hot"]])))
+                .unwrap_or_default();
             let mut plan = serde_json::Map::new();
-            for name in ["geometry", "medium", "mode", "initial", "excluded"] {
+            for name in [
+                "geometry",
+                "medium",
+                "mode",
+                "initial",
+                "excluded",
+                "startOffset",
+                "selectsToday",
+            ] {
                 if let Some(value) = group.get(name) {
                     plan.insert(name.into(), value.clone());
                 }
@@ -37,7 +49,7 @@ impl Sheet {
                 Value::Array(samples.iter().map(|s| s["decoration"].clone()).collect()),
             );
             plans.insert(id.clone(), Value::Object(plan));
-            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week}/>;}}",nav.join(",")).unwrap();
+            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week} {reset}/>;}}",nav.join(",")).unwrap();
             list.push(format!("[{id:?},{label}]"));
         }
         writeln!(self.jsx,"export const calendarExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();

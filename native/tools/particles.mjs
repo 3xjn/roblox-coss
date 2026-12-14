@@ -969,6 +969,7 @@ export async function particles(browser, faces, inventory) {
         ])
           visit(n);
         if (g.number) visit(g.number);
+        if (g.reset) visit(g.reset);
         gaps.add(
           "calendar / native font metrics, keyboard focus and CSS transitions",
         );

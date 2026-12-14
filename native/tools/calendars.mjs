@@ -241,7 +241,7 @@ export async function captureCalendars(
   attachIcons,
 ) {
   const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-calendar-(1|2|3|7|8|9|10|11|12|22|23)$/.test(id),
+    /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|22|23)$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -279,7 +279,31 @@ export async function captureCalendars(
             "utf8",
           );
           const spec = await defaults(page, source);
+          let reset, startOffset, selectsToday;
+          if (source.includes("month={month}")) {
+            const button = page.locator("main > div > button");
+            const root = await page.locator("main > div").evaluate(inspect);
+            reset = relative(await button.evaluate(inspect), root);
+            await button.hover();
+            await settle(page);
+            reset.hot = await button.evaluate(inspect);
+            startOffset = Number(
+              source.match(/selectedDay = addDays\(today, (-?\d+)\)/)[1],
+            );
+            if (spec.initial.length !== 1 || spec.initial[0] !== startOffset)
+              throw Error("Unexpected controlled month seed");
+            await button.click();
+            await settle(page);
+            const current = page.locator("td[data-today]");
+            selectsToday =
+              (await current.getAttribute("data-selected")) !== null;
+            if (selectsToday !== source.includes("setDate(today)"))
+              throw Error("Unexpected reset behavior");
+          }
           const row = (rows[id] = {
+            reset,
+            startOffset,
+            selectsToday,
             ...spec,
             ...(await measure(page, id, inspect, attachIcons)),
           });

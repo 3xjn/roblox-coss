@@ -51,7 +51,7 @@ local function tap(n)
 	task.wait(0.055)
 	clicks += 1
 end
-assert(#demos == 11)
+assert(#demos == 13)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -77,6 +77,19 @@ for _, viewport in { 1024, 390, 700 } do
 			local host = gui:WaitForChild("Host", 3)
 			local month = find(host, "Month1")
 			local title = find(month, "Heading")
+			if no == 15 or no == 16 then
+				assert(title.Text == "November 2026", id .. " initial month")
+				local selected = find(month, "Cell16")
+				assert(selected.Text == "16" and selected.BackgroundTransparency < 0.01)
+				local reset = find(host, "Reset")
+				assert(reset.Text == (if no == 15 then "Current month" else "Today"))
+				tap(reset)
+				assert(title.Text == "December 2026", id .. " reset")
+				assert((selected.BackgroundTransparency < 0.01) == (no == 16), id .. " reset selection")
+				tap(find(host, "Previous"))
+				assert((selected.BackgroundTransparency < 0.01) == (no == 15), id .. " previous selection")
+				tap(reset)
+			end
 			assert(title.Text == "December 2026", id .. " caption " .. title.Text)
 			local function day(d)
 				return assert(month:FindFirstChild("Cell" .. (d + 2), true), id .. " " .. viewport .. " missing day " .. d)
@@ -121,7 +134,7 @@ for _, viewport in { 1024, 390, 700 } do
 					)
 				end
 			else
-				assert(marked(14), id .. " initial")
+				assert(marked(14) == (no ~= 15), id .. " initial")
 				tap(day(18))
 				assert(marked(18) and not marked(14), id .. " change")
 				tap(day(18))

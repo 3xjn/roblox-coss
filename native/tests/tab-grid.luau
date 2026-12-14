@@ -177,7 +177,8 @@ for name in items do
 	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
 	elseif calendars then
-		assert(canvas[name]:FindFirstChild("Today",true),name)
+		local controlled = name == "p-calendar-15" or name == "p-calendar-16"
+		assert(canvas[name]:FindFirstChild(if controlled then "Reset" else "Today", true), name)
 	elseif avatars then
 		assert(canvas[name]:FindFirstChild("avatar-image",true) or canvas[name]:FindFirstChild("avatar-fallback",true),name)
 	elseif actions then

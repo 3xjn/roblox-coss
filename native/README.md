@@ -10,7 +10,9 @@ It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
 ## Calendars
 
-The Calendars section compiles upstream examples 1–3, 7–12 and 22–23.
+The Calendars section compiles upstream examples 1–3, 7–12, 15–16 and 22–23.
+The reset buttons use the upstream month offset and selection behavior.
+“Current month” preserves the selected date while “Today” replaces it.
 Chromium navigates the original DayPicker to collect the initial selection,
 including dates outside the visible month. It measures the day grid,
 week headers, navigation and per-state CSS for each breakpoint. The native
@@ -22,6 +24,11 @@ December 14, 2026 in both runtimes for reproducible screenshots and checks.
 Run `stud exec -p dist/native.rbxlx --play --timeout 150s tests/calendars.luau`
 for selection and navigation. Use `node tools/tab-grid.mjs darkwide calendars`
 and `node tools/tab-grid.mjs darkwide calendar-pages` for browser comparisons.
+For targeted checks, `node tools/tab-grid.mjs all calendars p-calendar-15 p-calendar-16`
+compares only the requested examples across all four modes. Subsets have their
+own output folders. Each summary counts exact matches and reports the case
+with the most pixels differing by more than 10 RGB levels in any channel.
+A successful run means the comparison finished, not that its images match.
 Keyboard traversal, focus paint, strike widths and transition timing still
 need parity checks.
 

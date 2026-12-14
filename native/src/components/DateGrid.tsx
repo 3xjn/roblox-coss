@@ -25,6 +25,8 @@ export interface CalendarPlan {
   medium?: Layout;
   mode: "single" | "multiple" | "range";
   initial: number[];
+  startOffset?: number;
+  selectsToday?: boolean;
   excluded?: { weekdays: number[]; intervals: number[][] };
   decorations: Marker[];
 }
@@ -146,6 +148,23 @@ function ArrowButton({
     </textbutton>
   );
 }
+function ResetButton({ s, go }: { s: Rule; go: () => void }) {
+  const { over, change } = useHover();
+  return (
+    <textbutton
+      key="Reset"
+      {...colors(s, over)}
+      {...label(s, over)}
+      AutoButtonColor={false}
+      Position={s.pos}
+      Size={s.size}
+      Change={change}
+      Event={{ Activated: go }}
+    >
+      <Decor s={s} />
+    </textbutton>
+  );
+}
 const Day = React.memo(function ({
   name,
   s,
@@ -220,6 +239,7 @@ export function DateGrid({
   weekdays,
   title,
   arrows,
+  reset,
   week,
 }: {
   onSelect?: (d: DateTime) => void;
@@ -229,6 +249,7 @@ export function DateGrid({
   weekdays: Rule[];
   title: Rule;
   arrows: Arrow[];
+  reset?: Rule;
   week?: Rule;
 }) {
   const below = React.useContext(BelowMd);
@@ -240,8 +261,13 @@ export function DateGrid({
       DateTime.fromUniversalTime(d.Year, d.Month, d.Day).UnixTimestamp / seconds
     );
   }, [fixed]);
-  const date = DateTime.fromUnixTimestamp(today * seconds).ToUniversalTime();
-  const [month, navigate] = React.useState(date.Year * 12 + date.Month - 1);
+  function monthOf(day: number) {
+    const date = DateTime.fromUnixTimestamp(day * seconds).ToUniversalTime();
+    return date.Year * 12 + date.Month - 1;
+  }
+  const [month, navigate] = React.useState(() =>
+    monthOf(today + (plan.startOffset ?? 0)),
+  );
   const [selection, update] = React.useState(() =>
     plan.initial.map((i) => today + i),
   );
@@ -258,9 +284,21 @@ export function DateGrid({
     <frame
       key="Calendar"
       LayoutOrder={order}
-      Size={UDim2.fromOffset(g.width, g.height)}
+      Size={UDim2.fromOffset(
+        g.width,
+        reset ? reset.pos.Y.Offset + reset.size.Y.Offset : g.height,
+      )}
       BackgroundTransparency={1}
     >
+      {reset && (
+        <ResetButton
+          s={reset}
+          go={() => {
+            navigate(monthOf(today));
+            if (plan.selectsToday) update([today]);
+          }}
+        />
+      )}
       <ArrowButton
         name="Previous"
         arrow={arrows[0]}

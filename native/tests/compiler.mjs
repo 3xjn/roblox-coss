@@ -97,15 +97,27 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     10: [0, 3],
     11: [0],
     12: [0],
+    15: [-28],
+    16: [-28],
     22: [0, 25],
     23: [0, 48],
   };
   for (const [mode, entries] of Object.entries(data)) {
     const compact = mode.endsWith("compact");
-    assert.equal(Object.keys(entries).length, 11);
+    assert.equal(Object.keys(entries).length, Object.keys(expected).length);
     for (const [number, days] of Object.entries(expected)) {
       const calendar = entries["p-calendar-" + number];
       assert.deepEqual(calendar.initial, days);
+      if (+number === 15 || +number === 16) {
+        assert.equal(calendar.startOffset, -28);
+        assert.equal(calendar.selectsToday, +number === 16);
+        assert.equal(
+          calendar.reset.text,
+          +number === 16 ? "Today" : "Current month",
+        );
+        assert.equal(calendar.reset.y, calendar.geometry.height + 8);
+        assert.ok(calendar.reset.hot);
+      }
       assert.equal(calendar.geometry.outside, +number < 22);
       assert.equal(
         calendar.geometry.dx,

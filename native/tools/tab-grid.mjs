@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chromium } from "playwright-core";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -5,6 +6,31 @@ import { browserBundle, documentHTML, fonts } from "./browser.mjs";
 import { previewProps } from "./routes.mjs";
 import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
+// Keep Studio captures serial and preserve per-mode artifacts on failures.
+if (mode === "all") {
+  for (const variant of [
+    "darkwide",
+    "lightwide",
+    "darkcompact",
+    "lightcompact",
+  ]) {
+    try {
+      const output = execFileSync(
+        process.execPath,
+        [process.argv[1], variant, ...process.argv.slice(3)],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+      console.log(output.trim().split("\n").at(-1));
+    } catch (error) {
+      console.error(
+        variant,
+        error.stderr?.toString().slice(-1200) || error.message,
+      );
+      process.exitCode = 1;
+    }
+  }
+  process.exit();
+}
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
 const calendars = ["calendars", "calendar-pages"].includes(process.argv[3]);
@@ -68,6 +94,7 @@ const fields =
     "input-groups",
     "field-states",
   ].includes(process.argv[3]);
+const requested = new Set(process.argv.slice(4));
 const names = Object.keys(
   (calendars
     ? JSON.parse(readFileSync("dist/calendars.json"))[mode]
@@ -157,7 +184,13 @@ const names = Object.keys(
                       : /^p-tabs-\d+$/
                   ).test(n),
   )
+  .filter((name) => !requested.size || requested.has(name))
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+if (!names.length || (requested.size && names.length !== requested.size))
+  throw Error(
+    "Missing examples in grid: " +
+      [...requested].filter((id) => !names.includes(id)).join(", "),
+  );
 const captures = replay
   ? JSON.parse(readFileSync("dist/toggle-groups.json"))[mode]
   : undefined;
@@ -273,7 +306,18 @@ const left = 184,
   top = replay || checks || folds ? 66 : 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
-const out = "dist/" + folder + "/" + mode;
+const out =
+  "dist/" +
+  folder +
+  "/" +
+  mode +
+  (requested.size
+    ? "/subset-" +
+      createHash("sha256")
+        .update(JSON.stringify(names))
+        .digest("hex")
+        .slice(0, 16)
+    : "");
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
@@ -543,7 +587,17 @@ try {
   );
   writeFileSync(out + "/diff.png", Buffer.from(result.png, "base64"));
   writeFileSync(out + "/report.json", JSON.stringify(result.report, null, 2));
-  console.log(result.report);
+  const diffs = Object.entries(result.report).sort(
+    (a, b) => b[1].over10 - a[1].over10,
+  );
+  console.log(
+    JSON.stringify({
+      out,
+      cases: diffs.length,
+      exact: diffs.filter(([, d]) => !d.changed).length,
+      largestDifferenceOver10: diffs[0],
+    }),
+  );
 } finally {
   await browser.close();
 }

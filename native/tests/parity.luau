@@ -36,6 +36,24 @@ local function click(node)
     mouse:SendMouseButton(p,Enum.UserInputType.MouseButton1,false,0)
     task.wait(.3)
 end
+local function checkChildren(parent,refs,key)
+    if #refs==0 then return end
+    local children={}
+    for _,node in parent:GetChildren() do
+        if node:IsA("GuiObject") then children[node.LayoutOrder+1]=node end
+    end
+    for i,ref in refs do
+        local path=key.."["..i.."]"
+        local node=assert(children[i],path)
+        local p=node.AbsolutePosition-parent.AbsolutePosition
+        compare(path..".x",p.X,ref.x,0.51)
+        compare(path..".y",p.Y,ref.y,0.51)
+        compare(path..".width",node.AbsoluteSize.X,ref.width,0.51)
+        compare(path..".height",node.AbsoluteSize.Y,ref.height,0.51)
+        if ref.text~="" then assert(node.Text==ref.text,path) end
+        checkChildren(node,ref.children,path)
+    end
+end
 local function verify()
     for _,mode in {"darkwide","lightwide","lightcompact","darkcompact","darkwide"} do
         local wide=mode:find("wide")~=nil
@@ -67,6 +85,7 @@ local function verify()
             compare(key..".height",node.AbsoluteSize.Y,ref.height,0.1)
             compare(key..".alpha",1-node.BackgroundTransparency,ref.bg[4]*ref.opacity/255,0.001)
             assert(node.Text==ref.text and node.Interactable~=ref.disabled,key)
+            checkChildren(node,ref.children,key)
             for i,ch in {"R","G","B"} do
                 compare(key..ch,node.BackgroundColor3[ch]*255,ref.bg[i],0.1)
             end

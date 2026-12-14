@@ -24,7 +24,7 @@ test("pinned registry accounts for each example and distinguishes generation fro
   const literals = Object.entries(inventory.examples).filter(
     ([, item]) => item.literalControl,
   );
-  assert.equal(literals.length, 25);
+  assert.equal(literals.length, 41);
   assert.equal(inventory.examples["p-button-17"].literalControl, undefined);
   for (const [name, { literalControl }] of literals) {
     assert.ok(jsx.includes('name="' + name + '"'));
@@ -59,6 +59,20 @@ test("pinned registry accounts for each example and distinguishes generation fro
   for (const mode of ["dark", "light"]) {
     const wide = captures[mode + "wide"],
       mobile = captures[mode + "compact"];
+    for (const key of [mode + "wide", mode + "compact"]) {
+      const current = captures[key];
+      const { defaultButton: base, body } = read("styles")[key];
+      assert.ok(body.bg[3] > 0, "missing application background");
+      const generated = current["p-button-1"].control.style;
+      for (const prop of ["bg", "text", "radius"])
+        assert.deepEqual(base[prop], generated[prop]);
+      const item = current["p-button-30"];
+      assert.ok(item.control.children[1].runs.length > 0);
+      assert.equal(
+        item.hover.children[1].bounds[0] - item.control.children[1].bounds[0],
+        2,
+      );
+    }
     for (const id of ["p-alert-dialog-1", "p-alert-dialog-2"]) {
       assert.equal(wide[id].viewport.style.anchor, 0.25);
       assert.equal(mobile[id].viewport.style.anchor, 1);

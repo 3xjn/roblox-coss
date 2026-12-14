@@ -6,6 +6,8 @@ import { Scanner } from "@tailwindcss/oxide";
 import { resolve } from "node:path";
 import { discover, probes } from "./classes.mjs";
 import { particles } from "./particles.mjs";
+import { fonts, themeSheet } from "./browser.mjs";
+import { source } from "./registry.mjs";
 
 const ui = resolve("../upstream");
 const sources = (await readdir(ui)).filter((f) => f.endsWith(".tsx"));
@@ -17,14 +19,8 @@ const candidates = new Scanner({}).scanFiles(
 );
 if (!candidates.includes("sm:size-4"))
   throw Error("Missing Tailwind utility candidates");
-// The published dark documentation theme uses 96% for both blends.
-// Pin those two tokens here so the upstream snapshot stays unchanged.
-const sheet = `@import "tailwindcss" source(none);
-@import "../upstream/theme.css";
-.dark {
-  --background: color-mix(in srgb, var(--color-neutral-950) 96%, var(--color-white));
-  --popover: color-mix(in srgb, var(--background) 96%, var(--color-white));
-}`;
+const inventory = source();
+const sheet = themeSheet();
 const config = { base: process.cwd(), onDependency() {} };
 const inline = await discover(sheet, config);
 const tw = await compile(sheet, config);
@@ -49,43 +45,13 @@ const bundle = await build({
   },
   define: { "process.env.NODE_ENV": '"production"' },
 });
-// Use Studio's installed faces for text-dependent browser measurements.
-let fontDir = process.env.ROBLOX_FONT_DIR;
-if (!fontDir && process.env.LOCALAPPDATA) {
-  const versions = resolve(process.env.LOCALAPPDATA, "Roblox/Versions");
-  for (const version of await readdir(versions)) {
-    const path = resolve(versions, version, "content/fonts");
-    if (
-      (await readdir(path).catch(() => [])).includes("BuilderSans-Medium.otf")
-    ) {
-      fontDir = path;
-      break;
-    }
-  }
-}
-if (!fontDir)
-  throw Error("Set ROBLOX_FONT_DIR to Studio's content/fonts directory");
-let faces = "";
-for (const [weight, name] of [
-  [400, "Regular"],
-  [500, "Medium"],
-  [700, "Bold"],
-]) {
-  const bytes = await readFile(
-    resolve(fontDir, "BuilderSans-" + name + ".otf"),
-  );
-  faces +=
-    "@font-face{font-family:BuilderSans;font-weight:" +
-    weight +
-    ";src:url(data:font/otf;base64," +
-    bytes.toString("base64") +
-    ")}";
-}
+
+const faces = await fonts();
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL ?? "chrome",
 });
 try {
-  const captures = await particles(browser, faces);
+  const captures = await particles(browser, faces, inventory);
   const themes = {};
   for (const [name, width] of [
     ["compact", 639],
@@ -331,6 +297,16 @@ try {
   await writeFile("dist/styles.json", JSON.stringify(themes, null, 2));
   const test = await readFile("tests/parity.luau", "utf8");
   const parity = structuredClone(themes);
+  function childBoxes(parent) {
+    return parent.children.map((node) => ({
+      x: node.bounds[0] - parent.bounds[0],
+      y: node.bounds[1] - parent.bounds[1],
+      width: node.bounds[2],
+      height: node.bounds[3],
+      text: node.text,
+      children: childBoxes(node),
+    }));
+  }
   for (const [mode, examples] of Object.entries(captures)) {
     const controls = (parity[mode].controls = {});
     for (const [name, { control }] of Object.entries(examples)) {
@@ -343,6 +319,7 @@ try {
         opacity,
         disabled: control.disabled,
         text: control.text,
+        children: childBoxes(control),
       };
     }
   }

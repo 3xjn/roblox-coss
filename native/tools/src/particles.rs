@@ -32,12 +32,48 @@ impl Template<'_> {
         s["flex"] = json!(s["display"] == "flex");
         style(self.styles, &s, "registry", "utilities");
         layout(self.styles, &s);
+        if let Some(inline) = s.get("inline") {
+            writeln!(self.styles, "inline:{{position: UDim2.fromOffset({},{}),hover: UDim2.fromOffset({},{}), runs:{} as number[][]}},",
+                inline["x"],inline["y"],inline["hx"],inline["hy"],inline["runs"]).unwrap();
+        } else {
+            self.styles.push_str("inline:undefined,");
+        }
         let enter = &s["enter"];
         writeln!(self.styles,"order:{order},stretch:{stretch},maxWidth:{},topRule:{},bottomRadius:new UDim(0,{}),anchor:{},startScale:{},startY:{} }},",
  s["maxWidth"],if top_only{src["border"].as_f64().unwrap()}else{0.},
  s["bottomRadius"],s["anchor"].as_f64().unwrap_or(0.),
  enter["scale"].as_f64().unwrap_or(1.),enter["dy"].as_f64().unwrap_or(0.)).unwrap();
         id
+    }
+    // Literal-size controls have no runtime constraints on their content.
+    // Lower flex gaps, negative margins and anonymous text boxes into
+    // parent-relative offsets for each breakpoint and hover state.
+    fn inline_children(&mut self, parent: &Value, hot: &Value, out: &mut String) {
+        let children = parent["children"].as_array().unwrap();
+        let hovered = hot["children"].as_array().unwrap();
+        assert_eq!(children.len(), hovered.len(), "hover changed structure");
+        for (i, (n, h)) in children.iter().zip(hovered).enumerate() {
+            assert_eq!(n["tag"], h["tag"]);
+            let relative = |node: &Value, p: &Value, axis: usize| {
+                (node["bounds"][axis].as_f64().unwrap() - p["bounds"][axis].as_f64().unwrap())
+                    .round()
+            };
+            let mut s = n["style"].clone();
+            s["inline"] = json!({
+              "x":relative(n,parent,0),"y":relative(n,parent,1),
+              "hx":relative(h,hot,0),"hy":relative(h,hot,1),
+              "runs":n.get("runs").cloned().unwrap_or(json!([]))
+            });
+            let id = self.emit_style(&s, i, false);
+            writeln!(
+                out,
+                "<Inline key=\"{i}\" name={{{}}} s={{p[{id}]}} text={{{}}}>",
+                n["slot"], n["text"]
+            )
+            .unwrap();
+            self.inline_children(n, h, out);
+            out.push_str("</Inline>\n");
+        }
     }
     fn node(&mut self, n: &Value, order: usize, stretch: bool) {
         let slot = n["slot"].as_str().unwrap();
@@ -108,7 +144,7 @@ impl Template<'_> {
 }
 pub fn compile(examples: &Value, styles: &mut String) -> String {
     styles.push_str("particles:[\n");
-    let mut t=Template{styles,id:0,jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control} from '../Compiled';\n")};
+    let mut t=Template{styles,id:0,jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline} from '../Compiled';\n")};
     let mut rows = String::new();
     for (name, example) in examples.as_object().expect("missing reference theme") {
         if let Some(node) = example.get("control") {
@@ -119,7 +155,9 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             let press = example
                 .get("press")
                 .map_or(hover, |n| t.emit_style(&n["style"], 0, false));
-            writeln!(rows,"[{name:?},<Control name={name:?} s={{p[{base}]}} hover={{p[{hover}]}} press={{p[{press}]}} text={{{}}} button={{{}}} disabled={{{}}}/>],",node["text"],node["tag"]=="button",node["disabled"]).unwrap();
+            writeln!(rows,"[{name:?},<Control name={name:?} s={{p[{base}]}} hover={{p[{hover}]}} press={{p[{press}]}} text={{{}}} button={{{}}} disabled={{{}}}>",node["text"],node["tag"]=="button",node["disabled"]).unwrap();
+            t.inline_children(node, example.get("hover").unwrap_or(node), &mut rows);
+            rows.push_str("</Control>],\n");
             continue;
         }
         let trigger = &example["trigger"];

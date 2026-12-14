@@ -7,6 +7,7 @@ export const revision = "30e2d2bc4fdfa71087dd9d14cb309323023e7fd2";
 const checkout = resolve("tools/target", revision);
 export const registry = resolve(checkout, "apps/ui/registry/default");
 export const globals = resolve(checkout, "packages/ui/src/styles/globals.css");
+export const app = resolve(checkout, "apps/ui");
 const dirs = ["ui", "particles", "hooks", "lib", "base-ui"].map(
   (x) => "apps/ui/registry/default/" + x,
 );
@@ -14,6 +15,8 @@ const paths = [
   ...dirs,
   "packages/ui/src/styles",
   "apps/ui/app/globals.css",
+  "apps/ui/lib/utils.ts",
+  "apps/ui/registry/default/chat-demo/chat-demo-emoji.ts",
   "LICENSE",
 ];
 function git(...args) {
@@ -33,20 +36,39 @@ function literalControl(ast) {
   if (!ts.isReturnStatement(stmt) || !stmt.expression) return;
   let root = stmt.expression;
   while (ts.isParenthesizedExpression(root)) root = root.expression;
-  if (!ts.isJsxElement(root) || !root.children.every(ts.isJsxText)) return;
+  if (!ts.isJsxElement(root)) return;
   const tag = root.openingElement.tagName.getText(ast);
   if (!["Button", "Badge"].includes(tag)) return;
-  if (
-    root.openingElement.attributes.properties.every(
-      (a) =>
-        ts.isJsxAttribute(a) &&
-        ["className", "size", "variant", "disabled"].includes(
-          a.name.getText(ast),
-        ) &&
-        (!a.initializer || ts.isStringLiteral(a.initializer)),
+  function staticChild(node) {
+    if (ts.isJsxText(node)) return true;
+    if (!ts.isJsxSelfClosingElement(node) && !ts.isJsxElement(node))
+      return false;
+    const open = ts.isJsxElement(node) ? node.openingElement : node;
+    const name = open.tagName.getText(ast);
+    if (
+      node !== root &&
+      !["span", "div", "h3", "p", "Kbd", "KbdGroup", "Badge"].includes(name) &&
+      !name.endsWith("Icon")
     )
-  )
-    return tag;
+      return false;
+    return (
+      open.attributes.properties.every(
+        (a) =>
+          ts.isJsxAttribute(a) &&
+          [
+            "className",
+            "size",
+            "variant",
+            "disabled",
+            "aria-hidden",
+            "aria-label",
+          ].includes(a.name.getText(ast)) &&
+          (!a.initializer || ts.isStringLiteral(a.initializer)),
+      ) &&
+      (ts.isJsxSelfClosingElement(node) || node.children.every(staticChild))
+    );
+  }
+  if (staticChild(root)) return tag;
 }
 
 export function source() {
@@ -64,6 +86,9 @@ export function source() {
       revision,
     );
     git("checkout", "--detach", revision);
+  }
+  if (paths.some((p) => !existsSync(resolve(checkout, p)))) {
+    git("sparse-checkout", "set", "--no-cone", ...paths.map((p) => "/" + p));
   }
   if (
     git("rev-parse", "HEAD") !== revision ||

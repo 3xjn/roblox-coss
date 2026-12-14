@@ -1,10 +1,10 @@
 # Native Coss gallery
 
 This project contains React Roblox TypeScript controls. The registry compiler
-generates both AlertDialog examples, PreviewCard and 25 text-only Badge
+generates both AlertDialog examples, PreviewCard and 41 static Badge
 and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
-`upstream` directory for theme and browser reference components.
+`upstream` directory for browser reference components.
 The game loads React Roblox, the generated style tables and the native controls.
 It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
@@ -27,6 +27,32 @@ pass `dark={false}` for the light theme. Parent layouts own spacing and order.
 The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
 
+## Customize the theme
+
+Edit `theme.css` and run `npm run place`. The build appends this stylesheet
+to the pinned Coss app styles for generated examples, handwritten control
+probes and inline Tailwind utilities. To use a different theme file, set
+`COSS_THEME` to its path before building. For example, these overrides change
+the primary button and badge colors and the radius scale.
+
+```css
+:root {
+  --radius: 0.75rem;
+  --primary: var(--color-emerald-700);
+  --primary-foreground: white;
+}
+.dark {
+  --primary: var(--color-emerald-400);
+  --primary-foreground: var(--color-emerald-950);
+}
+```
+
+Use semantic utilities such as `bg-primary text-primary-foreground rounded-lg`
+for inline components that should follow these tokens. Literal colors such as
+`bg-red-500` stay fixed. Theme selection at runtime switches precompiled light
+and dark styles. Class or CSS edits require a rebuild. Untokenized native
+properties and unsupported CSS effects cannot be changed through this file.
+
 ## Gallery coverage
 
 The first build fetches the pinned cosscom/ui revision in `tools/registry.mjs`
@@ -38,6 +64,14 @@ classes, then captures the rendered trees in Chromium at 390 and 1024 px
 with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
+
+Run `npm run references` for all 531 initial-state browser trees and PNGs,
+or `npm run references -- p-button-1 p-calendar-1` for a subset. The full
+run writes `dist/references/index.json` with the revision, render errors
+and blocked resource requests. Each mode has a separate directory. The
+runner freezes the date, uses UTC and en-US, and blocks external requests.
+Image-dependent examples can show fallbacks. Captures use the project theme
+and Studio fonts. The report is separate from native compiler coverage.
 
 Check `dist/coverage.json` for captured modes and detected CSS gaps. An empty
 mode list means the example has no compiler driver yet. Captures do not

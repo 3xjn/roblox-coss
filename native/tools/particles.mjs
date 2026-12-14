@@ -1,9 +1,6 @@
-import { build } from "esbuild";
-import { compile } from "@tailwindcss/node";
-import { Scanner } from "@tailwindcss/oxide";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { resolve } from "node:path";
-import { globals, registry, source } from "./registry.mjs";
+import { writeFileSync, mkdirSync } from "node:fs";
+
+import { browserBundle, documentHTML } from "./browser.mjs";
 
 // Only interaction drivers belong here. The real browser tree supplies children,
 // text, slot names, sizes, action order and variants.
@@ -40,11 +37,6 @@ function inspect(el) {
           );
     const rect = node.getBoundingClientRect();
     const slot = node.dataset.slot ?? node.localName;
-    if (
-      children.length &&
-      [...node.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim())
-    )
-      throw Error("Mixed flow at " + slot);
     const style = {
       bg: rgba(c.backgroundColor),
       text: rgba(c.color),
@@ -84,6 +76,16 @@ function inspect(el) {
       bottom: px("borderBottomWidth"),
     };
     const unsupported = [];
+    for (const pseudo of ["::before", "::after"]) {
+      const ps = getComputedStyle(node, pseudo);
+      if (
+        !["none", "normal"].includes(ps.content) &&
+        (ps.animationName !== "none" ||
+          parseFloat(ps.borderLeftWidth) ||
+          ps.backgroundColor !== "rgba(0, 0, 0, 0)")
+      )
+        unsupported.push(pseudo + " decoration");
+    }
     if (c.textDecorationLine !== "none")
       unsupported.push("text-decoration-line");
     let text = children.length ? "" : node.textContent.trim();
@@ -116,12 +118,84 @@ function inspect(el) {
       style,
       unsupported,
       bounds: [rect.x, rect.y, rect.width, rect.height],
-      children: children.map(visit),
+      children: !children.length
+        ? []
+        : [...node.childNodes].flatMap((child) => {
+            if (children.includes(child)) return [visit(child)];
+            if (child.nodeType !== 3 || !child.textContent.trim()) return [];
+            const range = document.createRange();
+            range.selectNodeContents(child);
+            const r = range.getBoundingClientRect();
+            return [
+              {
+                slot: "text",
+                tag: "#text",
+                text: child.textContent.trim(),
+                children: [],
+                unsupported: [],
+                bounds: [r.x, r.y, r.width, r.height],
+                style: {
+                  ...style,
+                  width: r.width,
+                  height: r.height,
+                  bg: [0, 0, 0, 0],
+                  border: 0,
+                  sides: [0, 0, 0, 0],
+                  radius: 0,
+                  bottomRadius: 0,
+                  x: 0,
+                  y: 0,
+                  pr: 0,
+                  pb: 0,
+                  display: "inline",
+                },
+              },
+            ];
+          }),
     };
   }
   return visit(el);
 }
 
+async function attachIcons(popup, card) {
+  const icons = await popup.locator("svg").evaluateAll(async (nodes) =>
+    Promise.all(
+      nodes.map(async (svg) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = svg.clientWidth;
+        canvas.height = svg.clientHeight;
+        const ctx = canvas.getContext("2d");
+        const image = new Image();
+        image.src =
+          "data:image/svg+xml," +
+          encodeURIComponent(new XMLSerializer().serializeToString(svg));
+        await image.decode();
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const runs = [];
+        for (let y = 0; y < canvas.height; y++)
+          for (let x = 0; x < canvas.width; ) {
+            const start = x,
+              alpha = pixels[4 * (y * canvas.width + x) + 3];
+            do {
+              x++;
+            } while (
+              x < canvas.width &&
+              pixels[4 * (y * canvas.width + x) + 3] === alpha
+            );
+            if (alpha) runs.push([start, y, x - start, alpha]);
+          }
+        if (!runs.length) throw Error("Empty SVG");
+        return runs;
+      }),
+    ),
+  );
+  function attach(node) {
+    if (node.tag === "svg") node.runs = icons.shift();
+    node.children.forEach(attach);
+  }
+  attach(card);
+}
 async function captureLiterals(page, ids, result, key) {
   await page.locator("[data-example]").last().waitFor();
   await page.evaluate(() => document.fonts.ready);
@@ -131,15 +205,18 @@ async function captureLiterals(page, ids, result, key) {
   });
   const snap = async (el) => {
     await el.evaluate((node) => {
-      for (const anim of node.getAnimations()) anim.finish();
+      for (const anim of node.getAnimations({ subtree: true })) {
+        if (anim.effect.getTiming().iterations !== Infinity) anim.finish();
+      }
     });
     return el.evaluate(inspect);
   };
   for (const id of ids) {
     const el = page.locator('[data-example="' + id + '"] > *');
     const control = await snap(el);
-    if (control.children.length || !["button", "span"].includes(control.tag))
+    if (!["button", "span"].includes(control.tag))
       throw Error("Unhandled literal " + id);
+    if (control.children.length) await attachIcons(el, control);
     result[id] = { control };
     if (control.tag === "button" && !control.disabled) {
       await el.hover();
@@ -152,8 +229,7 @@ async function captureLiterals(page, ids, result, key) {
   }
 }
 
-export async function particles(browser, faces) {
-  const inventory = source();
+export async function particles(browser, faces, inventory) {
   const examples = Object.keys(inventory.examples).filter((n) =>
     Object.keys(drivers).some((d) => n.startsWith("p-" + d + "-")),
   );
@@ -161,35 +237,10 @@ export async function particles(browser, faces) {
     (n) => inventory.examples[n].literalControl,
   );
   const all = [...examples, ...literals];
-  const bundle = await build({
-    tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
-    stdin: {
-      contents: `import {createRoot} from "react-dom/client";
- ${all.map((n, i) => "import P" + i + ' from "@/registry/default/particles/' + n + '"').join(";\n")}
- const items={${all.map((n, i) => JSON.stringify(n) + ":P" + i).join(",")}};
- const Demo=items[window.particle];createRoot(document.querySelector("main")).render(Demo?<Demo/>:window.literals.map(id=>{const Item=items[id];return <div key={id} data-example={id} style={{padding:4}}><Item/></div>}));`,
-      loader: "tsx",
-      resolveDir: process.cwd(),
-    },
-    bundle: true,
-    write: false,
-    metafile: true,
-    jsx: "automatic",
-    alias: { "@/registry/default": registry },
-    define: { "process.env.NODE_ENV": '"production"' },
-  });
-  const inputs = Object.keys(bundle.metafile.inputs).filter((x) =>
-    resolve(x).startsWith(registry),
+  const { css, code } = await browserBundle(
+    all,
+    ` const Demo=items[window.particle];createRoot(document.querySelector("main")).render(Demo?<Demo/>:window.literals.map(id=>{const Item=items[id];return <div key={id} data-example={id} style={{padding:4}}><Item/></div>}));`,
   );
-  const scanner = new Scanner({});
-  const candidates = scanner.scanFiles(
-    inputs.map((f) => ({ content: readFileSync(f, "utf8"), extension: "tsx" })),
-  );
-  const tw = await compile(readFileSync(globals, "utf8"), {
-    base: process.cwd(),
-    onDependency() {},
-  });
-  const css = tw.build(candidates);
   const result = {};
   mkdirSync("dist/particles", { recursive: true });
   for (const [size, width] of [
@@ -210,14 +261,7 @@ export async function particles(browser, faces) {
         try {
           page.setDefaultTimeout(4000);
           page.on("pageerror", (e) => console.error(name, e));
-          await page.setContent(
-            '<!doctype html><html class="' +
-              mode +
-              '"><style>' +
-              faces +
-              css +
-              "html{--font-sans:BuilderSans;font-family:BuilderSans;background:var(--background);color:var(--foreground)}</style><main></main></html>",
-          );
+          await page.setContent(documentHTML(mode, faces, css));
           await page.evaluate(
             ([n, ids]) => {
               window.particle = n;
@@ -225,7 +269,7 @@ export async function particles(browser, faces) {
             },
             [name, literals],
           );
-          await page.addScriptTag({ content: bundle.outputFiles[0].text });
+          await page.addScriptTag({ content: code });
           if (name === "literals") {
             await captureLiterals(page, literals, result[key], key);
             continue;
@@ -257,52 +301,7 @@ export async function particles(browser, faces) {
             const card = await capture(popup);
             card.style.offset =
               card.bounds[1] - button.bounds[1] - button.bounds[3];
-            const icons = await popup
-              .locator("svg")
-              .evaluateAll(async (nodes) =>
-                Promise.all(
-                  nodes.map(async (svg) => {
-                    const canvas = document.createElement("canvas");
-                    canvas.width = svg.clientWidth;
-                    canvas.height = svg.clientHeight;
-                    const ctx = canvas.getContext("2d");
-                    const image = new Image();
-                    image.src =
-                      "data:image/svg+xml," +
-                      encodeURIComponent(
-                        new XMLSerializer().serializeToString(svg),
-                      );
-                    await image.decode();
-                    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-                    const pixels = ctx.getImageData(
-                      0,
-                      0,
-                      canvas.width,
-                      canvas.height,
-                    ).data;
-                    const runs = [];
-                    for (let y = 0; y < canvas.height; y++)
-                      for (let x = 0; x < canvas.width; ) {
-                        const start = x,
-                          alpha = pixels[4 * (y * canvas.width + x) + 3];
-                        do {
-                          x++;
-                        } while (
-                          x < canvas.width &&
-                          pixels[4 * (y * canvas.width + x) + 3] === alpha
-                        );
-                        if (alpha) runs.push([start, y, x - start, alpha]);
-                      }
-                    if (!runs.length) throw Error("Empty SVG");
-                    return runs;
-                  }),
-                ),
-              );
-            function attach(node) {
-              if (node.tag === "svg") node.runs = icons.shift();
-              node.children.forEach(attach);
-            }
-            attach(card);
+            await attachIcons(popup, card);
             result[key][name] = { trigger: button, card };
             await page.screenshot({
               path: "dist/particles/" + name + "-" + key + ".png",

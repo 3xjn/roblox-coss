@@ -1,0 +1,11 @@
+/* Project overrides, loaded after Coss. Uncomment and rebuild to customize.
+:root {
+  --radius: 0.75rem;
+  --primary: var(--color-emerald-700);
+  --primary-foreground: white;
+}
+.dark {
+  --primary: var(--color-emerald-400);
+  --primary-foreground: var(--color-emerald-950);
+}
+*/

@@ -13,6 +13,63 @@ import type { Theme } from "./shared";
 import type { Action as Command } from "./Parts";
 
 type Rule = Theme["particles"][number];
+const Hover = React.createContext<React.Binding<boolean> | undefined>(
+  undefined,
+);
+
+export function Inline({
+  s,
+  name,
+  text,
+  children,
+}: React.PropsWithChildren<ElementProps & { text: string }>) {
+  const hot = React.useContext(Hover);
+  const box = s.inline!;
+  const position =
+    hot && box.position !== box.hover
+      ? hot.map((on) => (on ? box.hover : box.position))
+      : box.position;
+  const size = UDim2.fromOffset(math.round(s.width), math.round(s.height));
+  if (text !== "")
+    return (
+      <textlabel
+        key={name}
+        LayoutOrder={s.order}
+        {...s.surface}
+        {...s.label}
+        Size={size}
+        Position={position}
+        Text={text}
+        TextXAlignment={s.textAlign ?? Enum.TextXAlignment.Center}
+      >
+        <Edges style={s} />
+      </textlabel>
+    );
+  if (box.runs.size() > 0)
+    return (
+      <frame
+        key={name}
+        LayoutOrder={s.order}
+        Size={size}
+        Position={position}
+        BackgroundTransparency={1}
+      >
+        <Graphic name="Icon" s={s} runs={box.runs} />
+      </frame>
+    );
+  return (
+    <frame
+      key={name}
+      LayoutOrder={s.order}
+      {...s.surface}
+      Size={size}
+      Position={position}
+    >
+      <Edges style={s} />
+      {children}
+    </frame>
+  );
+}
 
 export function Control({
   s,
@@ -21,7 +78,9 @@ export function Control({
   text,
   button,
   disabled,
+  children,
 }: {
+  children?: React.ReactNode;
   s: Rule;
   hover: Rule;
   press: Rule;
@@ -37,6 +96,7 @@ export function Control({
     return (
       <textlabel {...s.surface} {...s.label} Size={size} Text={text}>
         <Edges style={s} />
+        {children}
       </textlabel>
     );
   return (
@@ -69,6 +129,11 @@ export function Control({
       )}
     >
       <uicorner CornerRadius={s.corner} />
+      {children !== undefined && (
+        <Hover.Provider value={state.map((r) => r !== s)}>
+          {children}
+        </Hover.Provider>
+      )}
       {s.stroke.Thickness > 0 && (
         <uistroke
           {...s.stroke}
@@ -380,19 +445,22 @@ export function Graphic({
       LayoutOrder={s.order}
       Size={UDim2.fromOffset(s.width, s.height)}
     >
-      {runs.size() === 0 && <Edges style={s} />}
-      {runs.map(([x, y, w, a], i) => (
-        <frame
-          key={tostring(i)}
-          Position={UDim2.fromOffset(x, y)}
-          Size={UDim2.fromOffset(w, 1)}
-          BorderSizePixel={0}
-          BackgroundColor3={s.label.TextColor3}
-          BackgroundTransparency={
-            1 - ((1 - s.label.TextTransparency) * a) / 255
-          }
-        />
-      ))}
+      {runs.size() === 0 ? (
+        <Edges style={s} />
+      ) : (
+        runs.map(([x, y, w, a], i) => (
+          <frame
+            key={tostring(i)}
+            Position={UDim2.fromOffset(x, y)}
+            Size={UDim2.fromOffset(w, 1)}
+            BorderSizePixel={0}
+            BackgroundColor3={s.label.TextColor3}
+            BackgroundTransparency={
+              1 - ((1 - s.label.TextTransparency) * s.opacity * a) / 255
+            }
+          />
+        ))
+      )}
     </frame>
   );
 }

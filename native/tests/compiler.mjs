@@ -77,19 +77,20 @@ test("reject valid Tailwind outside the native subset and invalid tokens", async
     );
   }
 });
-test("the card compiles to native style references and keeps label changes", () => {
-  const output = readFileSync("dist/out/demo/Notifications.luau", "utf8");
-  assert.doesNotMatch(output, /className|bg-emerald|hover:|sm:px/);
-  assert.match(output, /styleId = if/);
-  assert.match(output, /content = if saved then "Saved" else "Save changes"/);
-  const themes = JSON.parse(readFileSync("dist/styles.json"));
-  const classes = JSON.parse(readFileSync("dist/classes.json"));
-  const id = classes.findIndex((s) => s.includes("sm:px-6"));
-  assert.ok(id >= 0);
-  assert.equal(themes.darkwide.utilities[2 * id].x, 24);
-  assert.equal(themes.darkcompact.utilities[2 * id].x, 20);
-  const hover = classes.findIndex((s) => s.includes("hover:bg-emerald-800"));
-  assert.ok(hover >= 0);
-  const slots = themes.darkwide.utilities;
-  assert.notDeepEqual(slots[2 * hover].bg, slots[2 * hover + 1].bg);
+test("inline JSX lowers conditional classes and text without a gallery dependency", () => {
+  const file = ts.createSourceFile(
+    "src/demo/Probe.tsx",
+    'import { Button } from "../components/ui"; <Button className={on?"bg-white":"bg-black"}>{on?"On":"Off"}</Button>',
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const result = ts.transform(file, [
+    (ctx) => (node) =>
+      inline.transform(ts, node, (s) => (s === "bg-white" ? 0 : 1), ctx),
+  ]);
+  const output = ts.createPrinter().printFile(result.transformed[0]);
+  result.dispose();
+  assert.doesNotMatch(output, /className|bg-white/);
+  assert.match(output, /styleId=\{on \? 0 : 1\}/);
+  assert.match(output, /content=\{on \? "On" : "Off"\}/);
 });

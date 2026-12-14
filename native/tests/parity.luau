@@ -6,6 +6,7 @@ local React=require(vendor.React)
 local Coss=require(r.Coss)
 local e=React.createElement
 local gui=Instance.new("ScreenGui")
+gui.DisplayOrder=50
 gui.Parent=game.Players.LocalPlayer.PlayerGui
 local root=require(vendor.ReactRoblox).createRoot(gui)
 local errors,checks={},0
@@ -15,12 +16,30 @@ local function compare(key,actual,expected,tolerance)
         table.insert(errors,key.." got "..actual.." expected "..expected)
     end
 end
+local mouse=game:GetService("UserInputService"):CreateVirtualInput()
+local inset=game:GetService("GuiService"):GetGuiInset()
+local function click(node)
+    local p=node.AbsolutePosition+node.AbsoluteSize/2+inset
+    mouse:SendMousePosition(p)
+    task.wait(.04)
+    mouse:SendMouseButton(p,Enum.UserInputType.MouseButton1,true,0)
+    task.wait(.04)
+    mouse:SendMouseButton(p,Enum.UserInputType.MouseButton1,false,0)
+    task.wait(.3)
+end
 local function verify()
     for _,mode in {"darkwide","lightwide","lightcompact","darkcompact","darkwide"} do
         local wide=mode:find("wide")~=nil
         local s=browser[mode]
         root:render(e(Coss.Provider,{dark=mode:find("dark")~=nil,viewport=if wide then 640 else 639},{
             Host=e("Frame",{Size=UDim2.fromOffset(512,600)},{
+                Pickers=e("Frame",{Position=UDim2.fromOffset(100,165),Size=UDim2.fromOffset(512,200),ZIndex=40},{
+                    Layout=e("UIListLayout",{SortOrder=Enum.SortOrder.Name}),
+                    selectTrigger=e(Coss.Select,{items={"Design"}}),
+                    autocomplete=e(Coss.Autocomplete,{items={"London"}}),
+                    combo=e(Coss.Combobox,{items={"London"}}),
+                    command=e(Coss.Command,{actions={{label="Duplicate",run=function() end},{label="Move",run=function() end},{label="Archive",run=function() end}}}),
+                }),
                 checkbox=e(Coss.Checkbox),switch=e(Coss.Switch),slider=e(Coss.Slider,{defaultValue=50}),
                 checked=e(Coss.Switch,{checked=true}),inputControl=e(Coss.Input),textareaControl=e(Coss.Textarea),
                 badge=e(Coss.Badge,{text="Badge"}),button=e(Coss.Button,{text="Save"}),
@@ -31,7 +50,7 @@ local function verify()
         }))
         task.wait(.6)
         local h=gui.Host
-        local nodes={checkbox=h.checkbox,switch=h.switch,checked=h.checked,switchThumb=h.switch.Thumb,
+        local nodes={selectTrigger=h.Pickers.selectTrigger,checkbox=h.checkbox,switch=h.switch,checked=h.checked,switchThumb=h.switch.Thumb,
             sliderThumb=h.slider.Thumb,rail=h.slider.Rail,sliderIndicator=h.slider.Fill,
             inputControl=h.inputControl,textareaControl=h.textareaControl,separator=h.separator,progressTrack=h.progressTrack,
             badge=h.badge,button=h.button,tabsList=h.tabs.List,toast=h.toast}
@@ -46,6 +65,19 @@ local function verify()
                     compare(key..channel,node.BackgroundColor3[channel]*255,ref.bg[index],.1)
                 end
             end
+        end
+        for _,entry in {{"selectTrigger","selectPanel","selectItem","Design"},{"autocomplete","autocompletePanel","autocompleteItem","London"},{"combo","comboboxPanel","comboboxItem","London"},{"command","commandDialogPopup","commandItem","Duplicate"}} do
+            local trigger,box,slot,label=unpack(entry)
+            click(h.Pickers[trigger])
+            local surface=gui.Parent.CossOverlay.Surface
+            local row=surface.Panel.Items[label]
+            local key=mode.."."..slot
+            compare(key..".panelWidth",surface.AbsoluteSize.X,s[box].width,1)
+            compare(key..".panelHeight",surface.AbsoluteSize.Y,s[box].height,1)
+            compare(key..".height",row.AbsoluteSize.Y,s[slot].height,.1)
+            compare(key..".width",row.AbsoluteSize.X,s[slot].width,1)
+            assert(row.TextXAlignment==Enum.TextXAlignment.Left,key)
+            click(row)
         end
         compare("thumb center",h.slider.Thumb.AbsolutePosition.X+h.slider.Thumb.AbsoluteSize.X/2-h.slider.AbsolutePosition.X,256,.1)
         compare("switch travel",h.checked.Thumb.AbsolutePosition.X-h.checked.AbsolutePosition.X,s.switch.width-s.switchThumb.width-s.switch.x,.1)

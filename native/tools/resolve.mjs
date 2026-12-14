@@ -77,29 +77,30 @@ const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL ?? "chrome",
 });
 try {
-  const page = await browser.newPage();
-  page.on("pageerror", console.error);
-  await page.setContent(
-    "<style>" +
-      faces +
-      css +
-      'html{font-family:BuilderSans}</style><main style="width:min(512px,100%)"></main>',
-  );
-  await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  await page.waitForSelector('[data-slot="tabs-tab"]', { timeout: 5000 });
-  await page.evaluate(() => window.showToast());
-  await page.waitForSelector('[data-slot="toast-title"]', { timeout: 5000 });
-  await page.evaluate(() => document.fonts.ready);
-  await probes(page, inline.classes);
-  await page
-    .locator('[data-slot="slider-thumb"]')
-    .evaluate((el) => el.setAttribute("data-dragging", ""));
   const themes = {};
   for (const [name, width] of [
     ["compact", 639],
     ["wide", 640],
   ]) {
-    await page.setViewportSize({ width, height: 980 });
+    // Base UI fixes the aligned Select height when it opens. Mount at each breakpoint.
+    const page = await browser.newPage({ viewport: { width, height: 980 } });
+
+    page.on("pageerror", console.error);
+    await page.setContent(
+      "<style>" +
+        faces +
+        css +
+        'html{font-family:BuilderSans}</style><main style="width:min(512px,100%)"></main>',
+    );
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await page.waitForSelector('[data-slot="tabs-tab"]', { timeout: 5000 });
+    await page.evaluate(() => window.showToast());
+    await page.waitForSelector('[data-slot="toast-title"]', { timeout: 5000 });
+    await page.evaluate(() => document.fonts.ready);
+    await probes(page, inline.classes);
+    await page
+      .locator('[data-slot="slider-thumb"]')
+      .evaluate((el) => el.setAttribute("data-dragging", ""));
     for (const mode of ["light", "dark"]) {
       await page.evaluate(
         (mode) => (document.documentElement.className = mode),
@@ -172,6 +173,21 @@ try {
           };
         }
         sample("body", document.body);
+        const slot = (name) =>
+          document.querySelector('[data-slot="' + name + '"]');
+        sample("selectPanel", slot("select-list").parentElement);
+        sample("autocompletePanel", slot("autocomplete-popup").parentElement);
+        sample("comboboxPanel", slot("combobox-popup").parentElement);
+        sample("commandTint", slot("command-dialog-popup"), "::before");
+        const field = slot("command-dialog-popup").querySelector("input");
+        sample("commandField", field);
+        sample("commandPlaceholder", field, "::placeholder");
+        for (const name of ["command", "select", "autocomplete", "combobox"]) {
+          const item = slot(name + "-item");
+          item.setAttribute("data-highlighted", "");
+          sample(name + "Highlight", item);
+          item.removeAttribute("data-highlighted");
+        }
         for (const row of document.querySelectorAll("[data-button]")) {
           const name = row.dataset.button.replace("-", "_");
           sample(name + "Button", row.firstElementChild);
@@ -260,6 +276,7 @@ try {
         return slots;
       });
     }
+    await page.close();
   }
   for (const [name, s] of Object.entries(themes)) {
     if (

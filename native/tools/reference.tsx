@@ -31,6 +31,10 @@ import { Frame, FramePanel } from "ui/frame";
 import { Kbd } from "ui/kbd";
 import { Meter } from "ui/meter";
 import { Skeleton } from "ui/skeleton";
+import * as Cmd from "ui/command";
+import * as Sel from "ui/select";
+import * as Auto from "ui/autocomplete";
+import * as Combo from "ui/combobox";
 import { Toggle } from "ui/toggle";
 
 createRoot(document.querySelector("main")!).render(
@@ -110,6 +114,54 @@ createRoot(document.querySelector("main")!).render(
     <Skeleton className="h-4" />
     <Toggle>Bold</Toggle>
     <ToastProvider />
+    <Sel.Select open modal={false}>
+      <Sel.SelectTrigger>
+        <Sel.SelectValue placeholder="Choose a team" />
+      </Sel.SelectTrigger>
+      <Sel.SelectPopup>
+        <Sel.SelectItem value="Design">Design</Sel.SelectItem>
+      </Sel.SelectPopup>
+    </Sel.Select>
+    <Auto.Autocomplete open items={["London"]}>
+      <Auto.AutocompleteInput placeholder="Type a city" />
+      <Auto.AutocompletePopup>
+        <Auto.AutocompleteList>
+          {(v) => (
+            <Auto.AutocompleteItem key={v} value={v}>
+              {v}
+            </Auto.AutocompleteItem>
+          )}
+        </Auto.AutocompleteList>
+      </Auto.AutocompletePopup>
+    </Auto.Autocomplete>
+    <Combo.Combobox open items={["London"]}>
+      <Combo.ComboboxInput placeholder="Choose a city" />
+      <Combo.ComboboxPopup>
+        <Combo.ComboboxList>
+          {(v) => (
+            <Combo.ComboboxItem key={v} value={v}>
+              {v}
+            </Combo.ComboboxItem>
+          )}
+        </Combo.ComboboxList>
+      </Combo.ComboboxPopup>
+    </Combo.Combobox>
+    <Cmd.CommandDialog open modal={false}>
+      <Cmd.CommandDialogPopup>
+        <Cmd.Command items={["Duplicate", "Move", "Archive"]}>
+          <Cmd.CommandInput placeholder="Search commands…" />
+          <Cmd.CommandPanel data-slot="command-panel">
+            <Cmd.CommandList>
+              {(v) => (
+                <Cmd.CommandItem key={v} value={v}>
+                  {v}
+                </Cmd.CommandItem>
+              )}
+            </Cmd.CommandList>
+          </Cmd.CommandPanel>
+        </Cmd.Command>
+      </Cmd.CommandDialogPopup>
+    </Cmd.CommandDialog>
   </>,
 );
 window.showToast = () =>

@@ -19,8 +19,6 @@ import {
   Select,
 } from "../components";
 import { Context, full } from "../components/shared";
-import { Box } from "../components/ui";
-import { Card as Notifications } from "./Notifications";
 import { Catalog, groups } from "./Catalog";
 
 const tabs = [
@@ -189,9 +187,6 @@ function Gallery({ toggle }: { toggle: () => void }) {
             variant="outline"
             onClick={toggle}
           />
-          <Box key="Inline" order={8} className="w-full h-80">
-            <Notifications />
-          </Box>
         </frame>
       </scrollingframe>
       <ToastStack key="Toasts" manager={notifications} />

@@ -22,7 +22,8 @@ export async function discover(css, config) {
       return ids.get(s);
     });
   }
-  const classes = [...ids.keys()];
+  // Keep the emitted utility element type available in builds with no inline JSX.
+  const classes = ids.size ? [...ids.keys()] : [""];
   const candidates = [
     ...new Set(classes.flatMap((s) => s.trim().split(/\s+/).filter(Boolean))),
   ];

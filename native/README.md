@@ -63,8 +63,7 @@ function SaveExample() {
 
 ## Inline Tailwind in TSX
 
-See [Notifications.tsx](src/demo/Notifications.tsx) in the gallery. From a
-file in `src/demo`, import the three primitives directly. The native library's
+From a file in `src/demo`, import the three primitives directly. The native library's
 existing Coss Button has a separate API.
 
 ```tsx
@@ -135,16 +134,14 @@ same build as the running place.
 stud -s <id> play
 stud -s <id> run tests/interactions.luau --vm client --timeout 25s
 stud -s <id> run tests/catalog.luau --vm client --timeout 55s
-stud -s <id> run tests/inline.luau --vm client --timeout 20s
-stud -s <id> run dist/parity.luau --vm client --timeout 20s
+stud -s <id> run dist/parity.luau --vm client --timeout 50s
 stud -s <id> logs -n 10 --errors
 stud -s <id> stop
 ```
 
 Run `npm test` for the compile, output and upstream coverage checks.
 The catalog test visits the six additional sections, clicks controls and
-sets TextBox values directly for text input scenarios. The inline Studio test
-checks button hover, selection, toggle, save and layout at both breakpoints.
+sets TextBox values directly for text input scenarios.
 The interaction test sends 240 consecutive held moves and checks pointer
 tracking, toggle responses, tab selection, accordion reflow, toast entry and
 exit, and theme switching. Check the session's idle frame cap when comparing
@@ -153,14 +150,14 @@ native sizes, colors, alpha and offsets against Chromium through theme changes
 and a return to desktop sizing. Width tolerance is 1 px and height tolerance
 is 0.1 px. It does not compare complete screenshots.
 
-## Coverage
+The parity test opens Select, Combobox, Autocomplete and Command. It compares
+popup and option dimensions against Chromium at both breakpoints in both
+themes. The catalog test also checks keyboard selection, command search,
+empty results and whether suggestions move the surrounding layout.
 
-The gallery includes Slider, Switch, Checkbox, Button, Badge, Input, Textarea,
-Separator, Progress, Tabs, Accordion and Toast. This first port supports a
-horizontal single-value slider, a single open accordion panel, text tab panels
-and a single bottom-right toast. The native API is smaller than Base UI.
-Remaining work includes other Coss components, range and vertical sliders,
-keyboard and focus behavior, rich panel content, stacked and swipeable toasts,
-additional states, arbitrary overrides, shadows and exact icon and glyph paint.
-Tests currently exercise desktop mouse input. Touch and gamepad parity remain
-unverified.
+## Limitations
+
+The slider supports a single horizontal value. Accordion opens one panel at
+a time, Tabs displays text panels, and toasts have no swipe gesture. Touch
+and gamepad parity remain unverified. Shadows, backdrop blur, icon rendering
+and full keyboard focus behavior can differ from the browser.

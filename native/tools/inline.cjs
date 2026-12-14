@@ -156,4 +156,5 @@ module.exports = (_program, _config, { ts }) => {
   );
   return (ctx) => (file) => visitFile(ts, file, (s) => ids.get(s), ctx);
 };
+module.exports.transform = visitFile;
 module.exports.collect = (ts, file, resolve) => visitFile(ts, file, resolve);

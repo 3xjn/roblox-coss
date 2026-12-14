@@ -28,7 +28,7 @@ import * as C from "../components";
 import { Copy, Stack } from "../components/Parts";
 import { Context, fill, useTextWidth } from "../components/shared";
 import { LinkHandler } from "../components/Joined";
-import { toastExamples } from "../components/generated/toasts";
+import { Button40, toastExamples } from "../components/generated/toasts";
 import { Calendar1, calendarExamples } from "../components/generated/calendars";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
@@ -519,6 +519,7 @@ export function Catalog({
         ]),
       );
     } else {
+      columns[1].push(["p-button-40", <Button40 />]);
       for (const [name, Demo] of actionExamples) {
         if (name !== "p-spinner-1" && !name.match("^p%-tooltip%-")[0])
           columns[name.sub(1, 7) === "p-badge" ? 0 : 1].push([name, <Demo />]);

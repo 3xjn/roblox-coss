@@ -1,3 +1,4 @@
+import { DisplayButton } from "./Responsive";
 import { CopyLink, selectValue } from "./Clipboard";
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
@@ -9,6 +10,7 @@ import {
   Glyph,
   label,
   Rule,
+  Region,
   Spinner,
 } from "./Selection";
 import { PageActive, ease, useMotion } from "./shared";
@@ -25,6 +27,12 @@ interface View {
   replay?: { duration: number; curve: number[]; frames: number[][] };
 }
 interface Download {
+  group?: number;
+  divider?: number;
+  cancel?: number;
+  cancelIcon?: number;
+  tip?: number;
+  period?: number;
   icon: number;
   label: number;
   busy: number;
@@ -79,6 +87,7 @@ interface Message {
   description?: string;
 }
 interface Request {
+  initial?: View;
   message?: Message;
   abort?: () => void;
   plan: ToastPlan;
@@ -93,7 +102,7 @@ interface Entry extends Request {
   revision?: number;
 }
 const Dispatch = React.createContext<
-  (request: Request) => (view: View) => void
+  (request: Request) => (view?: View) => void
 >(() => error("Missing ToastHost"));
 function cancel(timer: thread) {
   if (coroutine.status(timer) !== "dead") task.cancel(timer);
@@ -121,9 +130,9 @@ function Report({
   const send = React.useContext(Dispatch);
   const [busy, setBusy] = React.useState(false);
   const [percent, setPercent] = React.useBinding("");
-  const stop = React.useRef<() => void>();
+  const stop = React.useRef<(unmount?: boolean) => void>();
   const [hot, setHot] = React.useBinding(false);
-  React.useEffect(() => () => stop.current?.(), []);
+  React.useEffect(() => () => stop.current?.(true), []);
   function begin() {
     if (stop.current) return;
     setBusy(true);
@@ -148,19 +157,54 @@ function Report({
       count: 0,
       abort: () => finish(3),
     });
-    stop.current = () => finish(3, true);
+    stop.current = (unmount) => finish(3, unmount);
     function finish(i: number, unmount = false) {
       if (!stop.current) return;
       stop.current = undefined;
       if (i === 3) cancel(timer);
       cancel(ticker);
       if (!unmount) setBusy(false);
-      replace(trigger.views[i]);
+      if (download.group !== undefined) {
+        replace();
+        if (!unmount && i !== 2)
+          send({
+            plan,
+            rules,
+            trigger,
+            count: 0,
+            initial: trigger.views[i === 3 ? 2 : 1],
+          });
+      } else replace(trigger.views[i]);
     }
   }
   const s = rules[busy ? download.busy : trigger.button][0];
   const line = rules[busy ? download.loading : download.label][0];
   const progress = rules[download.percent][0];
+  if (busy && download.group !== undefined) {
+    return (
+      <Region name="DownloadGroup" s={rules[download.group][0]}>
+        <Region name="Status" s={s}>
+          <Spinner s={line} period={download.period!} />
+          <textlabel
+            key="Progress"
+            {...label(progress)}
+            Text={percent}
+            BackgroundTransparency={1}
+            Position={progress.pos}
+            Size={progress.size}
+          />
+        </Region>
+        <Region name="Divider" s={rules[download.divider!][0]} />
+        <DisplayButton
+          s={rules[download.cancel!][0]}
+          onActivate={() => stop.current?.()}
+        >
+          <Glyph s={rules[download.cancelIcon!][0]} />
+          <Hint s={rules[download.tip!][0]} />
+        </DisplayButton>
+      </Region>
+    );
+  }
   return (
     <textbutton
       key="Report"
@@ -757,6 +801,7 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
   );
   const push = React.useCallback((r: Request) => {
     const view =
+      r.initial ??
       r.trigger.views[
         r.message && r.message.description === undefined
           ? 1
@@ -782,9 +827,15 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
       }
       return items;
     });
-    return (nextView: View) =>
+    return (nextView?: View) =>
       set((old) =>
-        old.map((e) => (e.id === id ? { ...e, view: nextView } : e)),
+        old.map((e) =>
+          e.id !== id
+            ? e
+            : nextView
+              ? { ...e, view: nextView }
+              : { ...e, closing: true },
+        ),
       );
   }, []);
   function hover(active: boolean) {

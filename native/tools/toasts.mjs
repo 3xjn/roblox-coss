@@ -17,8 +17,8 @@ export async function captureToasts(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-toast-\d+$/.test(id),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) => /^p-toast-\d+$/.test(id) || id === "p-button-40",
   );
   const { code, css } = await browserBundle(
     ids,
@@ -219,7 +219,11 @@ window.fire=(i,r,delay)=>{
             const texts = source
               .match(/const TEXTS = (\[[\s\S]*?\]);/)?.[1]
               .match(/"[^"]+"/g);
-            const report = source.includes("toastManager.update(");
+            const inlineCancel =
+              source.includes("toastManager.close(") &&
+              source.includes("AbortController");
+            const report =
+              inlineCancel || source.includes("toastManager.update(");
             const promise = report || source.includes("toastManager.promise");
             const delay = promise
               ? Number(source.match(/setTimeout\([\s\S]*?}, (\d+)\);/)[1])
@@ -364,6 +368,72 @@ window.fire=(i,r,delay)=>{
                   base: +base,
                   tick: +tick / 1000,
                 };
+              }
+              if (inlineCancel) {
+                // This variant closes the pending toast on success. Only
+                // rejection and cancellation enqueue a second notification.
+                for (const outcome of ["failed", "cancelled", "success"]) {
+                  await mount(id);
+                  await fire(i, outcome === "failed" ? 0.01 : 0.99, delay);
+                  const root = p.locator("main > [data-slot=group]");
+                  await root.waitFor();
+                  if (!views.length) {
+                    views.push(await capture());
+                    const period = await root
+                      .locator("svg")
+                      .first()
+                      .evaluate((n) => {
+                        const a = n.getAnimations()[0];
+                        a.pause();
+                        a.currentTime = 0;
+                        return a.effect.getTiming().duration / 1000;
+                      });
+                    const tree = await root.evaluate(inspect);
+                    await attachIcons(root, tree);
+                    const [busy, divider, cancel] = tree.children;
+                    const [loading, percent] = busy.children;
+                    busy.partial = cancel.partial = true;
+                    await el.hover();
+                    await settle(p);
+                    cancel.hot = await el.evaluate(inspect);
+                    const tip = await readTip(p, id, inspect);
+                    Object.assign(download, {
+                      period,
+                      busy: relative(busy, tree.bounds),
+                      loading: relative(loading, busy.bounds),
+                      percent: relative(percent, busy.bounds),
+                      divider: relative(divider, tree.bounds),
+                      cancel: relative(cancel, tree.bounds),
+                      cancelIcon: relative(cancel.children[0], cancel.bounds),
+                      tip: relative(tip, tip.bounds),
+                      group: relative(tree, tree.bounds),
+                    });
+                    await p.mouse.move(1, 600);
+                  }
+                  if (outcome === "cancelled") await el.click();
+                  else await p.evaluate(() => window.finish());
+                  await root.waitFor({ state: "detached" });
+                  await p.waitForTimeout(550);
+                  if (outcome === "success") {
+                    if (await list.count())
+                      throw Error(
+                        "Download success must dismiss pending toast",
+                      );
+                  } else {
+                    if ((await list.count()) !== 1)
+                      throw Error("Expected one replacement toast");
+                    views.push(await capture());
+                  }
+                }
+                group.buttons.push({
+                  button,
+                  views,
+                  delay: delay / 1000,
+                  threshold,
+                  download,
+                  sequence: false,
+                });
+                continue;
               }
               for (let k = 0; k < (texts?.length ?? (promise ? 2 : 1)); k++) {
                 await mount(id);

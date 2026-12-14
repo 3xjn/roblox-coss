@@ -49,7 +49,22 @@ test("toast captures preserve measured layers, timers, clicks and replay frames"
     const g = (i) => groups["p-toast-" + i];
     const first = (i) => g(i).buttons[0];
     const view = (i) => first(i).views[0];
-    assert.equal(Object.keys(groups).length, 13);
+    assert.equal(Object.keys(groups).length, 14);
+    const job = groups["p-button-40"].buttons[0];
+    assert.equal(job.delay, 4);
+    assert.equal(job.threshold, 0.2);
+    assert.equal(job.download.tip.text, "Cancel");
+    assert.equal(job.download.tip.hint.delay, 0);
+    assert.equal(job.download.period, 1);
+    assert.equal(job.download.tick, 0.3);
+    assert.equal(job.download.cap, 99);
+    assert.ok(
+      job.download.cancelIcon.runs.length && job.download.loading.runs.length,
+    );
+    assert.deepEqual(
+      job.views.map((v) => v.title.text),
+      ["Generating report…", "Failed to generate report", "Cancelled"],
+    );
     for (const i of [7, 8, 12, 13]) {
       const { anchor: a } = first(i);
       assert.equal(a.gap, i < 10 ? 4 : 6);

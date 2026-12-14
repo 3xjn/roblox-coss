@@ -26,8 +26,21 @@ impl Sheet {
                     }
                 }
                 if let Some(d) = b.get_mut("download") {
-                    for key in ["icon", "label", "busy", "loading", "percent"] {
-                        d[key] = json!(self.slot(&[&d[key]], &[]));
+                    for key in [
+                        "icon",
+                        "label",
+                        "busy",
+                        "loading",
+                        "percent",
+                        "group",
+                        "cancel",
+                        "cancelIcon",
+                        "tip",
+                        "divider",
+                    ] {
+                        if let Some(n) = d.get(key) {
+                            d[key] = json!(self.slot(&[n], &[&n["hot"]]));
+                        }
                     }
                 }
                 for v in b["views"].as_array_mut().unwrap() {
@@ -40,7 +53,9 @@ impl Sheet {
             }
             plans.insert(id.clone(), plan);
             writeln!(self.jsx,"export function {label}({{order,name}}:{{order?:number;name?:string}}){{const mode=React.useContext(Context).mode;return <ToastDemo name={{name}} order={{order}} plan={{plans[mode][{id:?}]}} rules={{tables[mode]()}}/>;}}").unwrap();
-            list.push(format!("[{id:?},{label}]"));
+            if id.starts_with("p-toast-") {
+                list.push(format!("[{id:?},{label}]"));
+            }
         }
         writeln!(self.jsx,"export const toastExamples:[string,React.FunctionComponent<{{order?:number}}>][]=[{}];",list.join(",")).unwrap();
         self.jsx.push_str("export function useGalleryToast(){const mode=React.useContext(Context).mode;return useMessage(plans[mode]['p-toast-1'],tables[mode]());}\n");

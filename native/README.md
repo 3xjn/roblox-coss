@@ -368,7 +368,12 @@ of the remote photo. The copy buttons and editable URL examples use the same
 captured success state for the upstream timeout. Otherwise the text is
 selected for manual copying. Button-only fallbacks are read-only, while
 the editable URL fields retain their original input behavior.
-The download/toast demo is still outstanding. Run `node tools/tab-grid.mjs darkwide actions` for the
+The upstream Download example simulates progress locally. Success dismisses
+the pending toast. Cancellation and failure replace it with the corresponding
+notification. Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/download.luau`
+to exercise all three outcomes.
+
+Run `node tools/tab-grid.mjs darkwide actions` for the
 browser/Studio grid and
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/actions.luau`
 for interaction, motion and frame-time checks.

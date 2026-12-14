@@ -354,6 +354,10 @@ for _, node in gallery.ExampleNav.Sections:GetChildren() do
  if node:IsA("TextButton") then assert(node.TextFits,"section label clipped "..node.Text) end
 end
 assert(button("p-button-1").Text=="Button")
+local download = sample("p-button-40")
+click(find(download, "Report"))
+click(find(download, "DownloadGroup"):FindFirstChildWhichIsA("TextButton", true))
+text(download, "Download")
 local function section(name)
  local sections = gallery.ExampleNav.Sections
  if sections:IsA("TextButton") then

@@ -15,6 +15,7 @@ import {
   gaugeExamples,
   contentExamples,
   Alert1 as Alert,
+  Collapsible1 as Collapsible,
   Frame1 as Frame,
   Empty1 as Empty,
   Kbd1 as Kbd,
@@ -469,12 +470,7 @@ function examples(page: string, report: Report): Example[][] {
             />,
           ],
           ["Toolbar", <EditorToolbar report={report} />],
-          [
-            "Collapsible",
-            <C.Collapsible title="Show recovery keys">
-              <Copy text="Last edited by Avery Kim" muted />
-            </C.Collapsible>,
-          ],
+          ["Collapsible", <Collapsible />],
         ],
       ];
     case "Data":
@@ -626,7 +622,6 @@ export function Catalog({
     Toolbar: 429,
     Group: 192,
     Pagination: 322,
-    Collapsible: 156,
     Breadcrumb: 332,
   };
   const top = page === "Examples" ? 182 : 132;

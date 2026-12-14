@@ -70,6 +70,7 @@ export function inspect(el) {
       pb: px("paddingBottom"),
       pr: px("paddingRight"),
       weight: px("fontWeight"),
+      ...(c.fontFamily.includes("monospace") ? { monospace: true } : {}),
       size: px("fontSize"),
       line: px("lineHeight"),
       textAlign: c.textAlign,
@@ -547,6 +548,8 @@ export async function particles(browser, faces, inventory) {
     for (const key of modes) {
       if (content[key][name]) {
         content[key][name].forEach(visit);
+        if (content[key][name][0].fold)
+          gaps.add("collapsible / native focus and transition interruption");
         gaps.add("content / native glyph rasterization and sub-180px wrapping");
       } else if (gauges[key][name]) {
         const { view, samples } = gauges[key][name];

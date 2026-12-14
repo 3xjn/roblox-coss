@@ -10,13 +10,11 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
   const data = JSON.parse(readFileSync("dist/content.json"));
   const ids = Object.keys(
     JSON.parse(readFileSync("dist/registry.json")).examples,
-  ).filter(
-    (n) =>
-      /^p-(alert|empty|kbd|separator)-\d+$/.test(n) ||
-      /^p-frame-[134]$/.test(n),
+  ).filter((n) =>
+    /^p-(alert|empty|kbd|separator|frame|collapsible)-\d+$/.test(n),
   );
   const jsx = readFileSync("src/components/generated/selections.tsx", "utf8");
-  assert.equal(ids.length, 13);
+  assert.equal(ids.length, 15);
   assert.equal(Object.keys(data).length, 4);
   for (const [mode, groups] of Object.entries(data)) {
     assert.deepEqual(Object.keys(groups), ids);
@@ -36,6 +34,20 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
           );
       }
     }
+    for (const name of ["p-collapsible-1", "p-frame-2"]) {
+      for (const view of groups[name]) {
+        assert.equal(view.foldPanel.style.durations[0], 0.2);
+        assert.equal(
+          view.style.height - view.foldPanel.style.height,
+          name === "p-frame-2" ? (compact ? 60 : 56) : 24,
+        );
+      }
+    }
+    const keys = groups["p-collapsible-1"][0].foldPanel.children[0].children;
+    assert.ok(
+      keys.length === 3 &&
+        keys.every((n) => n.style.monospace && n.style.x === 8),
+    );
     const action = groups["p-alert-3"],
       large = action.at(-1),
       icon = large.children[0];

@@ -48,6 +48,7 @@ export interface Rule {
   min?: number;
   medium?: boolean;
   rotation?: number;
+  textInset?: number;
   pressFade?: number;
   leading?: number;
   press?: { x: number; width: number; duration: number; delay: number };
@@ -323,6 +324,7 @@ export function Decor({ s }: { s: Rule }) {
           Keep the line box, borders and pointer target at the CSS dimensions. */}
       {s.text !== "" && (
         <uipadding
+          PaddingLeft={new UDim(0, s.textInset ?? 0)}
           PaddingTop={new UDim(0, -1)}
           PaddingBottom={new UDim(0, 1)}
         />

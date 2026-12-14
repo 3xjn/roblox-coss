@@ -57,6 +57,39 @@ assert(
 	canvas.AbsoluteSize.X >= left + w * columns and canvas.AbsoluteSize.Y >= top + h * rows,
 	tostring(canvas.AbsoluteSize)
 )
+if cells[1].expanded ~= nil then
+	for _, cell in cells do
+		local host = canvas[cell.key]
+		if cell.expanded then
+			local trigger = assert(host:FindFirstChild("Trigger", true))
+			local p = trigger.AbsolutePosition - canvas.AbsolutePosition + trigger.AbsoluteSize / 2
+			mouse:SendMousePosition(p)
+			task.wait(0.04)
+			mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, true, 0)
+			task.wait(0.04)
+			mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, false, 0)
+			task.wait(0.05)
+			local h = host:FindFirstChild("collapsible-panel", true).AbsoluteSize.Y
+			assert(h > 0 and h < cell.panel, cell.key .. " skipped animation " .. h)
+		end
+	end
+	mouse:SendMousePosition(Vector2.new(48, 180))
+	task.wait(0.35)
+	for _, cell in cells do
+		local host = canvas[cell.key]
+		local panel = assert(host:FindFirstChild("collapsible-panel", true))
+		local height = host:FindFirstChild("Content", true).AbsoluteSize.Y
+		assert(height == cell.height, cell.key .. " height " .. height .. " expected " .. cell.height)
+		assert(
+			panel.Visible == cell.expanded and panel.AbsoluteSize.Y == (if cell.expanded then cell.panel else 0),
+			cell.key
+		)
+		assert(
+			host:FindFirstChild("Chevron", true).Rotation == (if cell.expanded then 180 else 0),
+			cell.key .. " chevron"
+		)
+	end
+end
 if cells[1].path then
 	for _, cell in cells do
 		local host = canvas[cell.key]

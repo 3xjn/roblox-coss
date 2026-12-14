@@ -4,6 +4,7 @@ import {
   Provider,
   Button,
   Badge,
+  Separator as Divider,
   ToastStack,
   useToasts,
   SegmentedControl,
@@ -128,7 +129,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
           />
           <Caption order={1} text="Tabs" />
           <Tabs key="Tabs" order={2} />
-          <Separator order={3} />
+          <Divider order={3} />
           <Caption order={4} text="Accordion" />
           <Accordion key="Accordion" order={5} />
           <Button

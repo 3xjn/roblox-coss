@@ -18,7 +18,7 @@ function intervals(root) {
   function key(w) {
     if (memo.has(w)) return memo.get(w);
     main.style.width = w + "px";
-    const widths = nodes.map((n) => n.getBoundingClientRect().width);
+    const boxes = nodes.map((n) => n.getBoundingClientRect());
     const lines = leaves.map((el) => {
       const range = document.createRange(),
         breaks = [];
@@ -36,8 +36,14 @@ function intervals(root) {
     const signature = JSON.stringify([
       lines,
       nodes.map((n, i) => {
-        const delta = n.getBoundingClientRect().width - widths[i];
-        return Math.abs(delta) < 0.001 ? Math.round(widths[i] * 64) : "fluid";
+        const rect = n.getBoundingClientRect();
+        const { width, x } = boxes[i];
+        return [
+          Math.abs(rect.width - width) < 0.001
+            ? Math.round(width * 64)
+            : "fluid",
+          Math.round((rect.x - x) * 8),
+        ];
       }),
     ]);
     memo.set(w, signature);
@@ -71,7 +77,7 @@ function prepare(n) {
     s.inlineText = true;
   // Rotation changes the axis-aligned DOM bounds. Recover the pre-rotation
   // rectangle about its transformed center for Roblox's center pivot.
-  if (s.rotation) {
+  if (s.rotation && Math.abs(s.rotation) !== 180) {
     const a = (Math.abs(s.rotation) * Math.PI) / 180,
       c = Math.cos(a),
       t = Math.sin(a);
@@ -96,10 +102,8 @@ export async function captureContent(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter(
-    (id) =>
-      /^p-(alert|kbd|empty|separator)-\d+$/.test(id) ||
-      /^p-frame-[134]$/.test(id),
+  const ids = Object.keys(inventory.examples).filter((id) =>
+    /^p-(alert|kbd|empty|separator|collapsible|frame)-\d+$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -130,6 +134,8 @@ export async function captureContent(
             await document.fonts.ready;
           }, id);
           await settle(page);
+          const trigger = root.locator("[data-slot=collapsible-trigger]");
+          const closed = (await trigger.count()) ? await read(344) : undefined;
           const buttons = [];
           for (const b of await main.locator("button").all()) {
             await b.hover();
@@ -149,7 +155,35 @@ export async function captureContent(
           }
           await page.mouse.move(2, 750);
           await settle(page);
+          if (closed) {
+            await page.waitForFunction(
+              () =>
+                document.querySelector("[aria-expanded=true]") &&
+                !document.querySelector("[data-starting-style]"),
+              undefined,
+              { timeout: 2000 },
+            );
+            await settle(page);
+          }
           const icons = await read(344);
+          const closedArrow =
+            closed &&
+            flatten(closed)
+              .find((n) => n.slot === "collapsible-trigger")
+              .children.find((c) => c.tag === "svg");
+          const opened = flatten(icons).find(
+            (n) => n.slot === "collapsible-panel",
+          );
+          if (
+            closed &&
+            (!opened ||
+              Math.abs(
+                icons.style.height - closed.style.height - opened.style.height,
+              ) > 0.05 ||
+              closedArrow.style.rotation !== 0)
+          )
+            throw Error("Unexpected disclosure geometry");
+
           await attachIcons(root, icons);
           const masks = flatten(icons)
             .filter((n) => n.runs)
@@ -160,6 +194,31 @@ export async function captureContent(
               const view = await read(b),
                 other = await read(a);
               geometry(view, other, [0, 0, b, 800], [0, 0, a, 800]);
+              if (closed) {
+                const panel = flatten(view).find(
+                  (c) => c.slot === "collapsible-panel",
+                );
+                const arrow = flatten(view)
+                  .find((n) => n.slot === "collapsible-trigger")
+                  .children.find((c) => c.tag === "svg");
+                if (
+                  arrow.style.rotation !== 180 ||
+                  Math.abs(
+                    view.style.height -
+                      panel.style.height -
+                      closed.style.height,
+                  ) > 0.1
+                )
+                  throw Error("Unexpected panel or arrow");
+                arrow.foldArrow = true;
+                view.foldPanel = panel;
+                const mark = (n) => {
+                  const grows = n === panel || n.children.some(mark);
+                  if (grows) n.fold = true;
+                  return grows;
+                };
+                mark(view);
+              }
               view.style.minContainer = a;
               if (md) view.style.medium = true;
               let icon = 0,
@@ -241,6 +300,7 @@ export function writeContentProbe(result) {
     for (const viewport of mode.endsWith("compact") ? [390] : [1024, 700]) {
       const targets = {};
       for (const [name, all] of Object.entries(groups)) {
+        if (all[0].fold) continue;
         const rows = all.filter((n) => !!n.style.medium === (viewport === 700));
         if (!rows.length) continue;
         const checks = (targets[name] = []);

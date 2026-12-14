@@ -6,7 +6,10 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
-const content = ["alerts", "frames", "content"].includes(process.argv[3])
+const folds = process.argv[3] === "folds";
+const content = ["alerts", "frames", "content", "folds"].includes(
+  process.argv[3],
+)
   ? JSON.parse(readFileSync("dist/content.json"))[mode]
   : undefined;
 const gauges = process.argv[3] === "gauges";
@@ -34,11 +37,15 @@ const names = Object.keys(
 )
   .filter((n) =>
     content
-      ? process.argv[3] === "alerts"
-        ? n.startsWith("p-alert-")
-        : process.argv[3] === "frames"
-          ? n.startsWith("p-frame-")
-          : !/^p-(frame|alert)-/.test(n)
+      ? folds
+        ? content[n][0].fold
+        : content[n][0].fold
+          ? false
+          : process.argv[3] === "alerts"
+            ? n.startsWith("p-alert-")
+            : process.argv[3] === "frames"
+              ? n.startsWith("p-frame-")
+              : !/^p-(frame|alert)-/.test(n)
       : gauges
         ? /^p-(meter|progress)-\d+$/.test(n)
         : sliders
@@ -60,37 +67,52 @@ const names = Object.keys(
 const captures = replay
   ? JSON.parse(readFileSync("dist/toggle-groups.json"))[mode]
   : undefined;
-const cells = checks
-  ? [0, 1].flatMap((pass) =>
+const cells = folds
+  ? [false, true].flatMap((expanded) =>
       names.map((name) => {
-        const g = checks[name];
-        const index = g.info.findLastIndex((c) => !c.disabled && !c.parent);
-        const path = pass ? [index] : [];
-        const state = pass ? g.states[0].next[index] : 0;
+        const view = content[name].at(-1);
+        const panel = view.foldPanel.style.height;
         return {
           name,
-          key: name + "-" + pass,
-          path,
-          marks: g.marks[g.states[state].view],
+          key: name + (expanded ? "-open" : "-closed"),
+          expanded,
+          panel,
+          height: view.style.height - (expanded ? 0 : panel),
         };
       }),
     )
-  : names.flatMap((name) =>
-      captures
-        ? captures[name].states.map(({ path, pressed }, index) => ({
+  : checks
+    ? [0, 1].flatMap((pass) =>
+        names.map((name) => {
+          const g = checks[name];
+          const index = g.info.findLastIndex((c) => !c.disabled && !c.parent);
+          const path = pass ? [index] : [];
+          const state = pass ? g.states[0].next[index] : 0;
+          return {
             name,
-            key: name + "-" + index,
+            key: name + "-" + pass,
             path,
-            pressed,
-            paint: captures[name].views[index].children
-              .filter((n) => n.choice)
-              .map((n) => 1 - (n.style.bg[3] * n.style.opacity) / 255),
-          }))
-        : [{ name, key: name }],
-    );
+            marks: g.marks[g.states[state].view],
+          };
+        }),
+      )
+    : names.flatMap((name) =>
+        captures
+          ? captures[name].states.map(({ path, pressed }, index) => ({
+              name,
+              key: name + "-" + index,
+              path,
+              pressed,
+              paint: captures[name].views[index].children
+                .filter((n) => n.choice)
+                .map((n) => 1 - (n.style.bg[3] * n.style.opacity) / 255),
+            }))
+          : [{ name, key: name }],
+      );
 const ids = cells.map((c) => c.key);
 // Width, height, columns and output directory for each Studio capture.
 const grids = {
+  folds: [360, 200, 2, "fold-grid"],
   alerts: [320, 180, 4, "alert-grid"],
   frames: [400, 310, 3, "frame-grid"],
   content: [400, 400, 3, "content-grid"],
@@ -110,7 +132,7 @@ const gridName = process.argv[3] ?? "tabs";
 if (!Object.hasOwn(grids, gridName)) throw Error("Unknown grid " + gridName);
 const [width, height, columns, folder] = grids[gridName];
 const left = 184,
-  top = replay || checks ? 66 : 4;
+  top = replay || checks || folds ? 66 : 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
 const out = "dist/" + folder + "/" + mode;
@@ -186,6 +208,14 @@ try {
                   : "[data-slot=tab-indicator]",
     ],
   );
+  if (folds)
+    await page.evaluate((cells) => {
+      const hosts = document.querySelectorAll("main>div");
+      cells.forEach((cell, i) => {
+        if (cell.expanded)
+          hosts[i].querySelector("[data-slot=collapsible-trigger]").click();
+      });
+    }, cells);
   if (checks)
     await page.evaluate(async (cells) => {
       const hosts = document.querySelectorAll("main>div");
@@ -222,6 +252,14 @@ try {
     }, cells);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
+  if (folds)
+    await page.evaluate((cells) => {
+      const hosts = document.querySelectorAll("main>div");
+      cells.forEach((c, i) => {
+        if (hosts[i].firstElementChild.offsetHeight !== c.height)
+          throw Error("Browser fold state mismatch " + c.key);
+      });
+    }, cells);
   const reference = await page.screenshot({
     fullPage: true,
     path: out + "/browser.png",

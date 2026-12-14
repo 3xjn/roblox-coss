@@ -69,7 +69,12 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         .round();
     let mut out=format!("{{pos:new UDim2({},{},0,{}),size:new UDim2({},{width},0,{}),z:{},radius:{},base:{},hot:{},",
       x[0].as_f64().unwrap_or(0.),px(&x[1]),px(&n["y"]),w[0].as_f64().unwrap_or(0.),px(&s["height"]),s["z"],s["radius"],paint(s),paint(hot));
-    write!(out,"border:{},edge:{edge},line:{},fade:{},font:new Font('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.{weight}),px:{size},text:{},",
+    let family = if s["monospace"] == true {
+        "RobotoMono"
+    } else {
+        "BuilderSans"
+    };
+    write!(out,"border:{},edge:{edge},line:{},fade:{},font:new Font('rbxasset://fonts/families/{family}.json',Enum.FontWeight.{weight}),px:{size},text:{},",
       s["sides"][edge],color(border),1.-(1.-alpha(border))*s["opacity"].as_f64().unwrap(),text_literal(&n["text"])).unwrap();
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
@@ -128,6 +133,12 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     }
     if s["medium"] == true {
         out.push_str("medium:true,");
+    }
+    if s["inlineText"] == true && s["x"].as_f64().unwrap_or(0.) > 0. {
+        write!(out, "textInset:{},", s["x"]).unwrap();
+    }
+    if n["foldArrow"] == true {
+        write!(out, "rotation:{},", s["rotation"]).unwrap();
     }
     if let Some(angle) = s.get("nativeRotation") {
         write!(out, "rotation:{angle},").unwrap();
@@ -223,10 +234,20 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if n["foldArrow"] == true {
+            let id = self.slot(&nodes, &hover);
+            writeln!(self.jsx, "<FoldArrow s={{p[{id}][i]}}/>").unwrap();
+            return;
+        }
         if n.get("actionPaint").is_some() {
             let hot: Vec<_> = nodes.iter().map(|n| &n["actionPaint"]["hover"]).collect();
             let id = self.slot(&nodes, &hot);
-            writeln!(self.jsx, "<DisplayButton s={{p[{id}][i]}}>").unwrap();
+            writeln!(
+                self.jsx,
+                "<DisplayButton trigger={{{}}} s={{p[{id}][i]}}>",
+                n["slot"] == "collapsible-trigger"
+            )
+            .unwrap();
             for j in 0..n["children"].as_array().unwrap().len() {
                 self.node(
                     nodes.iter().map(|n| &n["children"][j]).collect(),
@@ -325,7 +346,9 @@ impl Sheet {
             hover
         };
         let id = self.slot(&nodes, &hot);
-        let kind = if button || n["link"].is_number() {
+        let kind = if n["fold"] == true {
+            "FoldBox"
+        } else if button || n["link"].is_number() {
             "Target"
         } else if n["style"].get("overlays").is_some() {
             "GroupDivider"
@@ -398,8 +421,19 @@ impl Sheet {
                 .split('-')
                 .map(|s| s[..1].to_ascii_uppercase() + &s[1..])
                 .collect::<String>();
+            let panel = if layouts[0]["fold"] == true {
+                let panels: Vec<_> = layouts
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| &v["foldPanel"])
+                    .collect();
+                format!("panels={{p[{}]}}", self.slot(&panels, &[]))
+            } else {
+                String::new()
+            };
             let root = self.slots.len();
-            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Responsive order={{order}} rules={{p[{root}]}} render={{i=>").unwrap();
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Responsive {panel} order={{order}} rules={{p[{root}]}} render={{i=>").unwrap();
             self.node(
                 layouts.as_array().unwrap().iter().collect(),
                 vec![],
@@ -578,7 +612,7 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {

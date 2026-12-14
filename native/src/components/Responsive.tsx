@@ -1,15 +1,66 @@
 import React from "@rbxts/react";
-import { BelowMd, full } from "./shared";
+import { BelowMd, full, useMotion } from "./shared";
 import { Rule, Decor, Hot, colors, label } from "./Selection";
+
+import { Chevron } from "./Disclosure";
+
+interface FoldState {
+  open: boolean;
+  toggle: () => void;
+  hidden: React.Binding<number>;
+}
+const Fold = React.createContext<FoldState | undefined>(undefined);
+function FoldOwner({
+  panel,
+  children,
+}: React.PropsWithChildren<{ panel: Rule }>) {
+  const [open, set] = React.useState(false);
+  const hidden = useMotion(open ? 0 : panel.size.Y.Offset, panel);
+  return (
+    <Fold.Provider value={{ open, toggle: () => set((v) => !v), hidden }}>
+      {children}
+    </Fold.Provider>
+  );
+}
+
+// Each ancestor loses exactly the concealed part of the panel's height.
+// All nodes read one motion binding, including on an interrupted close.
+export function FoldBox({
+  s,
+  name,
+  children,
+}: React.PropsWithChildren<{ s: Rule; name: string }>) {
+  const { hidden } = React.useContext(Fold)!;
+  const clip = name === "collapsible-panel";
+  return (
+    <frame
+      key={name}
+      Position={s.pos}
+      {...colors(s)}
+      ClipsDescendants={clip}
+      Visible={clip ? hidden.map((v) => v < s.size.Y.Offset) : true}
+      Size={hidden.map((v) => s.size.sub(UDim2.fromOffset(0, v)))}
+    >
+      <Decor s={s} />
+      {children}
+    </frame>
+  );
+}
+export function FoldArrow({ s }: { s: Rule }) {
+  const { open } = React.useContext(Fold)!;
+  return <Chevron icon={s} angle={open ? s.rotation! : 0} />;
+}
 
 // Slots are grouped by viewport condition and then by minimum container width.
 // Only crossing a boundary changes the selected JSX properties.
 export function Responsive({
   rules,
+  panels,
   order,
   render,
 }: {
   rules: Rule[];
+  panels?: Rule[];
   order?: number;
   render: (index: number) => React.ReactNode;
 }) {
@@ -37,26 +88,34 @@ export function Responsive({
       ref={host}
       BackgroundTransparency={1}
       LayoutOrder={order}
-      Size={new UDim2(1, 0, 0, rules[index].size.Y.Offset)}
+      AutomaticSize={panels ? Enum.AutomaticSize.Y : Enum.AutomaticSize.None}
+      Size={new UDim2(1, 0, 0, panels ? 0 : rules[index].size.Y.Offset)}
       Change={{ AbsoluteSize: resize }}
     >
-      {render(index)}
+      {panels ? (
+        <FoldOwner panel={panels[index]}>{render(index)}</FoldOwner>
+      ) : (
+        render(index)
+      )}
     </frame>
   );
 }
 
-// The upstream display examples include buttons without click handlers.
-// Preserve their pointer feedback without inventing a gallery action.
+// Only upstream disclosure triggers toggle a panel. Other buttons in these
+// examples supply pointer feedback without a click handler.
 export function DisplayButton({
   s,
+  trigger,
   children,
-}: React.PropsWithChildren<{ s: Rule }>) {
+}: React.PropsWithChildren<{ s: Rule; trigger?: boolean }>) {
+  const fold = React.useContext(Fold);
   const [over, hover] = React.useBinding(false);
   const [pressed, press] = React.useBinding(false);
   const grouped = (s.pressFade ?? 0) > 0;
   const button = (
     <textbutton
-      key="Button"
+      key={trigger ? "Trigger" : "Button"}
+      Event={trigger ? { Activated: fold!.toggle } : undefined}
       {...colors(s, over)}
       {...label(s, over)}
       AutoButtonColor={false}

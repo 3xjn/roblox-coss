@@ -13,7 +13,8 @@ export function themeSheet() {
   const token = '@import "@coss/ui/globals.css";';
   if (!docs.includes(token)) throw Error("Upstream theme import changed");
   // The probes run outside the Next app shell. Apply the same page tokens.
-  const shell = "@layer base { body { @apply bg-background text-foreground; } }";
+  const shell =
+    "@layer base { body { @apply bg-background text-foreground; } }";
   return [docs.replace(token, () => base), shell, user].join("\n");
 }
 
@@ -51,6 +52,11 @@ export async function fonts() {
       ")}";
   }
 
+  const mono = await readFile(resolve(fontDir, "RobotoMono-Regular.ttf"));
+  faces +=
+    "@font-face{font-family:RobotoMono;font-weight:400;src:url(data:font/ttf;base64," +
+    mono.toString("base64") +
+    ")}";
   return faces;
 }
 
@@ -95,6 +101,6 @@ export function documentHTML(mode, faces, css) {
     '"><style>' +
     faces +
     css +
-    "html{--font-sans:BuilderSans;font-family:BuilderSans;background:var(--background);color:var(--foreground)}</style><main></main></html>"
+    "html{--font-sans:BuilderSans;--font-mono:RobotoMono,monospace;font-family:BuilderSans;background:var(--background);color:var(--foreground)}</style><main></main></html>"
   );
 }

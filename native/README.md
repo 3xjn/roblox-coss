@@ -76,15 +76,18 @@ the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
 
 The Content section uses the actual browser tree for alerts, empty states,
-keycaps, separators and static frames. The compiler finds intervals with stable
+keycaps, separators, frames and collapsible panels. The compiler finds intervals with stable
 line breaks and intrinsic widths between 180 and 1536 px, checks the midpoint
 of each fit and emits native positions and sizes for each interval. The
 viewport controls grid placement independently of the parent width. The
 browser also supplies icon masks, rotation, hover paint and pressed opacity.
 Run `stud exec -p dist/native.rbxlx --play --timeout 120s dist/content.luau`
 for boundary checks. Use `node tools/tab-grid.mjs darkwide alerts`, then
-repeat with `content` and `frames` for pixel comparisons. Native glyphs,
-shadows and widths below the first breakpoint remain fidelity gaps.
+repeat with `content` and `frames` for pixel comparisons. The `folds` grid
+compares the closed and expanded panels, checks intermediate heights and
+verifies chevron rotation. Both renderers use Studio's Roboto Mono for
+`font-mono`. Native glyphs, shadows and widths below the first breakpoint
+remain fidelity gaps.
 
 The Meters section compiles all four meter and three progress examples.
 Chromium supplies resolved numeric ranges, label positions and the indicator

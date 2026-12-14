@@ -102,9 +102,70 @@ local function rows()
 	end
 	return n
 end
-local ids = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 15, 16, 17, 18 }
+local ids = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }
 for _, i in ids do
 	local demo = sample("p-combobox-" .. i)
+	if i == 9 or i == 12 or i == 14 or i == 19 or i == 20 then
+		local editor = find(demo, "Editor")
+		local function count()
+			local n = 0
+			for _, el in demo:GetDescendants() do
+				if el.Name == "Remove" then
+					n += 1
+				end
+			end
+			return n
+		end
+		if i >= 19 then
+			assert(count() == 2, "team defaults " .. i)
+			assert(find(demo, "Members").AbsoluteSize.Y == (if i == 19 then 76 else 67), "team height")
+			click(editor)
+			fill(editor, "alex")
+			assert(rows() == 1)
+			key(Enum.KeyCode.Return)
+			assert(count() == 3 and editor.Text == "", "add Alex " .. i)
+			text(demo, "Alex Chen")
+			click(find(demo, "Remove"))
+			assert(count() == 2, "remove member")
+		elseif i == 12 then
+			assert(count() == 0)
+			click(find(demo, "Submit"))
+			text(demo, "Please select at least one item.")
+			click(editor)
+			fill(editor, "Ban")
+			click(text(overlay(), "Banana"))
+			assert(count() == 1 and editor.Text == "", "filtered selection")
+			click(editor)
+			fill(editor, "ki")
+			click(text(overlay(), "Kiwi"))
+			assert(count() == 2)
+			click(find(demo, "Submit"))
+			task.wait(1)
+			text(root, "Favorite items: banana, kiwi")
+		else
+			assert(count() == 2, "chip defaults")
+			click(editor)
+			if i == 9 then
+				key(Enum.KeyCode.Left)
+				key(Enum.KeyCode.Delete)
+			else
+				key(Enum.KeyCode.Backspace)
+			end
+			assert(count() == 1 and demo:FindFirstChild("Apple", true), "remove with keyboard")
+			close()
+			click(editor)
+			for _, name in { "Banana", "Orange", "Grape", "Strawberry", "Mango", "Pineapple", "Kiwi", "Peach", "Pear" } do
+				click(text(overlay(), name))
+			end
+			assert(count() == 10, "all chips " .. i)
+			assert(find(demo, "Control").AbsoluteSize.Y == 116, "chip wrap " .. find(demo, "Control").AbsoluteSize.Y)
+			close()
+			click(find(demo, "Remove"))
+			assert(count() == 9, "remove chip")
+		end
+		close()
+		continue
+	end
 	if i == 10 or i == 17 or i == 18 then
 		local trigger = find(demo, "Trigger")
 		click(trigger)

@@ -3,19 +3,28 @@ import { createPortal } from "@rbxts/react-roblox";
 import { PageActive, full } from "./shared";
 import { Rule, colors, label, Decor, Region, Submit } from "./Selection";
 
-interface Row {
+export interface Row {
   s: Rule;
   terms?: string[];
   value?: string;
   lines?: Rule[];
 }
-interface Tool {
+export interface Tool {
   s: Rule;
   icon: () => React.Element;
 }
 interface Spec {
   disabled: boolean;
   combo?: boolean;
+  multiple?: "team" | "chips";
+  defaults?: string[];
+  minEditor?: number;
+  padding?: number;
+  gapX?: number;
+  gapY?: number;
+  divider?: number;
+  keepOpen?: boolean;
+  filteredOpen?: boolean;
   zones?: string[][];
   countries?: string[];
   initial?: string;
@@ -39,7 +48,7 @@ interface Spec {
   message?: string;
   values?: string[];
 }
-interface Props {
+export interface Props {
   order?: number;
   spec: Spec;
   normal: Rule;
@@ -452,16 +461,20 @@ interface ResultsProps {
   anchor: GuiObject;
   query: string;
   selected: string;
+  checked?: string[];
+  anchorHeight?: number;
   write: (v: string) => void;
   close: () => void;
   pick: (row: Row) => void;
 }
-function Results({
+export function Results({
   config,
   header,
   anchor,
   query,
   selected,
+  checked,
+  anchorHeight,
   write,
   close,
   pick,
@@ -596,7 +609,7 @@ function Results({
   const camera = game.GetService("Workspace").CurrentCamera!;
   const [inset] = game.GetService("GuiService").GetGuiInset();
   const origin = anchor.AbsolutePosition.add(inset);
-  const below = origin.Y + anchor.AbsoluteSize.Y + spec.gap!;
+  const below = origin.Y + (anchorHeight ?? anchor.AbsoluteSize.Y) + spec.gap!;
   const above = origin.Y - spec.gap!;
   const screen = camera.ViewportSize;
   const border = panel.border;
@@ -863,11 +876,14 @@ function Results({
                   }}
                 >
                   <Decor s={r.s} />
-                  {config.indicator && selected === display(r) && (
-                    <Region name="Selected" s={config.indicator.s}>
-                      {config.indicator.icon()}
-                    </Region>
-                  )}
+                  {config.indicator &&
+                    (checked
+                      ? checked.includes(display(r))
+                      : selected === display(r)) && (
+                      <Region name="Selected" s={config.indicator.s}>
+                        {config.indicator.icon()}
+                      </Region>
+                    )}
                   <React.Fragment key="Lines">
                     {r.lines?.map((s, k) => (
                       <textlabel

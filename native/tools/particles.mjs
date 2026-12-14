@@ -594,6 +594,13 @@ export async function particles(browser, faces, inventory) {
           (g.spec.combo ? "combobox" : "autocomplete") +
             " / 256px sample, native text metrics, Unicode matching, scrollbar and collision handling",
         );
+        if (g.pieces) g.pieces.forEach(visit);
+        if (g.team)
+          gaps.add(
+            "combobox / external avatar photos use upstream initials fallback",
+          );
+        if (g.spec.multiple)
+          gaps.add("combobox / multi-select keyboard traversal");
         if (g.spec.zones)
           gaps.add("combobox / timezone offsets fixed at capture date");
         if (g.spec.kind === "address")

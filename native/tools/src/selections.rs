@@ -659,7 +659,9 @@ pub fn compile() {
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
     );
     picker_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
-    picker_imports.push_str("import {Completion} from '../Completion';\n");
+    picker_imports.push_str(
+        "import {Completion} from '../Completion';\nimport {MultiChoice} from '../MultiChoice';\n",
+    );
     let mut common = None;
     let mut picker_common = None;
     let mut names = Vec::new();

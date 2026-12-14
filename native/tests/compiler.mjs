@@ -6,6 +6,64 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("all upstream combobox examples compile with ordered selections and measured wrapping", () => {
+  const data = JSON.parse(readFileSync("dist/combobox.json"));
+  const registry = JSON.parse(readFileSync("dist/registry.json"));
+  const ids = Object.keys(registry.examples)
+    .filter((id) => /^p-combobox-\d+$/.test(id))
+    .sort();
+  const jsx = readFileSync("src/components/generated/pickers.tsx", "utf8");
+  assert.equal(ids.length, 20);
+  for (const [mode, examples] of Object.entries(data)) {
+    assert.deepEqual(Object.keys(examples).sort(), ids);
+    for (const id of ids) assert.ok(jsx.includes('["' + id + '",Combobox'));
+    for (const i of [9, 12, 14, 19, 20]) {
+      const g = examples["p-combobox-" + i],
+        spec = g.spec;
+      const chips = spec.multiple === "chips";
+      assert.equal(spec.keepOpen, chips);
+      assert.equal(spec.filteredOpen, false);
+      assert.deepEqual(
+        g.pieces.map((p) => p.children[chips ? 0 : 1].text),
+        g.groups[0].rows.map((r) => r.choice),
+      );
+      assert.equal(spec.defaults.length, i === 12 ? 0 : 2);
+      for (const p of g.pieces) assert.ok(p.children.at(-1).children[0].runs);
+      if (chips) {
+        assert.equal(
+          g.normal.style.wrapHeight,
+          mode.endsWith("compact") ? 164 : 116,
+        );
+        let x =
+            spec.padding +
+            (g.filledAddon ? g.filledAddon.style.width + spec.gapX : 0),
+          y = spec.padding;
+        const widths = [...g.normal.style.optionWidths, spec.minEditor];
+        for (const [j, n] of [...g.pieces, g.filled].entries()) {
+          if (x + widths[j] > g.normal.style.width - spec.padding) {
+            x = spec.padding;
+            y += g.field.style.height + spec.gapY;
+          }
+          assert.deepEqual([n.x[1], n.y], [x, y]);
+          x += widths[j] + spec.gapX;
+        }
+      } else {
+        assert.equal(spec.divider, i === 19 ? 0 : 1);
+        assert.equal(g.pieces.length, 6);
+        assert.ok(
+          g.pieces.every(
+            (p) => p.children[0].children[0].slot === "avatar-fallback",
+          ),
+        );
+      }
+    }
+    const form = examples["p-combobox-12"];
+    assert.equal(form.spec.message, "Favorite items: {value}");
+    assert.equal(form.busy.y, form.submit.y);
+    assert.equal(form.spec.values.length, 10);
+  }
+});
+
 test("single-select combobox captures selected checks, triggers, grouped rows and form states", () => {
   const data = JSON.parse(readFileSync("dist/combobox.json"));
   const jsx = readFileSync("src/components/generated/pickers.tsx", "utf8");

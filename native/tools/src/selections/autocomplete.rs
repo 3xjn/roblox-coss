@@ -8,9 +8,15 @@ impl Sheet {
         let mut list = vec![];
         for (id, g) in entries {
             let name = format!("{family}{}", id.strip_prefix(&prefix).unwrap());
-            writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const i=0;return <Completion order={{order}} spec={{{}}}",text_literal(&g["spec"])).unwrap();
+            let component = if g["pieces"].is_array() {
+                "MultiChoice"
+            } else {
+                "Completion"
+            };
+            writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const i=0;return <{component} order={{order}} spec={{{}}}",text_literal(&g["spec"])).unwrap();
             for key in [
                 "normal",
+                "team",
                 "caption",
                 "chosen",
                 "header",
@@ -62,13 +68,51 @@ impl Sheet {
                 self.node(vec![&view], vec![], &[], false);
                 self.jsx.push_str("}\n");
             }
-            for key in ["addon", "toggle", "clear", "indicator"] {
+            for key in ["addon", "filledAddon", "toggle", "clear", "indicator"] {
                 if let Some(n) = g.get(key) {
                     let slot = self.slot(&[n], &[]);
                     write!(self.jsx, "{key}={{{{s:p[{slot}][0],icon:").unwrap();
                     self.select_children(n, false);
                     self.jsx.push_str("}}\n");
                 }
+            }
+            if let Some(pieces) = g["pieces"].as_array() {
+                self.jsx.push_str("pieces={[");
+                for piece in pieces {
+                    let frame = self.slot(&[piece], &[]);
+                    let (remove, parts) =
+                        piece["children"].as_array().unwrap().split_last().unwrap();
+                    assert_eq!(remove["tag"], "button");
+                    let hover = &g["removeHover"];
+                    let button = self.slot(&[remove], &[hover]);
+                    write!(
+                        self.jsx,
+                        "{{s:p[{frame}][0],remove:{{s:p[{button}][0],icon:"
+                    )
+                    .unwrap();
+                    let glyph = |node: &Value| {
+                        let mut child = node["children"][0].clone();
+                        child["style"]["opacity"] = (node["style"]["opacity"].as_f64().unwrap()
+                            * child["style"]["opacity"].as_f64().unwrap())
+                        .into();
+                        child
+                    };
+                    self.jsx.push_str("()=>");
+                    self.node(vec![&glyph(remove)], vec![&glyph(hover)], &[], false);
+                    self.jsx.push_str("},parts:[");
+                    for part in parts {
+                        let mut visual = part.clone();
+                        if let Some(run) = part.get("displayText") {
+                            visual["text"] = run.clone();
+                        }
+                        let child = self.slot(&[&visual], &[]);
+                        write!(self.jsx, "{{s:p[{child}][0],icon:").unwrap();
+                        self.select_children(part, false);
+                        self.jsx.push_str("},");
+                    }
+                    self.jsx.push_str("]},");
+                }
+                self.jsx.push_str("]}\n");
             }
             self.jsx.push_str("groups={[");
             for group in g["groups"].as_array().unwrap() {

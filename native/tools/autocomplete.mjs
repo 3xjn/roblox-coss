@@ -38,9 +38,7 @@ export async function captureAutocomplete(
   const role = (slot) => family + "-" + slot;
   const ids = Object.keys(inventory.examples)
     .filter((n) =>
-      combo
-        ? /^p-combobox-(?:[1-8]|10|11|13|15|16|17|18)$/.test(n)
-        : /^p-autocomplete-\d+$/.test(n),
+      combo ? /^p-combobox-\d+$/.test(n) : /^p-autocomplete-\d+$/.test(n),
     )
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const { code, css } = await browserBundle(
@@ -49,6 +47,7 @@ export async function captureAutocomplete(
  import {flushSync} from "react-dom";
  const root=createRoot(document.querySelector("main"));
  window.data={tags:${dataSource(11, "manyTags")},movies:${dataSource(12, "top100Movies")},addresses:${dataSource(16, "sampleAddresses")},fruits:${dataSource(combo ? 11 : 13, "items", family)}};
+ window.multiFruits=${combo ? dataSource(12, "items", family) : "[]"};
  window.show=id=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={id}/>))};
  `,
   );
@@ -73,7 +72,6 @@ export async function captureAutocomplete(
         return window.data;
       });
       const slot = (s) => page.locator("[data-slot=" + role(s) + "]"),
-        input = slot("input"),
         popup = slot("popup"),
         main = page.locator("main");
       async function read(el) {
@@ -92,6 +90,7 @@ export async function captureAutocomplete(
           await attachIcons(el, n, "svg:visible");
         return n;
       }
+      let input;
       async function fill(q) {
         await input.fill(q);
         await settle(page);
@@ -113,11 +112,46 @@ export async function captureAutocomplete(
             await document.fonts.ready;
           }, id);
           await settle(page);
+          const chips = combo && (await slot("chips").count()) > 0;
+          const team = combo && (await main.locator("ul").count()) > 0;
+          const multiple = chips || team;
+          input = slot(chips ? "chips-input" : "input");
+          const remove = chips
+            ? slot("chip-remove")
+            : main.locator("li button");
+          if (multiple) {
+            spec.multiple = chips ? "chips" : "team";
+            spec.defaults = await (
+              chips ? slot("chip") : main.locator("li>span:nth-child(2)")
+            ).allTextContents();
+            while (await remove.count())
+              await remove.last().evaluate((n) => n.click());
+            await page.mouse.click(1, 800);
+            await settle(page);
+          }
           const root = await read(main);
           const detached = combo && [10, 17, 18].includes(num);
           const trigger = slot("trigger");
           let base = find(root, role("input-group"));
-          if (detached) {
+          if (chips) {
+            base = find(root, role("chips"));
+            g.normal = base;
+            g.label = find(root, "field-label");
+            g.field = find(base, role("chips-input"));
+            g.addon = find(base, role("start-addon"));
+            spec.disabled = false;
+            spec.combo = true;
+            await input.click();
+            await page.mouse.move(1, 800);
+            await settle(page);
+            g.focus = find(await read(main), role("chips"));
+            spec.minEditor = await input.evaluate((n) =>
+              parseFloat(getComputedStyle(n).minWidth),
+            );
+            spec.gapX = base.style.gap;
+            spec.gapY = base.style.rowGap;
+            spec.padding = base.style.x + base.style.border;
+          } else if (detached) {
             base = find(root, role("trigger"));
             g.normal = base;
             g.caption = base.children[0];
@@ -332,7 +366,90 @@ export async function captureAutocomplete(
                 src.match(/Math.random\(\) < ([\d.]+)/)[1],
               );
           }
-          if (combo) {
+          if (multiple) {
+            surface.x = [0, surface.bounds[0] - base.bounds[0]];
+            for (const row of rows) row.choice = row.children.at(-1).text;
+            await fill(rows[0].choice);
+            const first = slot("item").first();
+            spec.auto = await first.evaluate((el) =>
+              el.hasAttribute("data-highlighted"),
+            );
+            await first.click();
+            await settle(page);
+            spec.filteredOpen = await popup.isVisible();
+            if (!spec.filteredOpen) await input.click();
+            await settle(page);
+            const selected = await read(
+              slot("item").and(page.locator("[aria-selected=true]")).first(),
+            );
+            g.indicator = selected.children.find((c) => c.tag === "span");
+            for (let i = 1; i < rows.length; i++) {
+              await slot("item").nth(i).click();
+              await settle(page);
+              if (i === 1) spec.keepOpen = await popup.isVisible();
+              if (!(await popup.isVisible())) await input.click();
+            }
+            await page.keyboard.press("Escape");
+            await page.mouse.move(1, 800);
+            await settle(page);
+            const full = await read(main);
+            const container = find(full, chips ? role("chips") : "ul");
+            g.pieces = container.children.filter(
+              (c) => c.slot === (chips ? role("chip") : "li"),
+            );
+            if (g.pieces.length !== rows.length)
+              throw Error("Multi selection lost items " + g.pieces.length);
+            for (const [i, piece] of g.pieces.entries()) {
+              if (piece.children[chips ? 0 : 1].text !== rows[i].choice)
+                throw Error("Selection order mismatch");
+            }
+            await remove.first().hover();
+            await settle(page);
+            g.removeHover = await read(remove.first());
+            await page.mouse.move(1, 800);
+            if (chips) {
+              g.filled = find(container, role("chips-input"));
+              g.filledAddon = find(container, role("start-addon"));
+              g.normal.style.optionWidths = g.pieces.map((n) => n.bounds[2]);
+              g.normal.style.wrapHeight = container.style.height;
+            } else {
+              // Chromium determines which glyphs survive CSS text-overflow.
+              // Keep the full label for filtering and the clipped run for paint.
+              const runs = await main
+                .locator("li>span:nth-child(2)")
+                .evaluateAll((nodes) =>
+                  nodes.map((n) => {
+                    const text = n.textContent;
+                    if (
+                      getComputedStyle(n).textOverflow !== "ellipsis" ||
+                      n.scrollWidth <= n.clientWidth
+                    )
+                      return text;
+                    const limit = n.getBoundingClientRect().width;
+                    const probe = n.cloneNode(false);
+                    probe.style.cssText =
+                      "position:fixed;width:max-content;max-width:none;visibility:hidden";
+                    n.after(probe);
+                    let run = "";
+                    for (const letter of text) {
+                      probe.textContent = run + letter + "…";
+                      if (probe.getBoundingClientRect().width > limit) break;
+                      run += letter;
+                    }
+                    probe.remove();
+                    return run + "…";
+                  }),
+                );
+              for (const [i, piece] of g.pieces.entries())
+                piece.children[1].displayText = runs[i];
+              g.team = container;
+              spec.gapY =
+                g.pieces[1].y - g.pieces[0].y - g.pieces[0].style.height;
+              spec.divider =
+                g.pieces[0].style.sides[2] - g.pieces.at(-1).style.sides[2];
+            }
+            await input.click();
+          } else if (combo) {
             surface.x = [0, surface.bounds[0] - base.bounds[0]];
             const first = slot("item").first();
             const sample = rows[spec.initial ? 1 : 0].children.at(-1).text;
@@ -396,8 +513,17 @@ export async function captureAutocomplete(
           }
           const filled = await read(main);
           if (!combo) g.clear = find(filled, role("clear"));
-          if (!detached) g.filled = find(filled, role("input"));
-          if (num === (combo ? 11 : 13)) {
+          if (!detached && !multiple) g.filled = find(filled, role("input"));
+          if ((combo && num === 12) || num === (combo ? 11 : 13)) {
+            const fruits = multiple
+              ? await page.evaluate(() => window.multiFruits)
+              : data.fruits;
+            if (multiple) {
+              await page.keyboard.press("Escape");
+              while (await remove.count())
+                await remove.last().evaluate((n) => n.click());
+              await settle(page);
+            }
             const submit = page.locator("button[type=submit]");
             g.submit = find(root, "button");
             await fill("");
@@ -410,8 +536,8 @@ export async function captureAutocomplete(
             const invalid = await read(main);
             g.error = find(invalid, "field-error");
             g.invalidSubmit = find(invalid, "button");
-            g.invalid = find(invalid, "input-control");
-            await fill(data.fruits[0].label);
+            g.invalid = find(invalid, chips ? role("chips") : "input-control");
+            await fill(fruits[0].label);
             if (combo) await slot("item").first().click();
             await page.keyboard.press("Escape");
             await settle(page);
@@ -444,10 +570,10 @@ export async function captureAutocomplete(
             });
             await settle(page);
             spec.message = (await page.evaluate(() => window.message)).replace(
-              data.fruits[0].value,
+              fruits[0].value,
               "{value}",
             );
-            spec.values = data.fruits.map((f) => f.value);
+            spec.values = fruits.map((f) => f.value);
           }
           await page.keyboard.press("Escape");
           await settle(page);

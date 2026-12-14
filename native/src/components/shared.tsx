@@ -1,0 +1,143 @@
+import React from "@rbxts/react";
+import { themes } from "./styles";
+
+export const Context = React.createContext(themes.darkwide);
+export type Style = typeof themes.darkwide.body;
+export interface Placement {
+  order?: number;
+  width?: UDim;
+}
+export const fill = new UDim(1, 0);
+export const full = UDim2.fromScale(1, 1);
+export const center = new Vector2(0.5, 0.5);
+
+// Measure at a common high resolution so layout does not inherit the
+// integer rounding of the paint size. Keep natural sizing until ready.
+export function useTextWidth(text: string, style: Style) {
+  const [width, setWidth] = React.useState<number>();
+  React.useEffect(() => {
+    let live = true;
+    task.spawn(() => {
+      const params = new Instance("GetTextBoundsParams");
+      params.Font = style.label.FontFace;
+      params.Size = 100;
+      params.Text = text;
+      params.Width = 100000;
+      const [ok, bounds] = pcall(() =>
+        game.GetService("TextService").GetTextBoundsAsync(params),
+      );
+      params.Destroy();
+      if (live && ok) {
+        const px =
+          (bounds.X * style.size * 1.26) / 101 +
+          2 * (style.x + style.stroke.Thickness);
+        setWidth(math.max(style.minWidth, math.round(px)));
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [text, style]);
+  return width;
+}
+
+export function Provider({
+  dark = true,
+  viewport,
+  children,
+}: React.PropsWithChildren<{ dark?: boolean; viewport?: number }>) {
+  const camera = game.GetService("Workspace").CurrentCamera!;
+  const [compact, setCompact] = React.useState(
+    (viewport ?? camera.ViewportSize.X) < 640,
+  );
+  React.useLayoutEffect(() => {
+    function resize() {
+      setCompact((viewport ?? camera.ViewportSize.X) < 640);
+    }
+    resize();
+    const connection = camera
+      .GetPropertyChangedSignal("ViewportSize")
+      .Connect(resize);
+    return () => connection.Disconnect();
+  }, [camera, viewport]);
+  const theme = dark
+    ? compact
+      ? themes.darkcompact
+      : themes.darkwide
+    : compact
+      ? themes.lightcompact
+      : themes.lightwide;
+  return <Context.Provider value={theme}>{children}</Context.Provider>;
+}
+
+export function Edges({ style }: { style: Style }) {
+  return (
+    <>
+      <uicorner CornerRadius={style.corner} />
+      {style.stroke.Thickness > 0 && (
+        <uistroke
+          {...style.stroke}
+          ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
+          BorderStrokePosition={Enum.BorderStrokePosition.Inner}
+        />
+      )}
+    </>
+  );
+}
+
+function cubic(t: number, a: number, b: number) {
+  const u = 1 - t;
+  return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t;
+}
+// Solve CSS cubic-bezier time before evaluating the progress axis.
+function ease(t: number, curve: number[]) {
+  if (t >= 1) return 1;
+  let lo = 0,
+    hi = 1;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    if (cubic(mid, curve[0], curve[2]) < t) lo = mid;
+    else hi = mid;
+  }
+  return cubic((lo + hi) / 2, curve[1], curve[3]);
+}
+export function useMotion(target: number, style: Style, initial = target) {
+  const [binding, update] = React.useBinding(initial);
+  React.useLayoutEffect(() => {
+    const from = binding.getValue();
+    if (from === target) return;
+    if (style.duration === 0) {
+      update(target);
+      return;
+    }
+    const start = os.clock();
+    const connection = game.GetService("RunService").PreRender.Connect(() => {
+      const elapsed = (os.clock() - start) / style.duration;
+      update(from + (target - from) * ease(elapsed, style.curve));
+      if (elapsed >= 1) connection.Disconnect();
+    });
+    return () => connection.Disconnect();
+  }, [target, style]);
+  return binding;
+}
+
+export interface Choice<T> {
+  value?: T;
+  defaultValue?: T;
+  onValueChange?: (value: T) => void;
+}
+export function useChoice<T>(
+  props: Choice<T>,
+  fallback: T,
+): [T, (value: T) => void] {
+  const [localValue, setLocal] = React.useState<T>(
+    props.defaultValue ?? fallback,
+  );
+  return [
+    props.value ?? localValue,
+    (v: T) => {
+      if (props.value === undefined) setLocal(v);
+      props.onValueChange?.(v);
+    },
+  ];
+}

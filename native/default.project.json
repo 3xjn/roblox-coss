@@ -1,0 +1,26 @@
+{
+  "name": "NativeCoss",
+  "tree": {
+    "$className": "DataModel",
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "ReplicatedStorage": {
+      "rbxts_include": {
+        "$path": "include",
+        "node_modules": {
+          "$className": "Folder",
+          "@rbxts": {
+            "$className": "Folder",
+            "react": { "$path": "node_modules/@rbxts/react/src" },
+            "react-roblox": { "$path": "node_modules/@rbxts/react-roblox/src" },
+            "ReactLua": { "$path": "node_modules/@rbxts/react-vendor/react-lua.rbxmx" }
+          }
+        }
+      },
+      "Coss": { "$path": "dist/out/components" }
+    },
+    "StarterPlayer": {
+      "$properties": {"EnableMouseLockOption": false, "DevComputerMovementMode": "Scriptable", "DevTouchMovementMode": "Scriptable"},
+      "StarterPlayerScripts": { "$path": "dist/out/demo" }
+    }
+  }
+}

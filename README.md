@@ -1,5 +1,9 @@
 # Coss integration
 
+The [native React Roblox TypeScript gallery](native/README.md) is a separate
+implementation. Its build resolves the upstream CSS in Chromium and emits
+Roblox properties. The source integration below remains available.
+
 An unfinished React Roblox integration of Coss components. This package is not
 ready for application use.
 

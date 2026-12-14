@@ -1,4 +1,10 @@
 import {
+  joinedExamples,
+  Group1 as Group,
+  Menu6 as Menu,
+  ContextMenu1 as ContextMenu,
+} from "../components/generated/joined";
+import {
   fieldExamples,
   otpExamples,
   quantityExamples,
@@ -68,6 +74,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Combobox: comboboxExamples,
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
+  Groups: joinedExamples,
   Fields: [...fieldExamples, ...quantityExamples, ...otpExamples],
   Accordion: accordionExamples,
   Toggles: [...binaryExamples, ...groupExamples],
@@ -76,6 +83,7 @@ const exampleSections = [
   "Buttons & badges",
   "Tabs",
   "Fields",
+  "Groups",
   "Accordion",
   "Toggles",
   "Radios",
@@ -238,7 +246,7 @@ function examples(page: string, report: Report): Example[][] {
     label,
     run: () => report(label, "Action selected"),
   });
-  const actions = ["Duplicate", "Move", "Archive"].map(action);
+
   switch (page) {
     case "Forms":
       return [
@@ -324,11 +332,8 @@ function examples(page: string, report: Report): Example[][] {
           ],
         ],
         [
-          ["Menu", <C.Menu label="Open menu" actions={actions} />],
-          [
-            "ContextMenu",
-            <C.ContextMenu label="Right click here" actions={actions} />,
-          ],
+          ["Menu", <Menu />],
+          ["ContextMenu", <ContextMenu />],
           [
             "Popover",
             <C.Popover label="Open Popover">
@@ -405,21 +410,7 @@ function examples(page: string, report: Report): Example[][] {
     case "Actions":
       return [
         [
-          [
-            "Group",
-            <C.Group bordered>
-              {["Files", "Media", "…"].map((v, i) => (
-                <C.Button
-                  text={v}
-                  key={v}
-                  order={i}
-                  variant="ghost"
-                  width={new UDim(0, [74, 86, 32][i])}
-                  onClick={action(v).run}
-                />
-              ))}
-            </C.Group>,
-          ],
+          ["Group", <Group />],
           ["Toggle", <Toggle />],
           ["ToggleGroup", <ToggleGroup />],
         ],
@@ -582,7 +573,7 @@ export function Catalog({
     ContextMenu: 384,
     Skeleton: 368,
     Toolbar: 429,
-    Group: 192,
+    Group: 256,
     Pagination: 322,
     Breadcrumb: 332,
   };

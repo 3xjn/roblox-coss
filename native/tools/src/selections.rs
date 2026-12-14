@@ -68,12 +68,19 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     let x = &n["x"];
     let w = &n["w"];
     let px = |v: &Value| v.as_f64().unwrap_or(0.).round();
+    // Half pixels must round in the same direction on both sides of zero.
+    // Otherwise a one-pixel separator translation becomes two pixels.
+    let left = if n["joinLine"] == true {
+        (x[1].as_f64().unwrap() + 0.5).floor()
+    } else {
+        px(&x[1])
+    };
     let width = w[1]
         .as_f64()
         .unwrap_or_else(|| s["width"].as_f64().unwrap())
         .round();
     let mut out=format!("{{pos:new UDim2({},{},0,{}),size:new UDim2({},{width},0,{}),z:{},radius:{},base:{},hot:{},",
-      x[0].as_f64().unwrap_or(0.),px(&x[1]),px(&n["y"]),w[0].as_f64().unwrap_or(0.),px(&s["height"]),s["z"],s["radius"],paint(s),paint(hot));
+      x[0].as_f64().unwrap_or(0.),left,px(&n["y"]),w[0].as_f64().unwrap_or(0.),px(&s["height"]),s["z"],s["radius"],paint(s),paint(hot));
     let family = if s["monospace"] == true {
         "RobotoMono"
     } else {
@@ -198,7 +205,13 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         )
         .unwrap();
     }
+    if let Some(cap) = n.get("capWidth") {
+        write!(out, "capWidth:{cap},").unwrap();
+    }
     if let Some(e) = s.get("editor") {
+        if s["textAlign"] == "right" {
+            out.push_str("alignRight:true,");
+        }
         write!(out,"editor:{{placeholder:{},value:{},disabled:{},readOnly:{},multi:{},hint:{},fade:{},left:{},right:{},top:{},bottom:{},line:{}}},",text_literal(&e["placeholder"]),text_literal(&e["value"]),e["disabled"],e["readOnly"],e["multi"],color(&e["hint"]),1.-(1.-alpha(&e["hint"]))*s["opacity"].as_f64().unwrap(),s["x"],s["pr"],s["y"],s["pb"],s["line"]).unwrap();
     }
     if let Some(id) = mask {
@@ -427,13 +440,22 @@ impl Sheet {
             return;
         }
         let button = n["role"] == "tab" || n["choice"] == true;
-        let hot: Vec<_> = if button {
+        let hot: Vec<_> = if button || n.get("joinButton").is_some() || n.get("joinItem").is_some()
+        {
             nodes.iter().map(|n| &n["hover"]).collect()
         } else {
             hover
         };
         let id = self.slot(&nodes, &hot);
-        let kind = if n["fold"] == true {
+        let kind = if n["joinLine"] == true {
+            "JoinedLine"
+        } else if n.get("joinButton").is_some() {
+            "JoinedButton"
+        } else if n.get("joinItem").is_some() {
+            "MenuRow"
+        } else if n.get("joinNumber").is_some() {
+            "JoinedNumber"
+        } else if n["fold"] == true {
             "FoldBox"
         } else if button || n["link"].is_number() {
             "Target"
@@ -454,6 +476,14 @@ impl Sheet {
         };
         let mut name = n["slot"].as_str().unwrap().to_owned();
         let mut extra = String::new();
+        for key in ["joinItem", "joinButton", "joinNumber"] {
+            if let Some(index) = n[key].as_u64() {
+                write!(extra, " index={{{index}}}").unwrap();
+                if n["disabled"] == true {
+                    extra.push_str(" disabled");
+                }
+            }
+        }
         if let Some(index) = n["editorIndex"].as_u64() {
             write!(extra, " index={{{index}}}").unwrap();
         }
@@ -515,6 +545,46 @@ impl Sheet {
     }
 }
 impl Sheet {
+    fn joined(&mut self, groups: &Value) {
+        let mut list = vec![];
+        for (id, g) in groups.as_object().unwrap() {
+            let label = id
+                .strip_prefix("p-")
+                .unwrap()
+                .split('-')
+                .map(|s| s[..1].to_ascii_uppercase() + &s[1..])
+                .collect::<String>();
+            let mut views = g["views"].as_array().unwrap().clone();
+            views[0]["capWidth"] = g["cap"].clone();
+            let root = self.slots.len();
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Joined order={{order}} root={{p[{root}][0]}}").unwrap();
+            if let Some(numbers) = g.get("numbers") {
+                writeln!(self.jsx, "numbers={{{numbers}}} timing={{{}}}", g["timing"]).unwrap();
+            }
+            if views.len() > 1 {
+                self.jsx.push_str(" editors ");
+            }
+            self.jsx.push_str("render={i=>");
+            self.node(views.iter().collect(), vec![], &[], false);
+            self.jsx.push('}');
+            if let Some(menu) = g.get("menu") {
+                let panel = &menu["panel"];
+                let slot = self.slot(&[panel], &[]);
+                writeln!(
+                    self.jsx,
+                    " spec={{{}}} panel={{p[{slot}][0]}} popup={{(i)=>",
+                    menu["spec"]
+                )
+                .unwrap();
+                assert_eq!(panel["children"].as_array().unwrap().len(), 1);
+                self.node(vec![&panel["children"][0]], vec![], &[], false);
+                self.jsx.push('}');
+            }
+            self.jsx.push_str("/>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(self.jsx,"export const joinedExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
     fn quantities(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
@@ -787,6 +857,10 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/disclosures.json").unwrap()).unwrap();
     let modes: Value =
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
+    let joined: Value =
+        serde_json::from_str(&fs::read_to_string("dist/joined.json").unwrap()).unwrap();
+    let mut joined_common = None;
+    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {Joined,JoinedButton,JoinedLine,MenuRow,JoinedNumber} from '../Joined';\n");
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
@@ -902,9 +976,19 @@ pub fn compile() {
             &mut picker_common,
             &mut picker_imports,
         );
+        let mut sheet = Sheet::default();
+        sheet.joined(&joined[mode]);
+        emit_sheet(
+            "cluster",
+            mode,
+            sheet,
+            &mut joined_common,
+            &mut joined_imports,
+        );
         names.push(mode.as_str());
     }
     for (file, mut header, body) in [
+        ("joined", joined_imports, joined_common),
         ("selections", imports, common),
         ("fields", field_imports, field_common),
         ("pickers", picker_imports, picker_common),

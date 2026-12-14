@@ -55,6 +55,18 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/numbers.luau`
 for the interaction suite and `node tools/tab-grid.mjs darkwide numbers`
 for the browser comparison.
 
+The Groups section contains 14 Group examples, three standalone Menu examples
+and three Context Menu examples. The compiler measures each button's effect
+on the adjacent separators and each editor's focus state. It opens action
+menus in Chromium to record their placement, row styles and icons. Menus with
+nested popups, links, switches or persistent selection still need adapters.
+The native context trigger uses a solid border and supports right-click.
+Touch long-press and browser popup transitions remain open.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/joined.luau`
+for the interaction suite. Use `node tools/tab-grid.mjs darkwide joined` and
+`node tools/tab-grid.mjs lightcompact menus` for the closed-state comparisons.
+
 ## Customize the theme
 
 Edit `theme.css` and run `npm run place`. The build appends this stylesheet

@@ -24,6 +24,8 @@ export interface Rule {
   z: number;
   radius: number;
   alignLeft?: boolean;
+  alignRight?: boolean;
+  capWidth?: number;
   railInsets?: number[];
   dragScale?: number;
   base: Paint;
@@ -276,9 +278,12 @@ function PartialStroke({ s }: { s: Rule }) {
   return (
     <frame
       key="Border"
+      Position={
+        s.text !== "" ? UDim2.fromOffset(-(s.textInset ?? 0), 1) : undefined
+      }
       ClipsDescendants
       BackgroundTransparency={1}
-      Size={UDim2.fromScale(1, 1)}
+      Size={new UDim2(1, s.textInset ?? 0, 1, 0)}
     >
       <frame
         BackgroundTransparency={1}

@@ -10,6 +10,9 @@ const Owner = React.createContext<{
   counter: React.Binding<string>;
 }>(undefined!);
 
+export function useFieldFocus() {
+  return React.useContext(Owner).focus;
+}
 export function FieldScope({
   width,
   order,
@@ -156,7 +159,9 @@ export function Editor({ s, name, index }: Props) {
   const text = {
     FontFace: s.font,
     TextSize: s.px,
-    TextXAlignment: Enum.TextXAlignment.Left,
+    TextXAlignment: s.alignRight
+      ? Enum.TextXAlignment.Right
+      : Enum.TextXAlignment.Left,
     TextYAlignment: e.multi
       ? Enum.TextYAlignment.Top
       : Enum.TextYAlignment.Center,

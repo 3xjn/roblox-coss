@@ -737,6 +737,66 @@ test("accordion replay captures every reachable state and action in all four mod
   }
 });
 
+test("Group and menu trees preserve joined edges, input focus and popup state", () => {
+  const result = JSON.parse(readFileSync("dist/joined.json"));
+  const source = readFileSync("src/components/generated/joined.tsx", "utf8");
+  const ids = {
+    group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 16, 17, 20, 22],
+    menu: [2, 6, 8],
+    "context-menu": [1, 5, 6],
+  };
+  const expected = Object.entries(ids)
+    .flatMap(([group, ns]) => ns.map((n) => "p-" + group + "-" + n))
+    .sort();
+  const flat = (n) => [n, ...n.children.flatMap(flat)];
+  assert.equal(Object.keys(result).length, 4);
+  for (const mode of Object.values(result)) {
+    assert.deepEqual(Object.keys(mode).sort(), expected);
+    for (const [id, { views, cap, menu }] of Object.entries(mode)) {
+      assert.ok(source.includes(JSON.stringify(id)));
+      assert.ok(cap > 0);
+      const nodes = flat(views[0]);
+      const buttons = nodes.filter((n) => n.joinButton !== undefined);
+      assert.equal(
+        views.length,
+        nodes.filter((n) => n.style.editor).length + 1,
+      );
+      for (const line of nodes.filter((n) => n.joinLine)) {
+        assert.equal(line.style.overlays.length, buttons.length);
+      }
+      for (const state of views.slice(1)) {
+        const focused = flat(state);
+        assert.ok(focused.some((n) => n.style.ring));
+        const dx =
+          focused.find((n) => n.joinLine).x[1] -
+          nodes.find((n) => n.joinLine).x[1];
+        assert.equal(Math.abs(dx), 1);
+      }
+      const trigger = buttons.find((n) => n.slot.endsWith("menu-trigger"));
+      assert.equal(!!menu, !!trigger);
+      if (!menu) continue;
+      const rows = flat(menu.panel).filter((n) => n.joinItem !== undefined);
+      assert.equal(rows.length, menu.spec.labels.length);
+      assert.ok(
+        rows.every(
+          (n, i) => n.joinItem === i && n.hover.style.bg[3] > n.style.bg[3],
+        ),
+      );
+      assert.equal(menu.spec.gap, 4);
+      assert.equal(menu.spec.context, id.startsWith("p-context-menu-"));
+      if (id.startsWith("p-group-")) assert.equal(menu.spec.align, "end");
+    }
+    assert.equal(mode["p-group-5"].views[0].children[2].disabled, true);
+    assert.equal(mode["p-menu-2"].menu.spec.hover, 0.1);
+    assert.equal(mode["p-group-22"].numbers.length, 2);
+    assert.ok(
+      flat(mode["p-context-menu-6"].menu.panel).find((n) =>
+        n.text.includes("⌫"),
+      ).runs.length > 0,
+    );
+  }
+});
+
 test("Number Field measures all slots, steps, paints and form actions", () => {
   const read = (name) => JSON.parse(readFileSync("dist/" + name + ".json"));
   const ids = Object.keys(read("registry").examples).filter((k) =>

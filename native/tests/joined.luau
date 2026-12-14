@@ -1,0 +1,201 @@
+--!optimize 2
+
+local r = game.ReplicatedStorage
+local vendor = r.rbxts_include.node_modules["@rbxts"].ReactLua
+local React = require(vendor.React)
+local Coss = require(r.Coss)
+local examples = require(r.Coss.generated.joined).joinedExamples
+local e = React.createElement
+local gui = Instance.new("ScreenGui")
+gui.DisplayOrder = 30
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = game.Players.LocalPlayer.PlayerGui
+local root = require(vendor.ReactRoblox).createRoot(gui)
+local mouse = game:GetService("UserInputService"):CreateVirtualInput()
+local inset = game:GetService("GuiService"):GetGuiInset()
+local frame = game:GetService("RunService").PreRender
+
+local function click(node)
+	local pos = node.AbsolutePosition + node.AbsoluteSize / 2 + inset
+	mouse:SendMousePosition(pos)
+	frame:Wait()
+	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, true, 0)
+	frame:Wait()
+	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, false, 0)
+	task.wait(0.1)
+end
+local function press(k)
+	mouse:SendKey(true, k, false)
+	frame:Wait()
+	mouse:SendKey(false, k, false)
+	task.wait(0.075)
+end
+
+local count, opened = 0, 0
+local playerGui = gui.Parent
+local function point(node)
+	return node.AbsolutePosition + node.AbsoluteSize / 2 + inset
+end
+local function send(node, button)
+	local p = point(node)
+	mouse:SendMousePosition(p)
+	frame:Wait()
+	mouse:SendMouseButton(p, button, true, 0)
+	frame:Wait()
+	mouse:SendMouseButton(p, button, false, 0)
+	task.wait(0.09)
+end
+assert(#examples == 20)
+for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
+	local compact = mode:find("compact") ~= nil
+	local hosts = {}
+	for _, pair in examples do
+		hosts[pair[1]] = e(
+			"Frame",
+			{ Position = UDim2.fromOffset(150, 115), Size = UDim2.fromOffset(380, 180), Visible = false },
+			{ [mode] = e(pair[2]) }
+		)
+	end
+	root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = if compact then 390 else 1024 }, hosts))
+	task.wait(0.5)
+	for _, pair in examples do
+		local id = pair[1]
+		local host = gui[id]
+		host.Visible = true
+		task.wait(0.05)
+		local function find(name)
+			return host:FindFirstChild(name, true)
+		end
+		local trigger = find("Trigger")
+		local box = host:FindFirstChildWhichIsA("TextBox", true)
+		if trigger then
+			local context = id:find("context") ~= nil
+			local hover = id == "p-menu-2"
+			if id == "p-group-5" then
+				assert(not find("Button2").Interactable, id)
+			end
+			if id == "p-group-1" then
+				local before = find("Before")
+				local old = before.BackgroundTransparency
+				mouse:SendMousePosition(point(find("Button1")))
+				task.wait(0.12)
+				if mode:find("dark") then
+					assert(old ~= before.BackgroundTransparency, id .. " hover")
+				end
+			end
+			if hover then
+				mouse:SendMousePosition(point(trigger))
+				task.wait(0.28)
+			else
+				send(trigger, if context then Enum.UserInputType.MouseButton2 else Enum.UserInputType.MouseButton1)
+			end
+			local overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id .. " open")
+			local panel = overlay:WaitForChild("Surface", 1)
+			local first = assert(panel:FindFirstChild("Item1", true), id)
+			local second = assert(panel:FindFirstChild("Item2", true), id)
+			assert(panel.AbsolutePosition.Y >= trigger.AbsolutePosition.Y, id .. " placement")
+			if id:match("^p%-group") then
+				assert(
+					math.abs(
+						panel.AbsolutePosition.X
+							+ panel.AbsoluteSize.X
+							- trigger.AbsolutePosition.X
+							- trigger.AbsoluteSize.X
+					) < 2,
+					id .. " align"
+				)
+			end
+			local normal = first.BackgroundTransparency
+			press(Enum.KeyCode.Down)
+			assert(first.BackgroundTransparency < normal, id .. " arrow")
+			press(Enum.KeyCode.Down)
+			assert(second.BackgroundTransparency < normal and first.BackgroundTransparency == normal, id .. " next")
+			if id == "p-menu-8" then
+				press(Enum.KeyCode.Return)
+			elseif hover then
+				mouse:SendMousePosition(point(second))
+				task.wait(0.12)
+				assert(overlay.Parent, id .. " hover bridge")
+				mouse:SendMousePosition(Vector2.new(60, 170))
+				task.wait(0.15)
+			else
+				click(second)
+			end
+			assert(not playerGui:FindFirstChild("CossOverlay"), id .. " dismiss")
+			if id == "p-menu-6" then
+				host.Position = UDim2.new(1, -115, 1, -50)
+				task.wait(0.08)
+				click(trigger)
+				local edge = assert(playerGui:WaitForChild("CossOverlay", 1), id .. " reopen").Surface
+				assert(edge.AbsolutePosition.Y + edge.AbsoluteSize.Y <= trigger.AbsolutePosition.Y, id .. " flip")
+				assert(edge.AbsolutePosition.X + edge.AbsoluteSize.X <= gui.AbsoluteSize.X, id .. " clamp")
+				press(Enum.KeyCode.B)
+				assert(edge:FindFirstChild("Item2", true).BackgroundTransparency < normal, id .. " typeahead")
+				local clickAtOutside = Vector2.new(80, 180)
+				mouse:SendMousePosition(clickAtOutside)
+				frame:Wait()
+				mouse:SendMouseButton(clickAtOutside, Enum.UserInputType.MouseButton1, true, 0)
+				frame:Wait()
+				mouse:SendMouseButton(clickAtOutside, Enum.UserInputType.MouseButton1, false, 0)
+				task.wait(0.12)
+				assert(not playerGui:FindFirstChild("CossOverlay"), id .. " outside")
+			end
+			opened += 1
+		elseif box then
+			local old = box.AbsoluteSize.X
+			host.Size = UDim2.fromOffset(180, 180)
+			task.wait(0.08)
+			assert(
+				box.AbsoluteSize.X < old and box.AbsoluteSize.X > 0,
+				id .. " resize " .. old .. " " .. box.AbsoluteSize.X
+			)
+			local line = assert(find("separator"), id)
+			local initial = line.AbsolutePosition.X
+			if id == "p-group-22" then
+				local boxes = {}
+				for _, n in host:GetDescendants() do
+					if n:IsA("TextBox") then
+						table.insert(boxes, n)
+					end
+				end
+				table.sort(boxes, function(a, b)
+					return a.AbsolutePosition.X < b.AbsolutePosition.X
+				end)
+				assert(#boxes == 2 and boxes[1].PlaceholderText == "From" and boxes[2].PlaceholderText == "To", id)
+				for i, n in boxes do
+					click(n)
+					assert(n:IsFocused() and find("FocusRing"), id .. " focus " .. i)
+					assert(line.AbsolutePosition.X - initial == (if i == 1 then -1 else 1), id .. " line " .. i)
+					n.Text = tostring(i * 12)
+				end
+				boxes[2]:ReleaseFocus()
+				task.wait(0.08)
+				assert(boxes[1].Text == "12" and boxes[2].Text == "24", id)
+			else
+				click(find("Focus") or box)
+				assert(box:IsFocused() and find("FocusRing"), id .. " focus")
+				assert(math.abs(line.AbsolutePosition.X - initial) == 1, id .. " separator")
+				box.Text = "Edited"
+				box:ReleaseFocus()
+				task.wait(0.08)
+				assert(
+					not find("FocusRing") and box.Text == "Edited" and line.AbsolutePosition.X == initial,
+					id .. " blur"
+				)
+			end
+		elseif id == "p-group-9" then
+			assert(find("Button2").AbsolutePosition.Y > find("Button1").AbsolutePosition.Y, id)
+		elseif id == "p-group-10" then
+			assert(find("Button7"), id)
+		else
+			error(id)
+		end
+		host.Size = UDim2.fromOffset(380, 180)
+		host.Position = UDim2.fromOffset(150, 115)
+		host.Visible = false
+		count += 1
+	end
+end
+root:unmount()
+gui:Destroy()
+return { count = count, opened = opened }

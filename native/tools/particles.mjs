@@ -4,6 +4,7 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 import { captureAutocomplete } from "./autocomplete.mjs";
 import { captureSelects } from "./selects.mjs";
 import { captureCommands } from "./commands.mjs";
+import { captureJoined } from "./joined.mjs";
 import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
 import { captureContent } from "./content.mjs";
@@ -261,7 +262,13 @@ export function inspect(el) {
   return visit(el);
 }
 
-export async function attachIcons(popup, card, selector = "svg") {
+export async function attachIcons(
+  popup,
+  card,
+  selector = "svg",
+  shortcuts = false,
+) {
+  if (shortcuts) selector += ",kbd";
   const icons = await popup.locator(selector).evaluateAll(async (nodes) =>
     Promise.all(
       nodes.map(async (svg) => {
@@ -269,18 +276,30 @@ export async function attachIcons(popup, card, selector = "svg") {
         canvas.width = svg.clientWidth;
         canvas.height = svg.clientHeight;
         const ctx = canvas.getContext("2d");
-        const image = new Image();
-        // The SVG's intrinsic attributes can differ from its CSS viewport.
-        // Give the decoder the layout box so preserveAspectRatio letterboxes
-        // a square icon inside a taller line box instead of stretching it.
-        const copy = svg.cloneNode(true);
-        copy.setAttribute("width", String(canvas.width));
-        copy.setAttribute("height", String(canvas.height));
-        image.src =
-          "data:image/svg+xml," +
-          encodeURIComponent(new XMLSerializer().serializeToString(copy));
-        await image.decode();
-        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        if (svg.localName === "kbd") {
+          // BuilderSans lacks the erase-left glyph in Roblox. Keep short
+          // key chords in one mask so the fallback glyph keeps its advance.
+          if (!svg.textContent.includes("⌫")) return null;
+          const style = getComputedStyle(svg);
+          ctx.font =
+            style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(svg.textContent, canvas.width / 2, canvas.height / 2);
+        } else {
+          const image = new Image();
+          // The SVG's intrinsic attributes can differ from its CSS viewport.
+          // Give the decoder the layout box so preserveAspectRatio letterboxes
+          // a square icon inside a taller line box instead of stretching it.
+          const copy = svg.cloneNode(true);
+          copy.setAttribute("width", String(canvas.width));
+          copy.setAttribute("height", String(canvas.height));
+          image.src =
+            "data:image/svg+xml," +
+            encodeURIComponent(new XMLSerializer().serializeToString(copy));
+          await image.decode();
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        }
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         const runs = [];
         for (let y = 0; y < canvas.height; y++)
@@ -301,7 +320,10 @@ export async function attachIcons(popup, card, selector = "svg") {
     ),
   );
   function attach(node) {
-    if (node.tag === "svg") node.runs = icons.shift();
+    if (node.tag === "svg" || (shortcuts && node.tag === "kbd")) {
+      const mask = icons.shift();
+      if (mask) node.runs = mask;
+    }
     node.children.forEach(attach);
   }
   attach(card);
@@ -566,6 +588,13 @@ export async function particles(browser, faces, inventory) {
     inspect,
     attachIcons,
   );
+  const joined = await captureJoined(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const numbers = await captureNumbers(
     browser,
     faces,
@@ -595,6 +624,7 @@ export async function particles(browser, faces, inventory) {
       (key) =>
         result[key][name] ||
         selections[key][name] ||
+        joined[key][name] ||
         numbers[key][name] ||
         otp[key][name] ||
         fields[key][name] ||
@@ -715,6 +745,18 @@ export async function particles(browser, faces, inventory) {
         disclosures[key][name].views.forEach(visit);
         gaps.add("accordion-trigger / narrow title wrapping");
         gaps.add("accordion-trigger / keyboard traversal uses native arrows");
+      } else if (joined[key][name]) {
+        const g = joined[key][name];
+        g.views.forEach(visit);
+        gaps.add(
+          "group / native font rasterization and interaction transitions",
+        );
+        if (g.menu) {
+          visit(g.menu.panel);
+          gaps.add("menu / native popup transitions and collision handling");
+          if (g.menu.spec.context)
+            gaps.add("context-menu / dashed stroke and touch long press");
+        }
       } else if (numbers[key][name]) {
         visit(numbers[key][name].view);
         gaps.add("number-field / native text metrics and focus transitions");

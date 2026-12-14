@@ -2,8 +2,8 @@ import React from "@rbxts/react";
 import { colors, Decor, label, Region, Rule, Submit } from "./Selection";
 import { PageActive, full } from "./shared";
 
-type Spec = {
-  initial: number;
+export type Spec = {
+  initial?: number;
   step: number;
   small?: number;
   large?: number;
@@ -13,7 +13,7 @@ type Spec = {
   currency: boolean;
   sample?: string;
 };
-type Timing = { delay: number; interval: number; sensitivity: number };
+export type Timing = { delay: number; interval: number; sensitivity: number };
 interface Model {
   spec: Spec;
   timing: Timing;
@@ -128,7 +128,11 @@ export function QuantityGroup({
     </Focus.Provider>
   );
 }
-export function QuantityInput({ s, index }: Props) {
+export function QuantityInput({
+  s,
+  index,
+  fieldFocus,
+}: Props & { fieldFocus?: (index: number, on: boolean) => void }) {
   const model = React.useContext(Owner)[index];
   const focus = React.useContext(Focus);
   const [active, setActive] = React.useState(false);
@@ -148,6 +152,7 @@ export function QuantityInput({ s, index }: Props) {
     });
     return () => connection.Disconnect();
   }, [model, active, page]);
+  const [empty, setEmpty] = React.useBinding(s.editor!.value === "");
   const ref = React.useCallback(
     (node: TextBox | undefined) => {
       model.box = node;
@@ -162,24 +167,42 @@ export function QuantityInput({ s, index }: Props) {
       {...label(s)}
       Size={s.size}
       Position={s.pos}
+      TextXAlignment={
+        fieldFocus ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
+      }
+      Change={fieldFocus ? { Text: (n) => setEmpty(n.Text === "") } : undefined}
+      TextTransparency={
+        fieldFocus
+          ? empty.map((blank) => (blank ? s.editor!.fade : s.base.ft))
+          : s.base.ft
+      }
+      PlaceholderText={s.editor!.placeholder}
+      PlaceholderColor3={s.editor!.hint}
       Text={s.editor!.value}
       ClearTextOnFocus={false}
       Interactable={!model.spec.disabled}
       TextEditable={!model.spec.disabled}
       Event={{
         Focused: () => {
+          fieldFocus?.(index, true);
           focus(true);
           setActive(true);
         },
         FocusLost: () => {
           commit(model);
+          fieldFocus?.(index, false);
           focus(false);
           setActive(false);
         },
       }}
     >
       {/* Match the native BuilderSans baseline used by Editor and Decor. */}
-      <uipadding PaddingTop={new UDim(0, -1)} PaddingBottom={new UDim(0, 1)} />
+      <uipadding
+        PaddingLeft={new UDim(0, fieldFocus ? s.editor!.left : 0)}
+        PaddingRight={new UDim(0, fieldFocus ? s.editor!.right : 0)}
+        PaddingTop={new UDim(0, -1)}
+        PaddingBottom={new UDim(0, 1)}
+      />
     </textbox>
   );
 }

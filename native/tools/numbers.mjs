@@ -14,7 +14,7 @@ function normalize(n, opacity = 1) {
   return n;
 }
 // Read the interaction defaults from the same installed Base UI build bundled by esbuild.
-function defaults() {
+export function defaults() {
   const read = (name) =>
     readFileSync(
       "node_modules/@base-ui/react/number-field/" + name + ".js",

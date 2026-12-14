@@ -200,7 +200,7 @@ for _, name in { "Dialog", "AlertDialog", "AlertDialog · Bare", "Drawer", "Shee
 end
 for _, name in { "Menu", "ContextMenu" } do
 	click(button(name), if name == "ContextMenu" then Enum.UserInputType.MouseButton2 else left)
-	click(text(overlay(), "Move"))
+	click(text(overlay(), if name=="ContextMenu" then "Forward" else "Billing"))
 	assert(not root:FindFirstChild("CossOverlay"))
 end
 click(button("Popover"))
@@ -330,6 +330,11 @@ email.Text="test@example.org"
 email:ReleaseFocus()
 assert(input("p-textarea-13").MultiLine)
 assert(not input("p-input-4").TextEditable)
+section("Groups")
+click(find(sample("p-group-1"),"Trigger"))
+click(text(overlay(),"Archive"))
+assert(not root:FindFirstChild("CossOverlay"),"group action stayed open")
+assert(input("p-group-7").Text=="coss.com")
 section("Accordion")
 local controlled=sample("p-accordion-4")
 click(find(controlled,"Action"))

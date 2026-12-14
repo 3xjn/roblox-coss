@@ -177,13 +177,16 @@ local oldColor = cell.BackgroundColor3
 click(cell)
 assert(cell.BackgroundTransparency ~= oldTransparency or cell.BackgroundColor3 ~= oldColor, "calendar selection")
 open("Overlays")
-for _, name in { "Dialog", "Dialog · Bare", "AlertDialog", "AlertDialog · Bare", "Drawer", "Sheet" } do
+for _, name in { "Dialog", "Dialog · Bare", "AlertDialog", "AlertDialog · Bare", "Drawer", "Sheet", "Sheet · Inset" } do
 	click(button(name))
 	local surface = overlay()
-	if name:match("^Dialog") then
+	if name:match("^Dialog") or name:match("^Sheet") then
 		task.wait(0.22)
 		text(surface, "Edit profile")
 		local expected = Vector2.new(384, if name == "Dialog" then 327 else 310)
+		if name:match("^Sheet") then
+			expected = Vector2.new(448, surface.Parent.AbsoluteSize.Y - (if name == "Sheet" then 0 else 32))
+		end
 		assert(surface.AbsoluteSize == expected, name .. " " .. tostring(surface.AbsoluteSize))
 		local fields = {}
 		for _, child in surface:GetDescendants() do
@@ -208,7 +211,7 @@ for _, name in { "Dialog", "Dialog · Bare", "AlertDialog", "AlertDialog · Bare
 	end
 	click(find(surface, "Cancel"))
 	assert(not root:FindFirstChild("CossOverlay"))
-	if name:match("^Dialog") then
+	if name:match("^Dialog") or name:match("^Sheet") then
 		click(button(name))
 		local fresh = overlay()
 		task.wait(.22)

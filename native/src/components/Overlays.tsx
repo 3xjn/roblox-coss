@@ -14,6 +14,9 @@ import {
 import { Action, Copy, Stack, Row } from "./Parts";
 import { Button } from "./Controls";
 import {
+  PSheet1,
+  PSheet2,
+  PSheet3,
   PDialog1,
   PDialog6,
   PAlertDialog1,
@@ -306,8 +309,12 @@ export function AlertDialog(
 export function Drawer(props: DialogProps) {
   return <Modal kind="drawer" options={props} />;
 }
-export function Sheet(props: DialogProps) {
-  return <Modal kind="sheet" options={props} />;
+export function Sheet(
+  props: DialogProps | { variant?: "default" | "inset" | "sides" },
+) {
+  if ("label" in props) return <Modal kind="sheet" options={props} />;
+  if (props.variant === "sides") return <PSheet3 />;
+  return props.variant === "inset" ? <PSheet2 /> : <PSheet1 />;
 }
 
 interface MenuProps {

@@ -84,7 +84,12 @@ for _, mode in { "lightcompact", "darkcompact", "lightwide", "darkwide" } do
 		assert(find(surface, "Editor"):IsFocused(), key .. " initial focus")
 		checked += 1
 		if snapshot then
-			return { size = tostring(surface.AbsoluteSize), pos = tostring(surface.AbsolutePosition) }
+			return {
+				size = tostring(surface.AbsoluteSize),
+				screen = tostring(surface.AbsolutePosition + inset),
+				pos = tostring(pos),
+				viewport = tostring(viewport.AbsoluteSize),
+			}
 		end
 		local points = {}
 		if key == "darkwide/default" then

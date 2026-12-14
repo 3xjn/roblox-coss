@@ -124,6 +124,31 @@ for edits, submit, cancellation and outside clicks. See
 blur, exit motion, keyboard focus trapping and short viewport scrolling
 remain open.
 
+## Sheets
+
+Overlays → Sheet, Sheet · Inset and Sheet · Sides use all three upstream
+Sheet examples. The compiler reads the flex or grid placement, width
+constraint, entry translation, borders and responsive padding. It captures
+each trigger separately in the four-direction example. The profile sheets
+reuse the Dialog field compiler and scroll the form between the header and
+footer. The legacy custom `label` / `title` API retains its generic overlay.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/sheets.luau`
+to check the four theme and width combinations. The test also shrinks the
+form viewport and scrolls it. Top and bottom text panels can still overflow
+short windows. Scroll fades, keyboard focus trapping, backdrop blur and
+exit motion remain open.
+
+For a visual comparison, run `node tools/modal-compare.mjs darkwide sheet inset`
+after building the place. Choose `default`, `inset`, `Left`, `Right`, `Top` or
+`Bottom` for Sheet, or `default` or `bare` for Dialog. The tool opens a
+disposable Studio session and renders the original particle in Chromium at
+the same viewport size. Each folder under `dist/modal` contains both
+screenshots and `diff.json`. Coordinates use the test viewport as the origin.
+Pixel counts cover the overlapping popup area only, excluding the backdrop.
+Check dimensions and placement separately. A nonzero difference still
+needs review.
+
 ## Customize the theme
 
 Edit `theme.css` and run `npm run place`. The build appends this stylesheet

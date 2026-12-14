@@ -307,14 +307,9 @@ function examples(page: string, report: Report): Example[][] {
               confirm={action("Export")}
             />,
           ],
-          [
-            "Sheet",
-            <C.Sheet
-              label="Open Sheet"
-              title="Project details"
-              description="Atlas · Design workspace · 4 members"
-            />,
-          ],
+          ["Sheet", <C.Sheet />],
+          ["Sheet · Inset", <C.Sheet variant="inset" />],
+          ["Sheet · Sides", <C.Sheet variant="sides" />],
         ],
         [
           ["Menu", <Menu />],

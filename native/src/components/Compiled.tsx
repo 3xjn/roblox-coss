@@ -159,6 +159,22 @@ export interface Options {
   confirm?: Command;
 }
 
+function BorderRule({ s }: { s: Rule }) {
+  const edge = s.edge;
+  if (!edge) return <></>;
+  return (
+    <frame
+      key="Rule"
+      Size={edge.size}
+      Position={edge.position}
+      AnchorPoint={new Vector2(edge.position.X.Scale, edge.position.Y.Scale)}
+      BorderSizePixel={0}
+      BackgroundTransparency={s.stroke.Transparency}
+      BackgroundColor3={s.stroke.Color}
+    />
+  );
+}
+
 export function Panel({
   s,
   name,
@@ -183,15 +199,7 @@ export function Panel({
         BottomLeftRadius={s.bottomRadius}
         BottomRightRadius={s.bottomRadius}
       />
-      {s.topRule > 0 && (
-        <frame
-          key="Rule"
-          Size={new UDim2(1, 0, 0, s.topRule)}
-          BorderSizePixel={0}
-          BackgroundTransparency={s.stroke.Transparency}
-          BackgroundColor3={s.stroke.Color}
-        />
-      )}
+      <BorderRule s={s} />
       <frame
         key="Flow"
         Size={new UDim2(1, 0, 0, 0)}
@@ -202,6 +210,64 @@ export function Panel({
         <uilistlayout {...s.layout} />
         {children}
       </frame>
+    </frame>
+  );
+}
+
+// Width thresholds and UTF-8 byte offsets come from Chromium. Reflow only
+// when a resize crosses a threshold. Roblox auto-height drops the last line
+// of some long wrapped labels with non-default leading.
+export function Paragraph({ s, name, text }: ElementProps & { text: string }) {
+  const rows = s.breaks!;
+  const [layout, setLayout] = React.useBinding(rows[0]);
+  const measure = React.useRef<Frame>();
+  function reflow(node: Frame) {
+    const width = node.AbsoluteSize.X;
+    if (width <= 0) return;
+    let lo = 0,
+      hi = rows.size();
+    while (lo + 1 < hi) {
+      const mid = math.floor((lo + hi) / 2);
+      if (rows[mid][0] <= width) lo = mid;
+      else hi = mid;
+    }
+    if (layout.getValue() !== rows[lo]) setLayout(rows[lo]);
+  }
+  React.useLayoutEffect(() => {
+    if (measure.current) reflow(measure.current);
+  }, [rows]);
+  return (
+    <frame
+      key={name}
+      ref={measure}
+      {...s.surface}
+      LayoutOrder={s.order}
+      Change={{ AbsoluteSize: reflow }}
+      Size={layout.map((row) => new UDim2(1, 0, 0, row[1]))}
+    >
+      <textlabel
+        key="Text"
+        {...s.label}
+        BackgroundTransparency={1}
+        Size={full}
+        TextXAlignment={s.textAlign ?? Enum.TextXAlignment.Left}
+        TextYAlignment={Enum.TextYAlignment.Top}
+        Position={UDim2.fromOffset(
+          0,
+          math.round((s.line - s.label.TextSize) / 2) - 1,
+        )}
+        LineHeight={s.line / s.label.TextSize}
+        Text={layout.map((row) => {
+          const lines = new Array<string>();
+          let start = 1;
+          for (let i = 2; i < row.size(); i++) {
+            lines.push(text.sub(start, row[i] - 1));
+            start = row[i] + 1;
+          }
+          lines.push(text.sub(start));
+          return lines.join("\n");
+        })}
+      />
     </frame>
   );
 }
@@ -315,6 +381,46 @@ export function Action({
   );
 }
 
+export function TriggerList({
+  s,
+  children,
+}: React.PropsWithChildren<{ s: Rule }>) {
+  return (
+    <frame
+      key="Triggers"
+      {...s.surface}
+      Size={new UDim2(1, 0, 0, 0)}
+      AutomaticSize={Enum.AutomaticSize.Y}
+    >
+      <uilistlayout {...s.layout} Wraps />
+      {children}
+    </frame>
+  );
+}
+
+// The CSS scroll area takes the space left between the header and footer.
+export function ScrollPanel({
+  order,
+  children,
+}: React.PropsWithChildren<{ order: number }>) {
+  return (
+    <scrollingframe
+      key="Panel"
+      LayoutOrder={order}
+      BackgroundTransparency={1}
+      BorderSizePixel={0}
+      Size={new UDim2(1, 0, 0, 0)}
+      CanvasSize={new UDim2()}
+      AutomaticCanvasSize={Enum.AutomaticSize.Y}
+      ScrollingDirection={Enum.ScrollingDirection.Y}
+      ScrollBarThickness={4}
+    >
+      <uiflexitem FlexMode={Enum.UIFlexMode.Grow} />
+      {children}
+    </scrollingframe>
+  );
+}
+
 interface ModalProps extends ElementProps {
   dismissOutside?: boolean;
   floating?: (dismiss: () => void) => React.ReactNode;
@@ -338,6 +444,7 @@ function Surface({
 }: ModalProps & { dismiss: () => void }) {
   const enter = useMotion(1, popup, 0);
   const y = viewport.anchor;
+  const x = viewport.anchorX;
   React.useEffect(() => {
     const connection = game
       .GetService("UserInputService")
@@ -376,12 +483,15 @@ function Surface({
           key="Surface"
           {...popup.surface}
           Active
-          AnchorPoint={new Vector2(0.5, y)}
+          AnchorPoint={new Vector2(x, y)}
           Position={enter.map(
-            (t) => new UDim2(0.5, 0, y, popup.startY * (1 - t)),
+            (t) =>
+              new UDim2(x, popup.startX * (1 - t), y, popup.startY * (1 - t)),
           )}
-          Size={new UDim2(1, 0, 0, 0)}
-          AutomaticSize={Enum.AutomaticSize.Y}
+          Size={new UDim2(1, -popup.gutter, popup.fillHeight ? 1 : 0, 0)}
+          AutomaticSize={
+            popup.fillHeight ? Enum.AutomaticSize.None : Enum.AutomaticSize.Y
+          }
         >
           {popup.maxWidth > 0 && (
             <uisizeconstraint
@@ -396,20 +506,14 @@ function Surface({
             />
           )}
           <Edges style={popup} />
-          {popup.topRule > 0 && (
-            <frame
-              key="Rule"
-              Size={new UDim2(1, 0, 0, popup.topRule)}
-              BorderSizePixel={0}
-              BackgroundTransparency={popup.stroke.Transparency}
-              BackgroundColor3={popup.stroke.Color}
-            />
-          )}
+          <BorderRule s={popup} />
           <frame
             key="Body"
-            Size={new UDim2(1, 0, 0, 0)}
+            Size={new UDim2(1, 0, popup.fillHeight ? 1 : 0, 0)}
             BackgroundTransparency={1}
-            AutomaticSize={Enum.AutomaticSize.Y}
+            AutomaticSize={
+              popup.fillHeight ? Enum.AutomaticSize.None : Enum.AutomaticSize.Y
+            }
           >
             <uipadding {...popup.padding} />
             <uilistlayout {...popup.layout} />

@@ -1300,6 +1300,78 @@ test("pinned registry accounts for each example and distinguishes generation fro
         assert.equal(footer.style.border, id === "p-dialog-1" ? 1 : 0);
       }
     }
+    for (const theme of [wide, mobile]) {
+      const compact = theme === mobile;
+      for (const id of ["p-sheet-1", "p-sheet-2"]) {
+        const sheet = theme[id];
+        const popup = sheet.viewport.children[0];
+        const inset = !compact && id === "p-sheet-2";
+        assert.equal(sheet.viewport.style.anchorX, 1);
+        assert.equal(popup.style.gutter, 48);
+        assert.deepEqual(
+          popup.bounds,
+          inset
+            ? [560, 16, 448, 768]
+            : compact
+              ? [48, 0, 342, 800]
+              : [576, 0, 448, 800],
+        );
+        const description = popup.children[0].children[1];
+        assert.equal(
+          description.style.breaks.findLast(
+            (row) => row[0] <= description.style.width,
+          )[1],
+          40,
+        );
+        const form = popup.children[1];
+        assert.equal(form.initialFocus, 0);
+        assert.equal(form.views.length, 3);
+        assert.equal(form.children[1].children[1].submit, true);
+      }
+      const { group, branches } = theme["p-sheet-3"];
+      for (const { viewport } of branches) {
+        const scroll = viewport.children[0].children[1];
+        const paragraph =
+          scroll.children[0].children[0].children[0].children[0];
+        const { breaks, width, height, line } = paragraph.style;
+        const [min, h, ...offsets] = breaks.findLast((row) => row[0] <= width);
+        assert.ok(min > 0);
+        assert.equal(h, height);
+        assert.equal((offsets.length + 1) * line, height);
+        const bytes = Buffer.from(paragraph.text);
+        for (const offset of offsets) assert.equal(bytes[offset - 1], 32);
+      }
+      assert.equal(group.style.gap, 8);
+      assert.deepEqual(
+        branches.map((b) => b.trigger.text),
+        group.children.map((c) => c.text),
+      );
+      assert.deepEqual(
+        branches.map((b) => {
+          const { dx, dy } = b.viewport.children[0].style.enter;
+          return [dx, dy];
+        }),
+        [
+          [32, 0],
+          [-32, 0],
+          [0, -32],
+          [0, 32],
+        ],
+      );
+      assert.deepEqual(
+        branches.map((b) => b.viewport.children[0].style.sides),
+        [
+          [0, 0, 0, 1],
+          [0, 1, 0, 0],
+          [0, 0, 1, 0],
+          [1, 0, 0, 0],
+        ],
+      );
+      for (let i = 1; i <= 3; i++) {
+        assert.ok(jsx.includes("export function PSheet" + i + "("));
+        assert.equal(coverage.examples["p-sheet-" + i].modes.length, 4);
+      }
+    }
     const card = wide["p-preview-card-1"].card;
     assert.equal(card.style.width, 256);
     assert.equal(

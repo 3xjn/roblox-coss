@@ -15,6 +15,7 @@ import { captureChecks } from "./check-groups.mjs";
 import { captureRadios } from "./radios.mjs";
 import { captureGroups } from "./toggle-groups.mjs";
 import { captureBinary } from "./binary.mjs";
+import { textLayouts } from "./wrapping.mjs";
 import { captureDisclosures } from "./disclosures.mjs";
 import { captureFields } from "./fields.mjs";
 import { geometry, settle, captureTabs } from "./tabs.mjs";
@@ -22,6 +23,11 @@ import { geometry, settle, captureTabs } from "./tabs.mjs";
 // Only interaction drivers belong here. The real browser tree supplies children,
 // text, slot names, sizes, action order and variants.
 const drivers = {
+  sheet: {
+    trigger: "[data-slot=sheet-trigger]",
+    open: "click",
+    root: "[data-slot=sheet-popup]",
+  },
   dialog: {
     trigger: "[data-slot=dialog-trigger]",
     open: "click",
@@ -375,7 +381,7 @@ async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
   const form = surface.children.find((n) => n.tag === "form");
   if (form?.style.display !== "contents")
     throw Error("Expected transparent form");
-  const panel = popup.locator("[data-slot=dialog-panel]");
+  const panel = popup.locator("[data-slot$=-panel]");
   const inputs = panel.locator("input");
   form.initialFocus = await inputs.evaluateAll((ns) =>
     ns.indexOf(document.activeElement),
@@ -409,8 +415,8 @@ async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
   await page.evaluate(() => document.activeElement.blur());
   const [scroll, footer] = form.children;
   if (
-    scroll.style.height !== views[0].style.height ||
-    footer.slot !== "dialog-footer"
+    scroll.children[0].children[0].style.height !== views[0].style.height ||
+    !footer.slot.endsWith("-footer")
   )
     throw Error("Unsupported scrolling form");
   form.views = views;
@@ -441,6 +447,42 @@ async function checkDialogSubmit(popup, buttons, actions, page) {
     (await input.inputValue()) !== "Edited profile"
   )
     throw Error("Unsupported dialog submit behavior");
+}
+
+// Read placement from the CSS grid or flex container. Measure the width
+// subtraction below max-width, including the inset variant's outer padding.
+async function captureDock(popup, tree) {
+  const v = tree.style,
+    s = tree.children[0].style;
+  if (v.display === "flex") {
+    if (
+      !["flow-start", "flow-end", "flex-start", "flex-end"].includes(v.justify)
+    )
+      throw Error("Unknown sheet alignment");
+    v.anchor = 0;
+    v.anchorX = v.justify.endsWith("end") ? 1 : 0;
+    s.fillHeight = true;
+    s.gutter = await popup.evaluate((el) => {
+      const host = el.parentElement;
+      const original = host.style.width;
+      host.style.width = getComputedStyle(el).maxWidth;
+      const c = getComputedStyle(host);
+      const gap =
+        host.clientWidth -
+        parseFloat(c.paddingLeft) -
+        parseFloat(c.paddingRight) -
+        el.getBoundingClientRect().width;
+      host.style.width = original;
+      return gap;
+    });
+    if (s.width !== Math.min(s.maxWidth, v.width - v.x - v.pr - s.gutter))
+      throw Error("Nonlinear sheet width");
+  } else if (
+    v.display === "grid" &&
+    ["auto 1fr", "1fr auto"].includes(v.gridRows)
+  ) {
+    v.anchor = v.gridRows === "auto 1fr" ? 0 : 1;
+  } else throw Error("Unknown sheet viewport");
 }
 
 export async function captureParticles(browser, faces, inventory) {
@@ -492,8 +534,8 @@ export async function captureParticles(browser, faces, inventory) {
               await captureLiterals(page, literals, result[key], key);
             continue;
           }
-          const trigger = page.locator(driver.trigger);
-          await trigger.waitFor();
+          const triggers = page.locator(driver.trigger);
+          await triggers.first().waitFor();
           await page.evaluate(() => document.fonts.ready);
           const capture = async (locator) => {
             await page.evaluate(async () => {
@@ -503,112 +545,177 @@ export async function captureParticles(browser, faces, inventory) {
             });
             return locator.evaluate(inspect);
           };
-          const button = await capture(trigger);
-          await trigger.hover();
-          button.hot = (await capture(trigger)).style;
-          if (driver.open === "click") await trigger.click();
-          await page.locator(driver.root).waitFor();
-          if (driver.open === "click") await page.mouse.move(width - 1, 1);
-          await page.evaluate(async () => {
-            await document.fonts.ready;
-            await new Promise(requestAnimationFrame);
-            await new Promise(requestAnimationFrame);
-          });
-          const popup = page.locator(driver.root);
-          if (driver.open === "hover") {
-            const card = await capture(popup);
-            card.style.offset =
-              card.bounds[1] - button.bounds[1] - button.bounds[3];
-            await attachIcons(popup, card);
-            result[key][name] = { trigger: button, card };
-            await page.screenshot({
-              path: "dist/particles/" + name + "-" + key + ".png",
-            });
-            continue;
-          }
-          const viewport = page.locator(
-            driver.root.replace("-popup]", "-viewport]"),
-          );
-          const backdrop = page.locator("[data-slot$=-backdrop]");
-          const tree = await capture(viewport);
-          tree.style.anchor = await popup.evaluate((el) => {
-            const v = el.parentElement,
-              c = getComputedStyle(v);
-            const rows = v
-              .computedStyleMap()
-              .get("grid-template-rows")
-              .toString();
-            const match = /^([\d.]+)fr auto(?: ([\d.]+)fr)?$/.exec(rows);
-            if (!match) throw Error("Unsupported modal grid: " + rows);
-            return (
-              Number(match[1]) / (Number(match[1]) + Number(match[2] ?? 0))
-            );
-          });
-          tree.children = tree.children.filter(
-            (n) => n.slot !== "span" || n.text || n.children.length,
-          );
-          if (
-            tree.children.length !== 1 ||
-            tree.children[0].slot !== driver.root.slice(11, -1)
-          )
-            throw Error(
-              "Unexpected viewport: " +
-                JSON.stringify(tree.children.map((n) => n.slot)),
-            );
-          tree.children[0].style.enter = await popup.evaluate((el) => {
-            el.setAttribute("data-starting-style", "");
-            for (const a of el.getAnimations()) a.finish();
-            const c = getComputedStyle(el);
-            const res = {
-              scale: parseFloat(c.scale) || 1,
-              dy: parseFloat(c.translate.split(" ")[1]) || 0,
+          const entries = await triggers.all();
+          const grouped = entries.length > 1;
+          if (grouped)
+            result[key][name] = {
+              group: await capture(page.locator("main > *")),
+              branches: [],
             };
-            el.removeAttribute("data-starting-style");
-            for (const a of el.getAnimations()) a.finish();
-            return res;
-          });
-          const buttons = viewport.locator("button");
-          const actions = [];
-          function collect(n) {
-            if (n.tag === "button") actions.push(n);
-            n.children.forEach(collect);
-          }
-          collect(tree);
-          if (driver === drivers.dialog) {
-            await captureDialogForm(
-              page,
-              popup,
-              tree,
-              buttons,
-              actions,
-              capture,
+          for (const [index, trigger] of entries.entries()) {
+            const button = await capture(trigger);
+            await trigger.hover();
+            button.hot = (await capture(trigger)).style;
+            if (driver.open === "click") await trigger.click();
+            await page.locator(driver.root).waitFor();
+            if (driver.open === "click") await page.mouse.move(width - 1, 1);
+            await page.evaluate(async () => {
+              await document.fonts.ready;
+              await new Promise(requestAnimationFrame);
+              await new Promise(requestAnimationFrame);
+            });
+            const popup = page.locator(driver.root);
+            if (driver.open === "hover") {
+              const card = await capture(popup);
+              card.style.offset =
+                card.bounds[1] - button.bounds[1] - button.bounds[3];
+              await attachIcons(popup, card);
+              result[key][name] = { trigger: button, card };
+              await page.screenshot({
+                path: "dist/particles/" + name + "-" + key + ".png",
+              });
+              continue;
+            }
+            const viewport = page.locator(
+              driver.root.replace("-popup]", "-viewport]"),
             );
-          } else if (actions.length !== 2)
-            throw Error("Expected cancel and confirm actions in " + name);
-          if (driver !== drivers.dialog) actions.at(-1).primary = true;
-          for (let i = 0; i < actions.length; i++) {
-            await buttons.nth(i).hover();
-            actions[i].hot = (await capture(buttons.nth(i))).style;
-          }
-          await page.mouse.move(width - 1, 1);
-          if (driver === drivers.dialog) {
-            const form = tree.children[0].children.find(
+            const backdrop = page.locator("[data-slot$=-backdrop]");
+            const tree = await capture(viewport);
+            if (driver !== drivers.sheet)
+              tree.style.anchor = await popup.evaluate((el) => {
+                const v = el.parentElement,
+                  c = getComputedStyle(v);
+                const rows = v
+                  .computedStyleMap()
+                  .get("grid-template-rows")
+                  .toString();
+                const match = /^([\d.]+)fr auto(?: ([\d.]+)fr)?$/.exec(rows);
+                if (!match) throw Error("Unsupported modal grid: " + rows);
+                return (
+                  Number(match[1]) / (Number(match[1]) + Number(match[2] ?? 0))
+                );
+              });
+            tree.children = tree.children.filter(
+              (n) => n.slot !== "span" || n.text || n.children.length,
+            );
+            if (
+              tree.children.length !== 1 ||
+              tree.children[0].slot !== driver.root.slice(11, -1)
+            )
+              throw Error(
+                "Unexpected viewport: " +
+                  JSON.stringify(tree.children.map((n) => n.slot)),
+              );
+            if (driver === drivers.sheet) {
+              await captureDock(popup, tree);
+              const paragraphs = popup.locator(
+                "[data-slot=sheet-description], [data-slot=sheet-panel] > p",
+              );
+              const tables = await paragraphs.evaluateAll(textLayouts);
+              function layout(n) {
+                if (
+                  n.slot === "sheet-description" ||
+                  n.slot === "sheet-panel"
+                ) {
+                  const leaves =
+                    n.slot === "sheet-panel"
+                      ? n.children.filter((c) => c.tag === "p")
+                      : [n];
+                  for (const p of leaves) {
+                    if (p.tag !== "p") throw Error("Unsupported sheet copy");
+                    // Use UTF-8 byte offsets for Luau string.sub.
+                    p.style.breaks = tables
+                      .shift()
+                      .map(([min, height, text]) => {
+                        if (text.replaceAll("\n", " ") !== p.text)
+                          throw Error("Non-space word break");
+                        let start = 0;
+                        const offsets = text
+                          .split("\n")
+                          .slice(0, -1)
+                          .map(
+                            (line) => (start += Buffer.byteLength(line) + 1),
+                          );
+                        return [min, height, ...offsets];
+                      });
+                  }
+                } else n.children.forEach(layout);
+              }
+              layout(tree);
+              if (tables.length) throw Error("Unmatched paragraph");
+            }
+            tree.children[0].style.enter = await popup.evaluate((el) => {
+              el.setAttribute("data-starting-style", "");
+              for (const a of el.getAnimations()) a.finish();
+              const c = getComputedStyle(el);
+              const res = {
+                scale: parseFloat(c.scale) || 1,
+                dx: parseFloat(c.translate) || 0,
+                dy: parseFloat(c.translate.split(" ")[1]) || 0,
+              };
+              el.removeAttribute("data-starting-style");
+              for (const a of el.getAnimations()) a.finish();
+              return res;
+            });
+            const buttons = viewport.locator("button");
+            const actions = [];
+            function collect(n) {
+              if (n.tag === "button") actions.push(n);
+              n.children.forEach(collect);
+            }
+            collect(tree);
+            const hasForm = tree.children[0].children.some(
               (n) => n.tag === "form",
             );
-            if (form.initialFocus >= 0)
-              await popup.locator("input").nth(form.initialFocus).focus();
-            await settle(page);
+            if (hasForm) {
+              await captureDialogForm(
+                page,
+                popup,
+                tree,
+                buttons,
+                actions,
+                capture,
+              );
+            } else if (driver === drivers.sheet) {
+              if (actions.length) throw Error("Unhandled Sheet action");
+            } else if (actions.length !== 2)
+              throw Error("Expected cancel and confirm actions in " + name);
+            if (driver === drivers["alert-dialog"])
+              actions.at(-1).primary = true;
+            for (let i = 0; i < actions.length; i++) {
+              await buttons.nth(i).hover();
+              actions[i].hot = (await capture(buttons.nth(i))).style;
+            }
+            await page.mouse.move(width - 1, 1);
+            if (hasForm) {
+              const form = tree.children[0].children.find(
+                (n) => n.tag === "form",
+              );
+              if (form.initialFocus >= 0)
+                await popup.locator("input").nth(form.initialFocus).focus();
+              await settle(page);
+            }
+            await page.screenshot({
+              path:
+                "dist/particles/" +
+                name +
+                (grouped ? "-" + index : "") +
+                "-" +
+                key +
+                ".png",
+            });
+            const branch = {
+              trigger: button,
+              viewport: tree,
+              backdrop: await capture(backdrop),
+            };
+            if (grouped) {
+              result[key][name].branches.push(branch);
+              await page.keyboard.press("Escape");
+              await popup.waitFor({ state: "detached" });
+            } else result[key][name] = branch;
+            if (hasForm) await checkDialogSubmit(popup, buttons, actions, page);
           }
-          await page.screenshot({
-            path: "dist/particles/" + name + "-" + key + ".png",
-          });
-          result[key][name] = {
-            trigger: button,
-            viewport: tree,
-            backdrop: await capture(backdrop),
-          };
-          if (driver === drivers.dialog)
-            await checkDialogSubmit(popup, buttons, actions, page);
         } finally {
           await page.close();
         }
@@ -950,7 +1057,14 @@ export async function particles(browser, faces, inventory) {
         group.views.forEach(visit);
         group.tips.filter(Boolean).forEach(visit);
       } else {
-        Object.values(result[key][name]).forEach(visit);
+        const example = result[key][name];
+        if (example.group) visit(example.group);
+        for (const branch of example.branches ?? [example])
+          Object.values(branch).forEach(visit);
+        if (name.startsWith("p-sheet-"))
+          gaps.add(
+            "sheet / native text wrapping, focus trap, overflow fades and exit transition",
+          );
         if (name.startsWith("p-dialog-")) {
           gaps.add(
             "dialog / focus trap, exit transition and short viewport scrolling",

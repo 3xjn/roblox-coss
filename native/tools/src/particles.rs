@@ -8,6 +8,7 @@ struct Template<'a> {
     styles: &'a mut String,
     id: usize,
     jsx: String,
+    breaks: Vec<String>,
 }
 impl Template<'_> {
     fn emit_style(&mut self, src: &Value, order: usize, stretch: bool) -> usize {
@@ -15,23 +16,70 @@ impl Template<'_> {
         self.id += 1;
         let mut s = src.clone();
         let sides = s["sides"].as_array().unwrap().clone();
-        let top_only = sides[0] != 0 && sides[1..].iter().all(|v| v == 0);
+        let edge = if sides.iter().filter(|v| **v != 0).count() == 1 {
+            sides.iter().position(|v| *v != 0)
+        } else {
+            None
+        };
         assert!(
-            top_only || sides.iter().all(|v| v == &sides[0]),
+            edge.is_some() || sides.iter().all(|v| v == &sides[0]),
             "unsupported border {sides:?}"
         );
-        if top_only {
-            s["y"] = json!(s["y"].as_f64().unwrap() + s["border"].as_f64().unwrap());
+        if let Some(i) = edge {
+            let key = ["y", "pr", "pb", "x"][i];
+            s[key] = json!(s[key].as_f64().unwrap() + sides[i].as_f64().unwrap());
+            s["stroke"] = s["edge"][i].clone();
             s["border"] = json!(0);
         }
-        s["row"] = json!(matches!(
-            s["direction"].as_str(),
-            Some("row" | "row-reverse")
-        ));
+        s["row"] = json!(
+            s["display"] == "flex"
+                && matches!(s["direction"].as_str(), Some("row" | "row-reverse"))
+        );
         s["grow"] = json!(false);
         s["flex"] = json!(s["display"] == "flex");
         style(self.styles, &s, "registry", "utilities");
         layout(self.styles, &s);
+        if let Some(i) = edge {
+            let (right, bottom) = (i == 1, i == 2);
+            let thickness = sides[i].as_f64().unwrap();
+            let size = if i % 2 == 0 {
+                format!("1,0,0,{thickness}")
+            } else {
+                format!("0,{thickness},1,0")
+            };
+            write!(
+                self.styles,
+                "edge:{{position:UDim2.fromScale({},{}),size:new UDim2({size})}},",
+                right as u8, bottom as u8
+            )
+            .unwrap();
+        } else {
+            self.styles.push_str("edge:undefined,");
+        }
+        write!(
+            self.styles,
+            "startX:{},anchorX:{},gutter:{},fillHeight:{},",
+            s["enter"]["dx"].as_f64().unwrap_or(0.),
+            s["anchorX"].as_f64().unwrap_or(0.5),
+            s["gutter"].as_f64().unwrap_or(0.),
+            s["fillHeight"] == true
+        )
+        .unwrap();
+        if let Some(rows) = s.get("breaks") {
+            let key = rows.to_string();
+            let index = self
+                .breaks
+                .iter()
+                .position(|r| r == &key)
+                .unwrap_or_else(|| {
+                    let next = self.breaks.len();
+                    self.breaks.push(key);
+                    next
+                });
+            write!(self.styles, "breaks:wrap{index},").unwrap();
+        } else {
+            self.styles.push_str("breaks:undefined,");
+        }
         if let Some(inline) = s.get("inline") {
             writeln!(self.styles, "inline:{{position: UDim2.fromOffset({},{}),hover: UDim2.fromOffset({},{}), runs:{} as number[][]}},",
                 inline["x"],inline["y"],inline["hx"],inline["hy"],inline["runs"]).unwrap();
@@ -49,8 +97,8 @@ impl Template<'_> {
             self.styles.push_str("floating:undefined,");
         }
         let enter = &s["enter"];
-        writeln!(self.styles,"order:{order},stretch:{stretch},maxWidth:{},topRule:{},bottomRadius:new UDim(0,{}),anchor:{},startScale:{},startY:{} }},",
- s["maxWidth"],if top_only{src["border"].as_f64().unwrap()}else{0.},
+        writeln!(self.styles,"order:{order},stretch:{stretch},maxWidth:{},bottomRadius:new UDim(0,{}),anchor:{},startScale:{},startY:{} }},",
+ s["maxWidth"],
  s["bottomRadius"],s["anchor"].as_f64().unwrap_or(0.),
  enter["scale"].as_f64().unwrap_or(1.),enter["dy"].as_f64().unwrap_or(0.)).unwrap();
         id
@@ -93,10 +141,14 @@ impl Template<'_> {
         let children = n["children"].as_array().unwrap();
         match n["tag"].as_str().unwrap() {
             "div" => {
-                assert_eq!(st["display"], "flex", "unhandled {slot}");
+                assert!(
+                    st["display"] == "flex" || (slot == "sheet-panel" && st["display"] == "block"),
+                    "unhandled {slot}"
+                );
                 let reverse = st["direction"].as_str().unwrap().ends_with("-reverse");
-                let stretch = st["direction"].as_str().unwrap().starts_with("column")
-                    && matches!(st["align"].as_str(), Some("normal" | "stretch"));
+                let stretch = st["display"] == "block"
+                    || st["direction"].as_str().unwrap().starts_with("column")
+                        && matches!(st["align"].as_str(), Some("normal" | "stretch"));
                 writeln!(self.jsx, "<Panel name={:?} s={{p[{id}]}}>", slot).unwrap();
                 for (i, ch) in children.iter().enumerate() {
                     self.node(
@@ -116,6 +168,13 @@ impl Template<'_> {
                 writeln!(
                     self.jsx,
                     "<Graphic name={slot:?} s={{p[{id}]}} runs={{{runs}}}/>"
+                )
+                .unwrap();
+            }
+            "p" if st.get("breaks").is_some() => {
+                writeln!(
+                    self.jsx,
+                    "<Paragraph name={slot:?} s={{p[{id}]}} text={{{text}}}/>"
                 )
                 .unwrap();
             }
@@ -156,9 +215,24 @@ impl Template<'_> {
         }
     }
 }
+// Both generators need the same component name for a form in a portal.
+pub(super) fn form_panel<'a>(id: &str, example: &'a Value) -> Option<(String, &'a Value)> {
+    let form = example["viewport"]["children"][0]["children"]
+        .as_array()?
+        .iter()
+        .find(|n| n["tag"] == "form")?;
+    let (family, num) = id.rsplit_once('-').unwrap();
+    let kind = match family {
+        "p-sheet" => "Sheet",
+        "p-dialog" => "Dialog",
+        _ => panic!("Unsupported form popup {id}"),
+    };
+    Some((format!("{kind}Panel{num}"), form))
+}
+
 pub fn compile(examples: &Value, styles: &mut String) -> String {
     styles.push_str("particles:[\n");
-    let mut t=Template{styles,id:0,jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline} from '../Compiled';\n")};
+    let mut t=Template{styles,id:0,breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph} from '../Compiled';\n")};
     let mut rows = String::new();
     for (name, example) in examples.as_object().expect("missing reference theme") {
         if let Some(node) = example.get("control") {
@@ -174,51 +248,94 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             rows.push_str("</Control>],\n");
             continue;
         }
-        let trigger = &example["trigger"];
-        let viewport = &example["viewport"];
-        let popup = &viewport["children"][0];
-        let base = t.emit_style(&trigger["style"], 0, false);
-        let hot = t.emit_style(&trigger["hot"], 0, false);
-        let function = name
+        let component = name
             .split('-')
             .map(|s| s[..1].to_uppercase() + &s[1..])
             .collect::<String>();
-        if let Some(card) = example.get("card") {
-            let surface = t.emit_style(&card["style"], 0, false);
-            writeln!(t.jsx,"export function {function}(){{\nconst p=React.useContext(Context).particles;\nreturn <Preview name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} popup={{p[{surface}]}}>",trigger["text"]).unwrap();
-            for (i, ch) in card["children"].as_array().unwrap().iter().enumerate() {
-                t.node(ch, i, true);
+        let mut branches = vec![example];
+        if let Some(group) = example.get("group") {
+            let layout = t.emit_style(&group["style"], 0, true);
+            branches = example["branches"].as_array().unwrap().iter().collect();
+            assert_eq!(branches.len(), group["children"].as_array().unwrap().len());
+            writeln!(t.jsx,"export function {component}(){{const p=React.useContext(Context).particles;return <TriggerList s={{p[{layout}]}}>").unwrap();
+            for i in 0..branches.len() {
+                writeln!(t.jsx, "<{component}Branch{i}/>").unwrap();
             }
-            t.jsx.push_str("</Preview>;\n}\n");
-            continue;
+            t.jsx.push_str("</TriggerList>;}\n");
         }
-        let bg = t.emit_style(&example["backdrop"]["style"], 0, false);
-        let grid = t.emit_style(&viewport["style"], 0, false);
-        let surface = t.emit_style(&popup["style"], 0, false);
-        let mut extras = String::new();
-        if let Some(num) = name.strip_prefix("p-dialog-") {
-            writeln!(t.jsx, "import {{DialogPanel{num}}} from './fields';").unwrap();
-            let close = popup["children"].as_array().unwrap().last().unwrap();
-            assert!(close["style"]["closeOffset"].is_array() && close["submit"] == false);
-            let btn = t.emit_style(&close["style"], 0, false);
-            let hover = t.emit_style(&close["hot"], 0, false);
-            write!(extras," dismissOutside floating={{dismiss=><Action name=\"Close\" text=\"\" s={{p[{btn}]}} hover={{p[{hover}]}} dismiss={{dismiss}}>").unwrap();
-            t.inline_children(close, close, &mut extras);
-            extras.push_str("</Action>}");
-        }
-        writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn <Modal{extras} name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
-        for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
-            if ch["tag"] == "form" {
-                let num = name.strip_prefix("p-dialog-").unwrap();
-                writeln!(t.jsx, "<DialogPanel{num} order={{{i}}}/>").unwrap();
-                t.node(&ch["children"][1], i + 1, true);
-            } else if ch["style"].get("closeOffset").is_none() {
-                t.node(ch, i, true);
+        for (index, example) in branches.iter().enumerate() {
+            let trigger = &example["trigger"];
+            let viewport = &example["viewport"];
+            let popup = &viewport["children"][0];
+            let base = t.emit_style(&trigger["style"], index, false);
+            let hot = t.emit_style(&trigger["hot"], 0, false);
+            let function = if branches.len() > 1 {
+                format!("{component}Branch{index}")
+            } else {
+                component.clone()
+            };
+            if let Some(card) = example.get("card") {
+                let surface = t.emit_style(&card["style"], 0, false);
+                writeln!(t.jsx,"export function {function}(){{\nconst p=React.useContext(Context).particles;\nreturn <Preview name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} popup={{p[{surface}]}}>",trigger["text"]).unwrap();
+                for (i, ch) in card["children"].as_array().unwrap().iter().enumerate() {
+                    t.node(ch, i, true);
+                }
+                t.jsx.push_str("</Preview>;\n}\n");
+                continue;
             }
+            let bg = t.emit_style(&example["backdrop"]["style"], 0, false);
+            let grid = t.emit_style(&viewport["style"], 0, false);
+            let surface = t.emit_style(&popup["style"], 0, false);
+            let mut extras = String::new();
+            let panel = form_panel(name, example);
+            if let Some((panel, _)) = &panel {
+                writeln!(t.jsx, "import {{{panel}}} from './fields';").unwrap();
+                let close = popup["children"].as_array().unwrap().last().unwrap();
+                assert!(close["style"]["closeOffset"].is_array() && close["submit"] == false);
+                let btn = t.emit_style(&close["style"], 0, false);
+                let hover = t.emit_style(&close["hot"], 0, false);
+                write!(extras," dismissOutside floating={{dismiss=><Action name=\"Close\" text=\"\" s={{p[{btn}]}} hover={{p[{hover}]}} dismiss={{dismiss}}>").unwrap();
+                t.inline_children(close, close, &mut extras);
+                extras.push_str("</Action>}");
+            } else if name.starts_with("p-sheet-") {
+                extras.push_str(" dismissOutside");
+            }
+            writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn <Modal{extras} name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
+            for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
+                if ch["tag"] == "form" {
+                    let (panel, _) = panel.as_ref().unwrap();
+                    if popup["style"]["fillHeight"] == true {
+                        writeln!(
+                            t.jsx,
+                            "<ScrollPanel order={{{i}}}><{panel} order={{0}}/></ScrollPanel>"
+                        )
+                        .unwrap();
+                    } else {
+                        writeln!(t.jsx, "<{panel} order={{{i}}}/>").unwrap();
+                    }
+                    t.node(&ch["children"][1], i + 1, true);
+                } else if ch["children"][0]["slot"] == "scroll-area-viewport" {
+                    let body = &ch["children"][0]["children"][0]["children"][0];
+                    assert_eq!(body["slot"], "sheet-panel");
+                    if popup["style"]["fillHeight"] == true {
+                        writeln!(t.jsx, "<ScrollPanel order={{{i}}}>").unwrap();
+                        t.node(body, 0, true);
+                        t.jsx.push_str("</ScrollPanel>");
+                    } else {
+                        t.node(body, i, true);
+                    }
+                } else if ch["style"].get("closeOffset").is_none() {
+                    t.node(ch, i, true);
+                }
+            }
+            t.jsx.push_str("</>} />;\n}\n");
         }
-        t.jsx.push_str("</>} />;\n}\n");
     }
     writeln!(t.jsx,"export function registryExamples(p: React.ContextType<typeof Context>['particles']): [string,React.ReactElement][] {{return [\n{rows}];}}").unwrap();
+    for (i, rows) in t.breaks.iter().enumerate() {
+        t.styles
+            .insert_str(0, &format!("const wrap{i}:number[][]={rows};\n"));
+    }
     t.styles.push_str("],\n");
     t.jsx
 }

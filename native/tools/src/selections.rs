@@ -1094,17 +1094,11 @@ pub fn compile(particles: &Value) {
                 fields_list.push(format!("[{id:?},{label}]"));
             }
             for (id, example) in particles[mode].as_object().unwrap() {
-                let Some(num) = id.strip_prefix("p-dialog-") else {
+                let Some((panel, form)) = super::particles::form_panel(id, example) else {
                     continue;
                 };
-                let form = example["viewport"]["children"][0]["children"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|n| n["tag"] == "form")
-                    .unwrap();
                 let views = form["views"].as_array().unwrap();
-                writeln!(sheet.jsx,"export function DialogPanel{num}({{order}}:{{order:number}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope plan=\"plain\" initialFocus={{{}}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",form["initialFocus"].as_i64().unwrap(),sheet.slots.len()).unwrap();
+                writeln!(sheet.jsx,"export function {panel}({{order}}:{{order:number}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope plan=\"plain\" initialFocus={{{}}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",form["initialFocus"].as_i64().unwrap(),sheet.slots.len()).unwrap();
                 sheet.node(views.iter().collect(), vec![], &[], false);
                 sheet.jsx.push_str("}/>;}\n");
             }

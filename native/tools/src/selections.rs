@@ -1124,8 +1124,29 @@ impl Sheet {
             let states = group["states"].as_array().unwrap();
             let transitions: Vec<_> = states.iter().map(|s| &s["next"]).collect();
             let count = group["navigation"].as_array().unwrap().len();
+            // The shared surface binds text, size and position. Require identical
+            // paint and typography across every payload before reusing it.
+            let tips = group["tips"].as_array().unwrap();
+            let paint = |tip: &Value| {
+                let mut style = tip["style"].clone();
+                let properties = style.as_object_mut().unwrap();
+                for key in ["width", "height", "right", "bottom", "durations"] {
+                    properties.remove(key);
+                }
+                style
+            };
+            let shared = if tips.len() > 1
+                && tips.iter().all(|tip| {
+                    tip["hint"]["timeout"].as_f64().unwrap_or_default() > 0.
+                        && tip["hint"] == tips[0]["hint"]
+                        && paint(tip) == paint(&tips[0])
+                }) {
+                " sharedHint"
+            } else {
+                ""
+            };
             self.tab = 0;
-            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Selection initial={{0}} vertical={{{}}} followsFocus={{{radio}}} count={{{count}}} navigation={{{}}} transitions={{{}}} render={{i=>",group["vertical"],group["navigation"],serde_json::to_string(&transitions).unwrap()).unwrap();
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Selection{shared} initial={{0}} vertical={{{}}} followsFocus={{{radio}}} count={{{count}}} navigation={{{}}} transitions={{{}}} render={{i=>",group["vertical"],group["navigation"],serde_json::to_string(&transitions).unwrap()).unwrap();
             self.node(
                 group["views"].as_array().unwrap().iter().collect(),
                 vec![],

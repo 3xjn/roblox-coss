@@ -124,7 +124,13 @@ layers, focus, clipping and menu collision handling still need visual review.
 The Tooltips section under Examples includes all four pinned tooltip demos.
 The compiler measures the popup in Chromium and reads placement, delay and
 group timing from Coss and Base UI. Studio renders the hint in a separate
-ScreenGui so scrolling containers do not clip it. Run
+ScreenGui so scrolling containers do not clip it. For grouped triggers with
+matching popup styles, the compiler emits a shared surface. React bindings
+update the text, size and position while the pointer moves between triggers.
+Run `stud exec -p dist/native.rbxlx --play --timeout 100s tests/tooltip-perf.luau`
+to compare the same pointer path with and without tooltip subscriptions.
+It counts actual crossings, text changes, layer mounts and missing frames.
+Run
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/tooltips.luau`
 for all four modes, including hints on Input Groups 21, 28 and 29.
 Run `node tools/tip-compare.mjs darkwide 3 2` to capture the second trigger

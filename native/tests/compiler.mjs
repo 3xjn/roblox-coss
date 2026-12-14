@@ -1265,6 +1265,41 @@ test("radio selection follows the browser across labels, disabled items and segm
   }
 });
 
+test("shared tooltip bindings are emitted only for uniform grouped surfaces", () => {
+  const source = readFileSync(
+    "src/components/generated/selections.tsx",
+    "utf8",
+  );
+  const names = Array.from(
+    source.matchAll(
+      /export function (\w+)\([^\n]*?return <Selection sharedHint\b/g,
+    ),
+    (match) => match[1],
+  ).sort();
+  assert.deepEqual(names, [
+    "RadioGroup10",
+    "ToggleGroup9",
+    "Tooltip2",
+    "Tooltip3",
+  ]);
+  for (const file of ["radios", "toggle-groups"]) {
+    for (const mode of Object.values(
+      JSON.parse(readFileSync("dist/" + file + ".json")),
+    )) {
+      for (const { tips } of Object.values(mode)) {
+        if (!tips.length) continue;
+        const paint = ({ width, height, right, bottom, durations, ...style }) =>
+          style;
+        for (const tip of tips) {
+          assert.ok(tip.hint.timeout > 0);
+          assert.deepEqual(tip.hint, tips[0].hint);
+          assert.deepEqual(paint(tip.style), paint(tips[0].style));
+        }
+      }
+    }
+  }
+});
+
 test("toggle groups preserve keyboard destinations, masks and every pressed combination", () => {
   const groups = JSON.parse(readFileSync("dist/toggle-groups.json"));
   const inventory = JSON.parse(readFileSync("dist/registry.json"));

@@ -162,6 +162,7 @@ export function Selection({
   vertical,
   count,
   followsFocus,
+  sharedHint,
   transitions,
   machine,
   navigation,
@@ -171,6 +172,7 @@ export function Selection({
   vertical: boolean;
   count: number;
   followsFocus: boolean;
+  sharedHint?: boolean;
   transitions?: number[][];
   machine?: string;
   navigation?: number[][];
@@ -303,7 +305,7 @@ export function Selection({
     <Keys.Provider
       value={{ choose, focus, hovered, hover, focused: active ? focused : -1 }}
     >
-      <HintGroup>
+      <HintGroup shared={sharedHint}>
         {render(machine ? cell(selected, 0) : selected, setSelected)}
       </HintGroup>
     </Keys.Provider>
@@ -311,10 +313,93 @@ export function Selection({
 }
 
 // Only siblings in the same provider bypass the initial hover delay.
-const Warm = React.createContext<{ untilTime: number } | undefined>(undefined);
-export function HintGroup({ children }: React.PropsWithChildren<{}>) {
+interface HintClock {
+  untilTime: number;
+  present?: (target: GuiButton, rule: Rule) => void;
+  release?: (target: GuiButton) => void;
+}
+const Warm = React.createContext<HintClock | undefined>(undefined);
+export function HintGroup({
+  children,
+  shared,
+}: React.PropsWithChildren<{ shared?: boolean }>) {
   const clock = React.useMemo(() => ({ untilTime: 0 }), []);
-  return <Warm.Provider value={clock}>{children}</Warm.Provider>;
+  return shared ? (
+    <SharedHints>{children}</SharedHints>
+  ) : (
+    <Warm.Provider value={clock}>{children}</Warm.Provider>
+  );
+}
+
+// The compiler enables this path only when the popup paint is invariant.
+// Hand off the visible surface between siblings without remounting a ScreenGui.
+function SharedHints({ children }: React.PropsWithChildren<{}>) {
+  const [rule, mount] = React.useState<Rule>();
+  const [text, setText] = React.useBinding("");
+  const [size, setSize] = React.useBinding(new UDim2());
+  const [position, setPosition] = React.useBinding(new UDim2());
+  const clock = React.useMemo(() => {
+    let current: GuiButton | undefined;
+    let pending: thread | undefined;
+    function cancel() {
+      if (pending) {
+        task.cancel(pending);
+        pending = undefined;
+      }
+    }
+    return {
+      untilTime: 0,
+      present: (target: GuiButton, s: Rule) => {
+        cancel();
+        setText(s.text);
+        setSize(s.size);
+        setPosition(anchorPosition(target, s, s.hint!));
+        if (!current) mount(s);
+        current = target;
+      },
+      release: (target: GuiButton) => {
+        if (current !== target || pending) return;
+        // MouseLeave may fire before MouseEnter on the same input sample.
+        pending = task.delay(0, () => {
+          pending = undefined;
+          current = undefined;
+          mount(undefined);
+        });
+      },
+      dispose() {
+        cancel();
+        current = undefined;
+      },
+    };
+  }, []);
+  React.useLayoutEffect(() => () => clock.dispose(), [clock]);
+  return (
+    <Warm.Provider value={clock}>
+      {children}
+      {rule &&
+        createPortal(
+          <screengui
+            key="CossTooltip"
+            DisplayOrder={110}
+            ResetOnSpawn={false}
+            ScreenInsets={Enum.ScreenInsets.None}
+            ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
+          >
+            <textlabel
+              key="Surface"
+              {...colors(rule)}
+              {...label(rule)}
+              Text={text}
+              Size={size}
+              Position={position}
+            >
+              <Decor s={rule} />
+            </textlabel>
+          </screengui>,
+          game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+        )}
+    </Warm.Provider>
+  );
 }
 
 export function anchorPosition(
@@ -468,14 +553,16 @@ export function Hint({ s }: { s: Rule }) {
         if (clock && spec.timeout > 0)
           clock.untilTime = os.clock() + spec.timeout;
         opened = false;
-        show(undefined);
+        if (clock?.release) clock.release(button as GuiButton);
+        else show(undefined);
       }
     }
     function open() {
       pending = undefined;
       opened = true;
       if (clock && spec.timeout > 0) clock.untilTime = math.huge;
-      show(button as GuiButton);
+      if (clock?.present) clock.present(button as GuiButton, s);
+      else show(button as GuiButton);
     }
     const events = [
       button.MouseEnter.Connect(() => {

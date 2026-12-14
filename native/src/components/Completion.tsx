@@ -36,6 +36,7 @@ interface Spec {
   zones?: string[][];
   countries?: string[];
   choices?: string[];
+  matches?: Record<string, string[]>;
   selectOnFocus?: boolean;
   initial?: string;
   focusOpen?: boolean;
@@ -60,6 +61,8 @@ interface Spec {
 }
 export interface Props {
   onPick?: (value: string) => void;
+  formatInput?: (text: string) => string;
+  normalizeInput?: (text: string) => string;
   displayOrder?: number;
   order?: number;
   spec: Spec;
@@ -127,7 +130,10 @@ export function Completion(props: Props) {
   );
   const [over, hover] = React.useBinding(false);
   // A combobox commits an option separately from its transient search text.
-  const [selected, selectRow] = React.useState(spec.initial ?? "");
+  const [selected, selectRow] = React.useState(
+    spec.matches ? "" : (spec.initial ?? ""),
+  );
+  const [filter, setFilter] = React.useState("");
   const triggerFocus = React.useRef(false);
   const committed = spec.combo ? selected : value;
   const clearing = committed !== "" && props.clear !== undefined;
@@ -178,11 +184,17 @@ export function Completion(props: Props) {
       return;
     }
     external.current = undefined;
+    if (props.formatInput) {
+      text = props.formatInput(text);
+      write(text);
+    }
+    if (spec.matches) setFilter(text);
     setValue(text);
     validate(false);
     if (spec.combo && !detached && text === "" && !props.onPick) selectRow("");
     show(
-      spec.combo ||
+      spec.matches !== undefined ||
+        spec.combo ||
         (text !== "" && (spec.kind !== "address" || trim(text) !== "")),
     );
   }
@@ -246,6 +258,7 @@ export function Completion(props: Props) {
           Event={{
             Focused: (box) => {
               focus(true);
+              if (spec.matches) setFilter("");
               if (spec.selectOnFocus) {
                 box.CursorPosition = box.Text.size() + 1;
                 box.SelectionStart = 1;
@@ -253,7 +266,14 @@ export function Completion(props: Props) {
               if (spec.focusOpen && !triggerFocus.current) show(true);
               triggerFocus.current = false;
             },
-            FocusLost: () => focus(false),
+            FocusLost: (box) => {
+              focus(false);
+              if (props.normalizeInput) {
+                const normalized = props.normalizeInput(box.Text);
+                write(normalized);
+                setValue(normalized);
+              }
+            },
             InputBegan: (_, k) => {
               if (
                 spec.focusOpen &&
@@ -461,17 +481,26 @@ export function Completion(props: Props) {
             message={submitMessage}
           />
         ))}
-      {active && open && props.panel && (
-        <Results
-          config={props}
-          anchor={anchor.current!}
-          selected={selected}
-          query={spec.combo && value === selected ? "" : value}
-          write={write}
-          close={close}
-          pick={pick}
-        />
-      )}
+      {active &&
+        open &&
+        props.panel &&
+        (!spec.matches || spec.matches[filter] !== undefined) && (
+          <Results
+            config={props}
+            anchor={anchor.current!}
+            selected={selected}
+            query={
+              spec.matches
+                ? filter
+                : spec.combo && value === selected
+                  ? ""
+                  : value
+            }
+            write={write}
+            close={close}
+            pick={pick}
+          />
+        )}
     </frame>
   );
 }
@@ -534,7 +563,10 @@ export function Results({
   const [start, move] = React.useState(0);
   const options = React.useMemo(() => {
     const choices =
-      spec.zones ?? (spec.choices ?? spec.countries)?.map((name) => [name]);
+      spec.zones ??
+      (spec.matches?.[query] ?? spec.choices ?? spec.countries)?.map((name) => [
+        name,
+      ]);
     if (!choices) return undefined;
     const template = config.groups[0].rows[0];
     const filtered: Row[] = [];
@@ -547,6 +579,7 @@ export function Results({
       const wrapped = wrap?.index === i ? wrap : undefined;
       if (wrapped) wrapIndex++;
       if (
+        !spec.matches &&
         needle !== "" &&
         !pair.some(
           (part) => part.lower().find(needle, 1, true)[0] !== undefined,
@@ -582,6 +615,7 @@ export function Results({
     spec.zones,
     spec.countries,
     spec.choices,
+    spec.matches,
     panel,
     spec.pad,
     config.groups[0].rows[0].s,

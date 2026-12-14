@@ -71,7 +71,7 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/date-pickers.lua
 for selection, navigation, dismissal and reopening. Use `node tools/tab-grid.mjs all date-pickers`
 for closed trigger comparisons.
 
-The Calendars section compiles upstream examples 1–3, 5–18 and 20–23.
+The Calendars section compiles upstream examples 1–3, 5–18, 20–23 and 25.
 Calendars 5 and 14 share the standalone Select renderer and its virtualized list.
 The build measures both triggers, the selected row alignment, option styles and
 scroll arrows. Calendar 14 omits navigation arrows and ends in December of the
@@ -87,6 +87,13 @@ YYYY-MM-DD and follows the selected day. The time field accepts HH:MM:SS
 with an optional AM/PM suffix and persists independently when the day changes.
 Both use a single native TextBox with US formatting. Browser segment
 navigation and locale-specific pickers are unsupported.
+Calendar 25 compiles the upstream autocomplete field, popup, 96 quarter-hour
+choices and matching queries. The build runs the pinned filter on every
+one-to-four-digit input. Native editing formats digits as you type, accepts
+custom minutes on blur and keeps the time when another day is selected.
+The time is represented as civil hours and minutes in the UTC calendar
+callback. Browser caret placement, popup focus and animation remain unverified.
+
 The preset panels compile their responsive geometry, button states and relative
 date expressions. Month and year offsets clamp to the last valid civil day.
 The reset buttons use the upstream month offset and selection behavior.

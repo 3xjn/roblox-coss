@@ -1,3 +1,4 @@
+import { transformSync } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
 import { captureCaption } from "./calendar-caption.mjs";
 import { registry } from "./registry.mjs";
@@ -136,8 +137,136 @@ function disabledRules(source) {
   ].map(([, a, b]) => [Number(a), Number(b)]);
   return { weekdays, intervals };
 }
-// Exercise the actual upstream calendar with a deterministic civil day.
-// Navigation reveals selected dates that are outside the initial page.
+// Compile the upstream time filter over the entire reachable input space.
+// Only non-empty matches are shipped. No per-frame option scanning in Luau.
+async function captureTime(page, source, inspect, attachIcons) {
+  const slot = (name) => page.locator("[data-slot=" + name + "]");
+  const root = await page.locator("main > div").evaluate(inspect);
+  const group = slot("autocomplete-input-group");
+  const input = slot("autocomplete-input");
+  const raw = await group.evaluate(inspect);
+  await attachIcons(group, raw);
+  const normal = relative(await slot("input-control").evaluate(inspect), root);
+  const field = relative(await input.evaluate(inspect), raw);
+  const label = relative(await slot("field-label").evaluate(inspect), root);
+  const addon = relative(raw.children[0], raw);
+  const icon = relative(addon.children[0], addon);
+  const initial = await input.inputValue();
+  if (
+    !source.includes("openOnInputClick") ||
+    !source.includes("currentTarget.select()") ||
+    !source.includes("autoHighlight") ||
+    !field.style.editor ||
+    (await input.getAttribute("maxlength")) !== "5"
+  )
+    throw Error("Unknown time autocomplete");
+  const helpers = source.slice(
+    source.indexOf("const times ="),
+    source.indexOf("function applyTime"),
+  );
+  const { code } = transformSync(
+    helpers + "\nwindow.calendarTime={times,filterTime,formatTimeInput}",
+    { loader: "ts", format: "iife" },
+  );
+  await page.addScriptTag({ content: code });
+  const matches = await page.evaluate(() => {
+    const { times, filterTime, formatTimeInput } = window.calendarTime;
+    const result = { "": times };
+    for (let length = 1; length <= 4; length++) {
+      for (let i = 0; i < 10 ** length; i++) {
+        const digits = String(i).padStart(length, "0");
+        const query = formatTimeInput(digits);
+        const choices = times.filter((item) => filterTime(item, query));
+        if (choices.length) result[query] = choices;
+      }
+    }
+    return result;
+  });
+  await input.click();
+  await settle(page);
+  const focus = relative(await slot("input-control").evaluate(inspect), root);
+  const popup = slot("autocomplete-popup");
+  const panel = relative(await popup.locator("..").evaluate(inspect), raw);
+  const list = await slot("autocomplete-list").evaluate(inspect);
+  const items = popup.locator("[role=option]");
+  if (
+    JSON.stringify(await items.allInnerTexts()) !== JSON.stringify(matches[""])
+  )
+    throw Error("Time options mismatch");
+  const row = await items.nth(1).evaluate(inspect);
+  await items.nth(1).hover();
+  await settle(page);
+  const hot = await items.nth(1).evaluate(inspect);
+  const line = {
+    ...row,
+    style: {
+      ...row.style,
+      height: row.style.line,
+      bg: [0, 0, 0, 0],
+      border: 0,
+    },
+    x: [0, row.style.x],
+    y: row.style.y,
+    w: [0, row.style.width - 2 * row.style.x],
+  };
+  const gap = panel.y - raw.bounds[3];
+  const cap = await popup.evaluate((n) =>
+    parseFloat(getComputedStyle(n).maxHeight),
+  );
+  const gutter =
+    (await slot("scroll-area-viewport").evaluate(inspect)).bounds[2] -
+    list.bounds[2];
+  if (!Number.isFinite(cap) || gap < 0 || hot.style.bg[3] <= row.style.bg[3])
+    throw Error("Unexpected time popup");
+  panel.y = 0;
+  const parts = {
+    normal,
+    field,
+    label,
+    addon,
+    icon,
+    focus,
+    panel,
+    row,
+    hot,
+    line,
+  };
+  for (const n of Object.values(parts)) {
+    n.children = [];
+    if (!n.x) relative(n, n);
+  }
+  await input.fill("615");
+  await settle(page);
+  if (
+    (await input.inputValue()) !== "6:15" ||
+    (await items.allInnerTexts()).join() !== "06:15"
+  )
+    throw Error("Time filter changed");
+  await input.blur();
+  await settle(page);
+  if ((await input.inputValue()) !== "06:15")
+    throw Error("Time normalization changed");
+  await input.click();
+  await input.fill(initial);
+  await input.blur();
+  await page.mouse.move(1, 1200);
+  await settle(page);
+  return {
+    spec: {
+      width: root.bounds[2],
+      height: root.bounds[3],
+      initial,
+      matches,
+      gap,
+      cap,
+      gutter,
+      pad: list.style.y,
+      inset: list.style.x,
+    },
+    parts,
+  };
+}
+
 async function calendarField(page, source, inspect, attachIcons) {
   const field = page.locator("main > div > :has(input)");
   const input = field.locator("input");
@@ -205,6 +334,8 @@ async function calendarField(page, source, inspect, attachIcons) {
   };
 }
 
+// Exercise the actual upstream calendar with a deterministic civil day.
+// Navigation reveals selected dates that are outside the initial page.
 async function defaults(page, source) {
   const mode = source.match(/mode="(single|multiple|range)"/)[1];
   // Dropdown items also have a disabled prop, independent of the calendar's exclusions.
@@ -696,7 +827,7 @@ export async function captureCalendars(
 ) {
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
-      /^p-calendar-(1|2|3|5|6|13|14|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(
+      /^p-calendar-(1|2|3|5|6|13|14|7|8|9|10|11|12|15|16|17|18|20|21|22|23|25)$/.test(
         id,
       ) || /^p-date-picker-(1|2|3|4|5|6|7|8|9)$/.test(id),
   );
@@ -770,7 +901,10 @@ export async function captureCalendars(
             (source.includes("<InputGroupInput")
               ? await calendarField(page, source, inspect, attachIcons)
               : undefined);
-          if (!field && !presets && source.includes("month={month}")) {
+          const time = source.includes("<AutocompleteInput")
+            ? await captureTime(page, source, inspect, attachIcons)
+            : undefined;
+          if (!time && !field && !presets && source.includes("month={month}")) {
             const button = page.locator("main > div > button");
             const root = await page.locator("main > div").evaluate(inspect);
             reset = relative(await button.evaluate(inspect), root);
@@ -792,6 +926,7 @@ export async function captureCalendars(
           }
           const row = (rows[id] = {
             picker,
+            time,
             field,
             reset,
             startOffset,
@@ -800,6 +935,13 @@ export async function captureCalendars(
             ...presets,
             ...(await measure(page, id, inspect, attachIcons, source)),
           });
+          if (time) {
+            row.title.unsupported.push(
+              "time / native input caret, popup focus and transitions",
+            );
+            for (const n of Object.values(time.parts))
+              row.title.unsupported.push(...n.unsupported);
+          }
           if (row.caption) {
             row.title.unsupported.push(
               "calendar caption / popup placement, native text and keyboard focus",

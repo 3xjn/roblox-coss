@@ -95,7 +95,7 @@ local function chooseSelect(parent, from, to, first, expected)
 	end
 	error("missing Select trigger " .. from)
 end
-assert(#demos == 21)
+assert(#demos == 22)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -104,6 +104,7 @@ for _, viewport in { 1024, 390, 700 } do
 			if viewport == 700 and no ~= 23 then
 				continue
 			end
+			local chosen
 			root:render(e(Coss.Provider, { dark = dark, viewport = viewport }, {
 				Host = e("Frame", {
 					Position = UDim2.fromOffset(210, if no == 21 then 60 else 96),
@@ -113,13 +114,58 @@ for _, viewport in { 1024, 390, 700 } do
 					[id .. viewport .. tostring(dark)] = e(
 						today.Provider,
 						{ value = DateTime.fromUniversalTime(2026, 12, 14) },
-						{ e(pair[2]) }
+						{
+							e(
+								pair[2],
+								if no == 25
+									then {
+										onSelect = function(d)
+											chosen = d:ToUniversalTime()
+										end,
+									}
+									else nil
+							),
+						}
 					),
 				}),
 			}))
 			task.wait(0.19)
 			local host = gui:WaitForChild("Host", 3)
 			local month = find(host, "Month1")
+			if no == 25 then
+				local editor = editorWithText(host, "12:00")
+				local function typeValue(text)
+					editor.Text = text
+					task.wait(0.15)
+				end
+				tap(editor)
+				local overlay = assert(gui.Parent:WaitForChild("CossOverlay", 2), "missing times")
+				find(overlay, "00:00")
+				assert(not overlay:FindFirstChild("23:45", true), "times not virtualized")
+				typeValue("61")
+				assert(not overlay:FindFirstChild("00:00", true), "time filter not applied")
+				tap(find(overlay, "06:15"))
+				assert(
+					editor.Text == "06:15" and chosen.Hour == 6 and chosen.Minute == 15,
+					"time choice " .. editor.Text
+				)
+				tap(editor)
+				typeValue("215")
+				assert(editor.Text == "2:15", "live formatting " .. editor.Text)
+				tap(find(month, "Cell17"))
+				assert(editor.Text == "02:15", "blur normalization " .. editor.Text)
+				assert(chosen.Day == 15 and chosen.Hour == 2 and chosen.Minute == 15, "day lost time")
+				tap(editor)
+				typeValue("2357")
+				assert(editor.Text == "23:57" and chosen.Hour == 23 and chosen.Minute == 57, "custom time")
+				assert(not gui.Parent:FindFirstChild("CossOverlay"), "empty time popup")
+				typeValue("9999")
+				editor:ReleaseFocus()
+				task.wait(0.1)
+				assert(editor.Text == "23:57", "invalid time did not revert")
+				checks += 1
+				continue
+			end
 			if no == 5 or no == 14 then
 				chooseSelect(month, "Dec", "Nov")
 				chooseSelect(month, "2026", "2025")
@@ -234,7 +280,7 @@ for _, viewport in { 1024, 390, 700 } do
 				tap(day(16))
 				tap(day(14))
 				assert(not marked(16) and marked(14) and marked(20), id .. " multi")
-			elseif no == 3 or no == 10 or no >= 22 then
+			elseif no == 3 or no == 10 or no == 22 or no == 23 then
 				assert(marked(14) and day(15).BackgroundTransparency < 1, id .. " range")
 				tap(day(16))
 				assert(marked(14) and marked(16) and not marked(17), id .. " change range")
@@ -242,7 +288,7 @@ for _, viewport in { 1024, 390, 700 } do
 				assert(not marked(14) and marked(16), id .. " collapse")
 				tap(day(16))
 				assert(not marked(16), id .. " clear")
-				if no >= 22 then
+				if no == 22 or no == 23 then
 					assert(not month:FindFirstChild("Cell1", true), id .. " outside")
 					local second = find(host, "Month2")
 					assert(find(second, "Heading").Text == "January 2027")

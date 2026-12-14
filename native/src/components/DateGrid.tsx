@@ -1,4 +1,9 @@
 import React from "@rbxts/react";
+import {
+  CalendarTime,
+  CalendarTimeRules,
+  CalendarTimePlan,
+} from "./CalendarTime";
 import { CalendarCaption, CaptionRules, CaptionPlan } from "./CalendarCaption";
 import { AnchoredSurface } from "./AnchoredSurface";
 import { FieldScope } from "./Editor";
@@ -55,6 +60,7 @@ type PickerRules = Record<"trigger" | "icon" | "open" | "surface", Rule> & {
   heading?: Rule;
 };
 export interface CalendarPlan {
+  time?: CalendarTimePlan;
   caption?: CaptionPlan;
   picker?: PickerLayout;
   field?: CalendarField;
@@ -595,6 +601,7 @@ function PickerTrigger({
 }
 
 export function DateGrid({
+  timeRules,
   caption,
   picker,
   onSelect,
@@ -609,6 +616,7 @@ export function DateGrid({
   renderField,
   week,
 }: {
+  timeRules?: CalendarTimeRules;
   caption?: CaptionRules;
   picker?: PickerRules;
   onSelect?: (d: DateTime) => void;
@@ -647,20 +655,28 @@ export function DateGrid({
   const [selection, update] = React.useState(() =>
     plan.initial.map((i) => today + i),
   );
+  const clock = React.useRef(plan.time?.initial);
+  const datetime = React.useCallback((day: number) => {
+    const time = clock.current;
+    const offset = time
+      ? tonumber(time.sub(1, 2))! * 3600 + tonumber(time.sub(4, 5))! * 60
+      : 0;
+    return DateTime.fromUnixTimestamp(day * seconds + offset);
+  }, []);
   const [anchor, setAnchor] = React.useState<TextButton>();
   const dismiss = React.useCallback(() => setAnchor(undefined), []);
   const pick = React.useCallback(
     (day: number) => {
       if (blocked(plan, today, day)) return;
-      if (plan.field) navigate(monthOf(day));
+      if (plan.field || plan.time) navigate(monthOf(day));
       update((old) => {
         const picked = choose(plan, today, old, day);
         return panel && !plan.picker && picked.isEmpty() ? old : picked;
       });
       if (plan.picker?.closeOnSelect) dismiss();
-      onSelect?.(DateTime.fromUnixTimestamp(day * seconds));
+      onSelect?.(datetime(day));
     },
-    [plan, today, onSelect, panel, dismiss],
+    [plan, today, onSelect, panel, dismiss, datetime],
   );
   const count = g.origins.size();
   const layout = plan.picker;
@@ -687,14 +703,27 @@ export function DateGrid({
       Position={layout ? UDim2.fromOffset(layout.x, layout.y) : undefined}
       LayoutOrder={order}
       Size={UDim2.fromOffset(
-        field?.width ?? panel?.width ?? g.width,
-        field?.height ??
+        plan.time?.width ?? field?.width ?? panel?.width ?? g.width,
+        plan.time?.height ??
+          field?.height ??
           panel?.height ??
           (reset ? reset.pos.Y.Offset + reset.size.Y.Offset : g.height),
       )}
       BackgroundTransparency={1}
     >
       {picker ? undefined : input}
+      {plan.time && timeRules ? (
+        <CalendarTime
+          plan={plan.time}
+          rules={timeRules}
+          hasDate={selection[0] !== undefined}
+          commit={(time) => {
+            if (clock.current === time) return;
+            clock.current = time;
+            if (selection[0] !== undefined) onSelect?.(datetime(selection[0]));
+          }}
+        />
+      ) : undefined}
       {panel && (
         <frame
           key="Divider"

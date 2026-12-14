@@ -67,6 +67,23 @@ impl Sheet {
                 editor = format!("renderField={{(i)=>{tree}}}");
             }
             let mut picker_props = String::new();
+            if let Some(time) = group.get("time") {
+                plan.insert("time".into(), time["spec"].clone());
+                picker_props.push_str("timeRules={{");
+                let parts = &time["parts"];
+                for (key, node) in parts.as_object().unwrap() {
+                    if key == "hot" {
+                        continue;
+                    }
+                    let slot = if key == "row" {
+                        self.slot(&[node], &[&parts["hot"]])
+                    } else {
+                        self.slot(&[node], &[])
+                    };
+                    write!(picker_props, "{key}:p[{slot}][0],").unwrap();
+                }
+                picker_props.push_str("}} ");
+            }
             if let Some(caption) = group.get("caption") {
                 plan.insert("caption".into(), caption["spec"].clone());
                 picker_props.push_str("caption={{");

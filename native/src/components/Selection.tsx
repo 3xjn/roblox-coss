@@ -130,7 +130,7 @@ export function Selection({
   transitions?: number[][];
   machine?: string;
   navigation?: number[][];
-  render: (index: number) => React.ReactNode;
+  render: (index: number, update: (value: number) => void) => React.ReactNode;
 }) {
   const active = React.useContext(PageActive);
   const [selected, setSelected] = React.useState(initial);
@@ -259,7 +259,7 @@ export function Selection({
     <Keys.Provider
       value={{ choose, focus, hovered, hover, focused: active ? focused : -1 }}
     >
-      {render(machine ? cell(selected, 0) : selected)}
+      {render(machine ? cell(selected, 0) : selected, setSelected)}
     </Keys.Provider>
   );
 }
@@ -701,7 +701,7 @@ export function Target({
       {...(s.insets
         ? { BackgroundTransparency: 1, BorderSizePixel: 0 }
         : colors(s, over))}
-      {...label(s, over)}
+      {...(s.insets ? { Text: "" } : label(s, over))}
       TextXAlignment={
         linked ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
       }
@@ -741,6 +741,18 @@ export function Target({
       }}
     >
       {s.insets && <PaddingFill s={s} over={over} />}
+      {/* In Sibling mode even a ZIndex 0 fill paints over parent text. */}
+      {s.insets && s.text !== "" && (
+        <textlabel
+          key="Caption"
+          BackgroundTransparency={1}
+          Size={UDim2.fromScale(1, 1)}
+          {...label(s, over)}
+          TextXAlignment={
+            linked ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
+          }
+        />
+      )}
       <Decor s={s} />
       {s.rim && (
         <frame

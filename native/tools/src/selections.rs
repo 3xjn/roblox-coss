@@ -12,6 +12,7 @@ use std::{collections::HashMap, fmt::Write, fs};
 #[derive(Default)]
 struct Sheet {
     select_arrows: Value,
+    page_select: Option<Value>,
     ids: HashMap<String, usize>,
     masks: Vec<String>,
     rules: String,
@@ -95,7 +96,11 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(m) = n.get("metrics") {
         write!(out, "metrics:{m},").unwrap();
     }
-    if n["choice"] == true || n["link"].is_number() || n["partial"] == true {
+    if n.get("route").is_some()
+        || n["choice"] == true
+        || n["link"].is_number()
+        || n["partial"] == true
+    {
         if n["disabled"] == true {
             out.push_str("disabled:true,");
         }
@@ -273,7 +278,17 @@ impl Sheet {
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
         if let Some(embedded) = n.get("embedded") {
-            self.select_body(embedded, "undefined");
+            self.select_body(embedded, "undefined", None);
+            return;
+        }
+        if n["controlled"] == true {
+            let select = self.page_select.take().expect("missing range select");
+            let slot = self.slot(&nodes, &[]);
+            // The outer page picks the trigger. Each option has its own
+            // captured single-state subtree and uses slot zero.
+            self.jsx.push_str("{((page:number)=>{const i=0;return ");
+            self.select_body(&select, "undefined", Some(slot));
+            self.jsx.push_str(";})(i)}");
             return;
         }
         if n.get("trail").is_some() {
@@ -421,7 +436,12 @@ impl Sheet {
         let tag = &n["tag"];
         let children = n["children"].as_array().unwrap().len();
         for other in &nodes {
-            assert_eq!(tag, &other["tag"]);
+            if let Some(index) = n.get("route") {
+                assert_eq!(index, &other["route"]);
+                assert!(matches!(other["tag"].as_str(), Some("button" | "a")));
+            } else {
+                assert_eq!(tag, &other["tag"]);
+            }
             assert_eq!(n["slot"], other["slot"]);
             assert_eq!(
                 children,
@@ -459,7 +479,7 @@ impl Sheet {
             writeln!(self.jsx,"<Submit idle={{p[{idle}][i]}} busy={{p[{busy}][0]}} spinner={{p[{spin}][0]}} delay={{{}}} period={{{}}} message={{{}[i]}}/>",submit["delay"],submit["period"],text_literal(&messages)).unwrap();
             return;
         }
-        let button = n["role"] == "tab" || n["choice"] == true;
+        let button = n["role"] == "tab" || n["choice"] == true || n.get("route").is_some();
         let hot: Vec<_> = if button || n.get("joinButton").is_some() || n.get("joinItem").is_some()
         {
             nodes.iter().map(|n| &n["hover"]).collect()
@@ -520,7 +540,13 @@ impl Sheet {
             self.tab += 1;
             name = format!(
                 "{}{}",
-                if n["choice"] == true { "Item" } else { "Tab" },
+                if n.get("route").is_some() {
+                    "Link"
+                } else if n["choice"] == true {
+                    "Item"
+                } else {
+                    "Tab"
+                },
                 index + 1
             );
             write!(extra, " index={{{index}}}").unwrap();
@@ -603,6 +629,45 @@ impl Sheet {
     }
 }
 impl Sheet {
+    fn routes(&mut self, groups: &Value) -> Vec<(String, String, String)> {
+        let mut list = vec![];
+        for (id, g) in groups.as_object().unwrap() {
+            let label = id
+                .strip_prefix("p-")
+                .unwrap()
+                .split('-')
+                .map(|s| s[..1].to_ascii_uppercase() + &s[1..])
+                .collect::<String>();
+            let steps: Vec<Vec<usize>> = g["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| {
+                    row.as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|item| item["to"].as_u64().unwrap() as usize)
+                        .collect()
+                })
+                .collect();
+            let count = steps[0].len();
+            let views = g["views"].as_array().unwrap();
+            assert_eq!(views.len(), steps.len());
+            assert!(steps
+                .iter()
+                .all(|s| s.len() == count && s.iter().all(|x| *x < views.len())));
+            self.tab = 0;
+            self.page_select = g.get("select").cloned();
+            let start = self.jsx.len();
+            writeln!(self.jsx,"<Selection initial={{{}}} vertical={{false}} count={{{count}}} followsFocus={{false}} transitions={{{}}} render={{(i,update)=>",g["initial"],serde_json::to_string(&steps).unwrap()).unwrap();
+            self.node(views.iter().collect(), vec![], &[], true);
+            assert!(self.page_select.is_none());
+            assert_eq!(self.tab, count);
+            self.jsx.push_str("}/>");
+            list.push((id.clone(), label, self.jsx.split_off(start)));
+        }
+        list
+    }
     fn joined(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
@@ -935,8 +1000,11 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let joined: Value =
         serde_json::from_str(&fs::read_to_string("dist/joined.json").unwrap()).unwrap();
+    let routes: Value =
+        serde_json::from_str(&fs::read_to_string("dist/routes.json").unwrap()).unwrap();
     let mut joined_common = None;
-    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
+    let mut layouts = [None, None];
+    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Selection,Target,Indicator} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
@@ -1056,6 +1124,11 @@ pub fn compile() {
         let mut sheet = Sheet::default();
         sheet.select_arrows = selects[mode]["p-select-13"].clone();
         sheet.joined(&joined[mode]);
+        // Responsive utilities can remove a child entirely. Share JSX
+        // between themes, but preserve the distinct breakpoint trees.
+        let tree = sheet.routes(&routes[mode]);
+        let current = &mut layouts[usize::from(mode.ends_with("compact"))];
+        assert_eq!(current.get_or_insert_with(|| tree.clone()), &tree);
         emit_sheet(
             "cluster",
             mode,
@@ -1065,6 +1138,23 @@ pub fn compile() {
         );
         names.push(mode.as_str());
     }
+    let [Some(wide), Some(compact)] = layouts else {
+        panic!("Missing layout mode")
+    };
+    assert_eq!(wide.len(), compact.len());
+    let mut list = vec![];
+    let body = joined_common.as_mut().unwrap();
+    for ((id, name, desktop), (key, _, phone)) in wide.into_iter().zip(compact) {
+        assert_eq!(id, key);
+        writeln!(body,"export function {name}({{order}}:{{order?:number}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return mode==='lightcompact'||mode==='darkcompact'?({phone}):({desktop});}}").unwrap();
+        list.push(format!("[{id:?},{name}]"));
+    }
+    writeln!(
+        body,
+        "export const routeExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",
+        list.join(",")
+    )
+    .unwrap();
     for (file, mut header, body) in [
         ("joined", joined_imports, joined_common),
         ("selections", imports, common),

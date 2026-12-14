@@ -15,6 +15,7 @@ const paths = [
   ...dirs,
   "packages/ui/src/styles",
   "apps/ui/app/globals.css",
+  "apps/ui/app/particles/particle-card.tsx",
   "apps/ui/lib/utils.ts",
   "apps/ui/registry/default/chat-demo/chat-demo-emoji.ts",
   "LICENSE",

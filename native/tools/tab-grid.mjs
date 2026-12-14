@@ -2,6 +2,7 @@ import { chromium } from "playwright-core";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML, fonts } from "./browser.mjs";
+import { previewProps } from "./routes.mjs";
 import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
@@ -28,7 +29,9 @@ const joined = ["joined", "menus", "breadcrumbs", "breadcrumb-wrap"].includes(
 );
 const numbers = process.argv[3] === "numbers";
 const otp = process.argv[3] === "otp";
+const routes = process.argv[3] === "routes";
 const fields = [
+  "routes",
   "joined",
   "menus",
   "breadcrumbs",
@@ -50,13 +53,15 @@ const names = Object.keys(
         : fields
           ? JSON.parse(
               readFileSync(
-                joined
-                  ? "dist/joined.json"
-                  : numbers
-                    ? "dist/numbers.json"
-                    : otp
-                      ? "dist/otp.json"
-                      : "dist/fields.json",
+                routes
+                  ? "dist/routes.json"
+                  : joined
+                    ? "dist/joined.json"
+                    : numbers
+                      ? "dist/numbers.json"
+                      : otp
+                        ? "dist/otp.json"
+                        : "dist/fields.json",
               ),
             )[mode]
           : source().examples),
@@ -82,6 +87,7 @@ const names = Object.keys(
             ? {
                 fields: /^p-field(set)?-/,
                 otp: /^p-otp-field-/,
+                routes: /^p-(navigation|pagination)-/,
                 joined: /^p-group-/,
                 breadcrumbs: /^p-breadcrumb-/,
                 "breadcrumb-wrap": /^p-breadcrumb-/,
@@ -166,6 +172,7 @@ const grids = {
   accordion: [390, 330, 2, "accordion-grid"],
   fields: [280, 300, 4, "field-grid"],
   otp: [360, 154, 3, "otp-grid"],
+  routes: [536, 130, 2, "route-grid"],
   joined: [310, 144, 4, "joined-grid"],
   breadcrumbs: [360, 120, 3, "breadcrumb-grid"],
   "breadcrumb-wrap": [204, 152, 4, "breadcrumb-wrap-grid"],
@@ -186,7 +193,7 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -208,7 +215,7 @@ console.log(
 const { code, css } = await browserBundle(
   names,
   `
-const examples=${JSON.stringify(cells)}.map(({name,key})=>{const Demo=items[name];return <div key={key}><Demo/></div>});
+const examples=${JSON.stringify(cells)}.map(({name,key})=>{const Demo=items[name];return <div key={key}><Demo {...${JSON.stringify(routes ? previewProps() : {})}}/></div>});
 createRoot(document.querySelector("main")).render(examples);`,
 );
 const browser = await chromium.launch({

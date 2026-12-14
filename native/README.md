@@ -88,6 +88,23 @@ for the interaction suite. Use `node tools/tab-grid.mjs darkwide joined`,
 Use `node tools/tab-grid.mjs lightcompact breadcrumb-wrap` to check the
 same trails at a 180 px content width.
 
+## Navigation and pagination
+
+Examples → Navigation includes all three upstream navigation particles and
+all three pagination particles. The compiler reads the preview defaults from
+`apps/ui/app/particles/particle-card.tsx` (page 1, 10 items per page, 100
+items). The first paginator keeps the upstream placeholder links and page 2
+highlight. The second follows the page numbers in the upstream hash links
+using local state. The third keeps the range selector and Previous/Next
+buttons synchronized. Page changes do not create browser history entries.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/routes.luau`
+to check the indicators, disabled states, responsive labels and page changes.
+Use `node tools/tab-grid.mjs darkwide routes` or
+`node tools/tab-grid.mjs lightcompact routes` for visual comparisons.
+Narrow containers can overflow below the controls' intrinsic width. Native
+font rendering, focus, shadows and keyboard behavior still need comparison.
+
 ## Customize the theme
 
 Edit `theme.css` and run `npm run place`. The build appends this stylesheet

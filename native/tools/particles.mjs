@@ -4,6 +4,7 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 import { captureAutocomplete } from "./autocomplete.mjs";
 import { captureSelects } from "./selects.mjs";
 import { captureCommands } from "./commands.mjs";
+import { captureRoutes } from "./routes.mjs";
 import { captureJoined } from "./joined.mjs";
 import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
@@ -589,6 +590,13 @@ export async function particles(browser, faces, inventory) {
     inspect,
     attachIcons,
   );
+  const routes = await captureRoutes(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const joined = await captureJoined(
     browser,
     faces,
@@ -625,6 +633,7 @@ export async function particles(browser, faces, inventory) {
       (key) =>
         result[key][name] ||
         selections[key][name] ||
+        routes[key][name] ||
         joined[key][name] ||
         numbers[key][name] ||
         otp[key][name] ||
@@ -753,6 +762,21 @@ export async function particles(browser, faces, inventory) {
         disclosures[key][name].views.forEach(visit);
         gaps.add("accordion-trigger / narrow title wrapping");
         gaps.add("accordion-trigger / keyboard traversal uses native arrows");
+      } else if (routes[key][name]) {
+        const g = routes[key][name];
+        g.views.forEach(visit);
+        if (g.select)
+          for (const n of Object.values(g.select).flat())
+            if (n?.style) visit(n);
+        gaps.add(
+          "navigation / local state replaces browser history, native font and focus rendering",
+        );
+        if (name.startsWith("p-pagination-"))
+          gaps.add(
+            "pagination / minimum content width, responsive overflow and screen reader labels",
+          );
+        if (g.select)
+          gaps.add("select / viewport collision handling and scroll arrows");
       } else if (joined[key][name]) {
         const g = joined[key][name];
         g.views.forEach(visit);

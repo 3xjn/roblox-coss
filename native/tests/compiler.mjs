@@ -737,6 +737,72 @@ test("accordion replay captures every reachable state and action in all four mod
   }
 });
 
+test("Navigation and pagination use the upstream preview props, breakpoints and transitions", () => {
+  const groups = JSON.parse(readFileSync("dist/routes.json"));
+  const flat = (n) => [n, ...n.children.flatMap(flat)];
+  assert.equal(Object.keys(groups).length, 4);
+  for (const [mode, examples] of Object.entries(groups)) {
+    assert.equal(Object.keys(examples).length, 6);
+    for (const [id, g] of Object.entries(examples)) {
+      assert.deepEqual(g.props, {
+        currentPage: 1,
+        totalPages: 10,
+        totalResults: 100,
+      });
+      assert.equal(g.initial, 0);
+      assert.equal(g.steps.length, g.views.length);
+      for (const [i, v] of g.views.entries()) {
+        assert.deepEqual(v.x, [0, 0]);
+        const targets = flat(v).filter((n) => n.route !== undefined);
+        assert.equal(targets.length, g.steps[i].length);
+        assert.ok(targets.every((t, j) => t.route === j && t.hover));
+        if (id.startsWith("p-navigation-")) {
+          assert.equal(g.views.length, 3);
+          assert.deepEqual(
+            g.steps[i].map((s) => s.href),
+            ["#overview", "#activity", "#settings"],
+          );
+          assert.deepEqual(
+            g.steps[i].map((s) => s.to),
+            [0, 1, 2],
+          );
+          const indicator = v.children.at(-1);
+          assert.equal(indicator.slot, "segmented-control-indicator");
+          assert.ok(Math.abs(indicator.x[1] - targets[i].x[1]) < 1);
+          assert.ok(indicator.style.durations[0] > 0);
+        } else if (id === "p-pagination-1") {
+          assert.deepEqual(
+            g.steps[i].map((s) => s.href),
+            ["#", "#", "#", "#", "#"],
+          );
+          assert.equal(g.views.length, 1);
+          assert.equal(targets[2].text, "2");
+        } else {
+          assert.equal(g.views.length, 10);
+          assert.equal(targets[0].disabled, i === 0);
+          assert.equal(targets[1].disabled, i === 9);
+          assert.deepEqual(
+            g.steps[i].map((s) => s.to),
+            [Math.max(0, i - 1), Math.min(9, i + 1)],
+          );
+          if (g.select) {
+            assert.equal(
+              g.select.rows[i].label,
+              i * 10 + 1 + "-" + (i + 1) * 10,
+            );
+            const trigger = flat(v).find((n) => n.controlled);
+            assert.equal(trigger.w[1], g.select.values[i].w[1]);
+            assert.equal(
+              targets[0].children[0].tag,
+              mode.endsWith("compact") ? "svg" : "span",
+            );
+          }
+        }
+      }
+    }
+  }
+});
+
 test("Group and menu trees preserve joined edges, input focus and popup state", () => {
   const result = JSON.parse(readFileSync("dist/joined.json"));
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");

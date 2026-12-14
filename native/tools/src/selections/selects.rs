@@ -18,19 +18,23 @@ impl Sheet {
         for (id, g) in entries {
             let name = format!("Select{}", id.strip_prefix("p-select-").unwrap());
             write!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const i=0;return ").unwrap();
-            self.select_body(g, "order");
+            self.select_body(g, "order", None);
             self.jsx.push_str(";}\n");
             list.push(format!("[{id:?},{name}]"));
         }
         writeln!(self.jsx,"export const selectExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
     }
-    pub(super) fn select_body(&mut self, g: &Value, order: &str) {
+    pub(super) fn select_body(&mut self, g: &Value, order: &str, controlled: Option<usize>) {
         let base = &g["base"];
         let zones = g["zones"].is_array();
         let many = g["summaries"].is_array();
         let initial = &g["initial"];
-        let s = self.slot(&[base], &[]);
-        writeln!(self.jsx,"<NativeSelect order={{{order}}} initial={{{initial}}} trigger={{p[{s}][0]}} disabled={{{}}}",base["disabled"]).unwrap();
+        let s = controlled.unwrap_or_else(|| self.slot(&[base], &[]));
+        let index = if controlled.is_some() { "page" } else { "0" };
+        writeln!(self.jsx,"<NativeSelect order={{{order}}} initial={{{initial}}} trigger={{p[{s}][{index}]}} disabled={{{}}}",base["disabled"]).unwrap();
+        if controlled.is_some() {
+            self.jsx.push_str(" value={page} onValueChange={update} ");
+        }
         self.jsx.push_str("caption={");
         self.select_children(base, zones || many);
         self.jsx.push_str("} decor={<>");

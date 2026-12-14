@@ -32,6 +32,8 @@ interface Props {
   trigger: Rule;
   caption: () => React.Element;
   initial: number[];
+  value?: number;
+  onValueChange?: (index: number) => void;
   disabled: boolean;
   decor: React.Element;
   panel?: Rule;
@@ -63,7 +65,8 @@ function Value({ s, text }: { s: Rule; text: string }) {
 export function NativeSelect(props: Props) {
   const { order, trigger, disabled, initial, rows, summaries, form, zones } =
     props;
-  const [selected, update] = React.useState(initial);
+  const [localSelection, update] = React.useState(initial);
+  const selected = props.value !== undefined ? [props.value] : localSelection;
   const [invalid, validate] = React.useState(false);
   const [anchor, show] = React.useState<TextButton>();
   const active = React.useContext(PageActive);
@@ -85,7 +88,8 @@ export function NativeSelect(props: Props) {
         old.includes(i) ? old.filter((n) => n !== i) : [...old, i],
       );
     } else {
-      update([i]);
+      if (props.onValueChange) props.onValueChange(i);
+      else update([i]);
       validate(false);
       show(undefined);
     }

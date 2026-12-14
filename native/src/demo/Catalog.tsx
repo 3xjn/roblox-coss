@@ -1,5 +1,8 @@
 import {
   joinedExamples,
+  routeExamples,
+  Pagination3 as Pagination,
+  Navigation1 as Navigation,
   Breadcrumb1 as Breadcrumb,
   Group1 as Group,
   Menu6 as Menu,
@@ -76,6 +79,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Combobox: comboboxExamples,
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
+  Navigation: routeExamples,
   Groups: joinedExamples.filter(([name]) => !name.match("^p%-breadcrumb%-")[0]),
   Breadcrumbs: joinedExamples.filter(
     ([name]) => name.match("^p%-breadcrumb%-")[0] !== undefined,
@@ -90,6 +94,7 @@ const exampleSections = [
   "Fields",
   "Groups",
   "Breadcrumbs",
+  "Navigation",
   "Accordion",
   "Toggles",
   "Radios",
@@ -402,13 +407,7 @@ function examples(page: string, report: Report): Example[][] {
           ["ToggleGroup", <ToggleGroup />],
         ],
         [
-          [
-            "SegmentedControl",
-            <C.SegmentedControl
-              items={["Monthly", "Yearly"]}
-              defaultValue="Monthly"
-            />,
-          ],
+          ["SegmentedControl", <Navigation />],
           ["Toolbar", <EditorToolbar report={report} />],
           ["Collapsible", <Collapsible />],
         ],
@@ -417,7 +416,7 @@ function examples(page: string, report: Report): Example[][] {
       return [
         [
           ["Breadcrumb", <Breadcrumb />],
-          ["Pagination", <C.Pagination pages={12} defaultValue={2} />],
+          ["Pagination", <Pagination />],
           ["Sidebar", <C.Sidebar items={["Projects", "Inbox", "Settings"]} />],
         ],
         [
@@ -589,12 +588,12 @@ export function Catalog({
     Card: 320,
     Meter: 256,
     ScrollArea: 256,
-    SegmentedControl: 142,
+    SegmentedControl: 280,
     ContextMenu: 384,
     Skeleton: 368,
     Toolbar: 429,
     Group: 256,
-    Pagination: 322,
+    Pagination: 512,
     Breadcrumb: 332,
   };
   const top = page === "Examples" ? 182 : 132;

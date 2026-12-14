@@ -23,6 +23,7 @@ local examples = if content
 	elseif groups then selections.groupExamples
 	elseif binary then selections.binaryExamples
 	elseif accordion then selections.accordionExamples
+	elseif routes then require(r.Coss.generated.joined).routeExamples
 	elseif joined then require(r.Coss.generated.joined).joinedExamples
 	elseif numbers then require(r.Coss.generated.fields).quantityExamples
 	elseif otp then require(r.Coss.generated.fields).otpExamples
@@ -152,7 +153,7 @@ for name in items do
 		assert(canvas[name]:FindFirstChild("Hit", true), name)
 	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
-	elseif joined then
+	elseif routes or joined then
 		assert(
 			canvas[name]:FindFirstChildWhichIsA("GuiButton", true)
 				or canvas[name]:FindFirstChildWhichIsA("TextBox", true),

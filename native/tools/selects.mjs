@@ -24,6 +24,7 @@ export async function captureSelects(
   inspect,
   attachIcons,
   embedded,
+  previewProps = {},
 ) {
   const ids =
     embedded ??
@@ -42,7 +43,7 @@ export async function captureSelects(
  ${multi}
  window.summaries=[renderValue([]),...values.flatMap(first=>values.map((_,i)=>renderValue([first,...values.filter(v=>v!==first).slice(0,i)])))];
  const root=createRoot(document.querySelector("main"));
- window.show=id=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={id}/>))};
+ window.show=id=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={id} {...${JSON.stringify(previewProps)}}/>))};
  `,
   );
   const out = {};
@@ -56,7 +57,8 @@ export async function captureSelects(
         documentHTML(
           theme,
           faces,
-          css + "main{width:256px;margin:330px auto 0}",
+          css +
+            `main{width:${previewProps.totalResults ? 512 : 256}px;margin:330px auto 0}`,
         ),
       );
       await page.addScriptTag({ content: code });

@@ -172,6 +172,20 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if per_corner || n.get("quantityStep").is_some() {
         write!(out, "corners:{},", s["corners"]).unwrap();
     }
+    if let Some(a) = n.get("sweep") {
+        write!(
+            out,
+            "sweep:{{angle:{},start:{},end:{},period:{},delay:{},color:{},fade:{}}},",
+            a["angle"],
+            a["start"],
+            a["end"],
+            a["period"],
+            a["delay"],
+            color(&a["color"]),
+            alpha(&a["color"])
+        )
+        .unwrap();
+    }
     if let Some(scale) = s.get("dragScale") {
         write!(out, "dragScale:{scale},").unwrap();
     }
@@ -1175,7 +1189,7 @@ pub fn compile(particles: &Value) {
     let mut avatar_common = None;
     let mut avatar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Hint} from '../Selection';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {ActionExample,ActionButton} from '../ActionExample';\n");
     let mut action_common = None;
-    let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
+    let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {SkeletonStrip,Reveal} from '../Skeleton';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
     let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");

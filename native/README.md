@@ -683,6 +683,16 @@ popup and option dimensions against Chromium at both breakpoints in both
 themes. The catalog test also checks keyboard selection, command search,
 empty results and whether suggestions move the surrounding layout.
 
+The Display page uses the compiled `p-skeleton-1` user cards. Both Skeleton
+examples are in Examples → Content. The build records the upstream gradient,
+the three reveal delays, responsive follower text and pinned avatar images.
+Each card starts its timer when the page becomes active. The Follow buttons
+have the upstream paint states and no backend action. The fixed gradient uses
+native UIGradient sampling. Timing and clipping differences remain open.
+Run `npm run visual -- skeletons` for the loading frames and
+`stud exec -p dist/native.rbxlx --play --timeout 120s tests/skeletons.luau`
+for the animation, row order and responsive text checks.
+
 ## Visual comparisons
 
 Run `npm run visual -- actions composers` after building the place to compare

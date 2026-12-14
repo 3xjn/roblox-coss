@@ -6,6 +6,7 @@ export const visualGrids = (mode) => ({
     : [840, 318, 1, "calendar-pages-grid"],
   avatars: [280, 180, 4, "avatars-grid"],
   "avatar-groups": [280, 180, 4, "avatar-groups-grid"],
+  skeletons: [392, 184, 1, "skeleton-grid"],
   actions: [240, 156, 5, "actions-grid"],
   "field-controls": [280, 160, 3, "field-controls-grid"],
   flights: [984, 600, 1, "flight-grid"],

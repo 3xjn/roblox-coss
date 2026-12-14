@@ -45,6 +45,15 @@ export interface Rule {
   size: UDim2;
   z: number;
   radius: number;
+  sweep?: {
+    angle: number;
+    start: number;
+    end: number;
+    period: number;
+    delay: number;
+    color: Color3;
+    fade: number;
+  };
   alignLeft?: boolean;
   alignRight?: boolean;
   branch?: {

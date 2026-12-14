@@ -43,6 +43,39 @@ async function photo(url) {
 }
 
 const flat = (n) => [n, ...n.children.flatMap(flat)];
+export async function embedAvatar(page, box, img) {
+  const { bytes, digest } = await photo(img.url);
+  const pixels = await page.evaluate(
+    async ({ source, size }) => {
+      const image = document.createElement("img");
+      image.src = "data:image/jpeg;base64," + source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      const side = Math.min(image.width, image.height);
+      ctx.drawImage(
+        image,
+        (image.width - side) / 2,
+        (image.height - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        size,
+        size,
+      );
+      return btoa(
+        String.fromCharCode(...ctx.getImageData(0, 0, size, size).data),
+      );
+    },
+    { source: bytes.toString("base64"), size: img.size },
+  );
+  if (box.bounds[2] !== img.size || box.bounds[3] !== img.size)
+    throw Error("Avatar changed dimensions");
+  box.photo = { ...img, digest, pixels };
+  box.unsupported.push("EditableImage unavailable uses upstream fallback");
+}
 // Measure the real image and fallback branches separately. Only the original
 // photo pixels are embedded. Coss layout, masks, badges and text stay native.
 export async function captureAvatars(
@@ -143,41 +176,7 @@ export async function captureAvatars(
           for (const [i, box] of boxes.entries()) {
             if (!positions[i]) continue;
             const img = images[index++];
-            const { bytes, digest } = await photo(img.url);
-            const pixels = await page.evaluate(
-              async ({ source, size }) => {
-                const image = document.createElement("img");
-                image.src = "data:image/jpeg;base64," + source;
-                await image.decode();
-                const canvas = document.createElement("canvas");
-                canvas.width = canvas.height = size;
-                const ctx = canvas.getContext("2d");
-                const side = Math.min(image.width, image.height);
-                ctx.drawImage(
-                  image,
-                  (image.width - side) / 2,
-                  (image.height - side) / 2,
-                  side,
-                  side,
-                  0,
-                  0,
-                  size,
-                  size,
-                );
-                return btoa(
-                  String.fromCharCode(
-                    ...ctx.getImageData(0, 0, size, size).data,
-                  ),
-                );
-              },
-              { source: bytes.toString("base64"), size: img.size },
-            );
-            if (box.bounds[2] !== img.size || box.bounds[3] !== img.size)
-              throw Error("Avatar changed dimensions");
-            box.photo = { ...img, digest, pixels };
-            box.unsupported.push(
-              "EditableImage unavailable uses upstream fallback",
-            );
+            await embedAvatar(page, box, img);
           }
           if (index !== count) throw Error("Unexpected photo count");
           const paints = await main.evaluate((root) => {

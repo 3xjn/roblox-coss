@@ -68,9 +68,10 @@ const numbers = process.argv[3] === "numbers";
 const otp = process.argv[3] === "otp";
 const flights = ["flights", "flight-card"].includes(process.argv[3]);
 const routes = flights || process.argv[3] === "routes";
+const skeletons = process.argv[3] === "skeletons";
 const avatars = ["avatars", "avatar-groups"].includes(process.argv[3]);
 const actions =
-  avatars || process.argv[3] === "actions"
+  skeletons || avatars || process.argv[3] === "actions"
     ? JSON.parse(readFileSync("dist/actions.json"))[mode]
     : undefined;
 const cards = ["cards", "card-frames", "card-panels"].includes(process.argv[3]);
@@ -153,7 +154,8 @@ const names = Object.keys(
                 (process.argv[3] === "sliders")
             : fields
               ? {
-                  actions: /^p-(?!avatar-)/,
+                  actions: /^p-(?!avatar-|skeleton-)/,
+                  skeletons: /^p-skeleton-/,
                   avatars: /^p-avatar-([1-9]|1[0-2])$/,
                   "avatar-groups": /^p-avatar-(1[3-9]|2[01])$/,
                   cards: /^p-card-(1|4|5)$/,
@@ -265,7 +267,7 @@ const out =
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal calendars=${calendars}\nlocal cards=${cards}\nlocal avatars=${avatars}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal calendars=${calendars}\nlocal cards=${cards}\nlocal skeletons=${skeletons}\nlocal avatars=${avatars}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 // Some Studio builds keep the native window height even when a larger
 // viewport is requested. Capture tall calendars in unscaled vertical slices.

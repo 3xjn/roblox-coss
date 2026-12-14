@@ -25,7 +25,7 @@ import {
 } from "../components/generated/fields";
 import React from "@rbxts/react";
 import * as C from "../components";
-import { Copy, Row, Stack } from "../components/Parts";
+import { Copy, Stack } from "../components/Parts";
 import { Context, fill, useTextWidth } from "../components/shared";
 import { LinkHandler } from "../components/Joined";
 import { toastExamples } from "../components/generated/toasts";
@@ -38,6 +38,8 @@ import {
 } from "../components/generated/avatars";
 import {
   actionExamples,
+  skeletonExamples,
+  Skeleton1,
   Tooltip1 as Tooltip,
   Spinner1 as Spinner,
 } from "../components/generated/actions";
@@ -96,7 +98,10 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Sliders: sliderExamples,
   Meters: gaugeExamples,
   Cards: cardExamples,
-  Content: contentExamples.filter(([name]) => !name.match("^p%-table%-")[0]),
+  Content: [
+    ...skeletonExamples,
+    ...contentExamples.filter(([name]) => !name.match("^p%-table%-")[0]),
+  ],
   Tables: [
     ...contentExamples.filter(
       ([name]) => name.match("^p%-table%-")[0] !== undefined,
@@ -362,24 +367,7 @@ function examples(page: string, report: Report): Example[][] {
           ["Empty", <Empty />],
           ["Kbd", <Kbd />],
           ["Meter", <Meter />],
-          [
-            "Skeleton",
-            <Stack gap={24}>
-              {[0, 1, 2].map((i) => (
-                <Row key={tostring(i)} height={40} order={i} gap={16}>
-                  <C.Skeleton round width={new UDim(0, 40)} height={40} />
-                  <Stack order={1} width={new UDim(1, -140)} gap={4}>
-                    <C.Skeleton height={16} />
-                    <Row height={16} gap={4} order={1}>
-                      <C.Skeleton width={new UDim(0.5, -2)} />
-                      <C.Skeleton width={new UDim(0.5, -2)} order={1} />
-                    </Row>
-                  </Stack>
-                  <C.Skeleton order={2} width={new UDim(0, 68)} height={24} />
-                </Row>
-              ))}
-            </Stack>,
-          ],
+          ["Skeleton", <Skeleton1 />],
           ["Spinner", <Spinner />],
         ],
       ];

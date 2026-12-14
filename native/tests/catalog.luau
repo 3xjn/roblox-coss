@@ -325,10 +325,12 @@ text(sample("Frame"), "Section title")
 local spinner = find(sample("Spinner"), "Icon")
 local rotation = spinner.Rotation
 local gradient = sample("Skeleton"):FindFirstChildWhichIsA("UIGradient", true)
-local offset = gradient.Offset
+local shimmer = gradient.Transparency
 task.wait(0.15)
-assert(gradient.Offset ~= offset)
 assert(spinner.Rotation ~= rotation, "spinner stopped")
+local deadline = os.clock()+2.25
+while gradient.Transparency == shimmer and os.clock() < deadline do task.wait() end
+assert(gradient.Transparency ~= shimmer, "fixed skeleton gradient stopped")
 text(sample("Meter"), "75%")
 local total = 0
 local api = require(game.ReplicatedStorage.Coss)

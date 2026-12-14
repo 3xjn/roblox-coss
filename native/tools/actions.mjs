@@ -1,4 +1,5 @@
 import { captureCopy } from "./copy.mjs";
+import { captureSkeletons } from "./skeletons.mjs";
 import { captureAvatars } from "./avatars.mjs";
 import { readTip } from "./tips.mjs";
 import { writeFileSync } from "node:fs";
@@ -293,6 +294,7 @@ export async function captureActions(
     (root, tree) => icons(root, tree, attachIcons),
     out,
   );
+  await captureSkeletons(browser, faces, inventory, inspect, attachIcons, out);
   writeFileSync("dist/actions.json", JSON.stringify(out));
   return out;
 }

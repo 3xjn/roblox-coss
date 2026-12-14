@@ -356,7 +356,7 @@ test("interactive actions preserve browser branches, icon transforms and loading
   const tree = (n) => [n, ...n.children.flatMap(tree)];
   for (const mode of ["lightwide", "darkwide", "lightcompact", "darkcompact"]) {
     const groups = samples[mode];
-    assert.equal(Object.keys(groups).length, 42);
+    assert.equal(Object.keys(groups).length, 44);
     for (const id of ["p-button-35", "p-button-36"]) {
       const group = groups[id];
       assert.equal(group.kind, "copy");
@@ -367,11 +367,34 @@ test("interactive actions preserve browser branches, icon transforms and loading
       );
       assert.notDeepEqual(masks[0], masks[1]);
     }
+    const cards = groups["p-skeleton-1"];
+    assert.deepEqual(cards.delays, [3, 4, 3.4]);
+    assert.deepEqual(groups["p-skeleton-2"].delays, []);
+    for (const id of ["p-skeleton-1", "p-skeleton-2"]) {
+      const g = groups[id];
+      const strips = tree(g.views[0]).filter((n) => n.sweep);
+      assert.equal(strips.length, id === "p-skeleton-1" ? 15 : 5);
+      assert.equal(g.maxWidth, 368);
+      assert.equal(g.animation.period, 2);
+      assert.equal(g.animation.delay, -1);
+      assert.equal(g.animation.angle, 30);
+      assert.equal(g.animation.color[3], mode.startsWith("light") ? 163 : 10);
+    }
+    const loaded = tree(cards.views[1]);
+    assert.equal(loaded.filter((n) => n.photo).length, 3);
+    assert.equal(loaded.filter((n) => n.action).length, 3);
+    assert.ok(
+      loaded.some(
+        (n) => n.text === (mode.endsWith("compact") ? "15k" : "15k followers"),
+      ),
+    );
     const view = (id, i = 0) => groups["p-button-" + id].views[i];
     for (const group of Object.values(groups)) {
       assert.equal(
         group.views.length,
-        ["toggle", "timed", "copy"].includes(group.kind) ? 2 : 1,
+        ["toggle", "timed", "copy"].includes(group.kind) || group.delays?.length
+          ? 2
+          : 1,
       );
       for (const v of group.views) {
         for (const node of tree(v)) {
@@ -2263,6 +2286,7 @@ test("gallery includes every upstream component family", () => {
     visit(source);
   }
   if (examples.has("Calendar1")) examples.add("Calendar");
+  if (examples.has("Skeleton1")) examples.add("Skeleton");
   if (examples.has("Toast1")) examples.add("Toast");
   for (const file of readdirSync("../upstream").filter((file) =>
     file.endsWith(".tsx"),

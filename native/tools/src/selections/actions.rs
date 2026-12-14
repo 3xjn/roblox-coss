@@ -22,6 +22,10 @@ impl Sheet {
             write!(order, " stack={{{stack}}}").unwrap();
         }
         let s = format!("s={{p[{slot}][0]}}");
+        if n.get("sweep").is_some() {
+            write!(self.jsx, "<SkeletonStrip {s}/>").unwrap();
+            return;
+        }
         if let Some(photo) = n.get("photo") {
             write!(
                 self.jsx,
@@ -72,6 +76,7 @@ impl Sheet {
     }
     pub(super) fn actions(&mut self, groups: &Value, avatars: bool) {
         let mut list = vec![];
+        let mut skeletons = vec![];
         let export = if avatars {
             "avatarExamples"
         } else {
@@ -83,6 +88,31 @@ impl Sheet {
             }
             let name = example_name(id);
             let views = g["views"].as_array().unwrap();
+            if g["kind"] == "skeleton" {
+                let max = &g["maxWidth"];
+                let height = &views[0]["bounds"][3];
+                let slot = self.slot(&[&views[0]], &[]);
+                writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const activate=()=>{{}};return <frame BackgroundTransparency={{1}} LayoutOrder={{order}} Size={{new UDim2(1,0,0,p[{slot}][0].size.Y.Offset)}}><uisizeconstraint MaxSize={{new Vector2({max},math.huge)}}/>").unwrap();
+                assert!(height.as_f64().unwrap() > 0.);
+                for (i, row) in views[0]["children"].as_array().unwrap().iter().enumerate() {
+                    if let Some(delay) = g["delays"].get(i) {
+                        write!(
+                            self.jsx,
+                            "<Reveal delay={{{delay}}} render={{loaded=>loaded?"
+                        )
+                        .unwrap();
+                        self.action_node(&views[1]["children"][i], None, false);
+                        self.jsx.push(':');
+                        self.action_node(row, None, false);
+                        self.jsx.push_str("}/>");
+                    } else {
+                        self.action_node(row, None, false);
+                    }
+                }
+                self.jsx.push_str("</frame>;}\n");
+                skeletons.push(format!("[{id:?},{name}]"));
+                continue;
+            }
             let (open, close) = if id.starts_with("p-tooltip-") {
                 ("<HintGroup>", "</HintGroup>")
             } else {
@@ -107,6 +137,9 @@ impl Sheet {
             self.action_node(&views[0], None, true);
             writeln!(self.jsx, "}}/>{close};}}").unwrap();
             list.push(format!("[{id:?},{name}]"));
+        }
+        if !skeletons.is_empty() {
+            writeln!(self.jsx, "export const skeletonExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",skeletons.join(",")).unwrap();
         }
         writeln!(
             self.jsx,

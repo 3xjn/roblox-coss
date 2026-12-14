@@ -14,7 +14,7 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if calendars then require(r.Coss.generated.calendars).calendarExamples elseif avatars then require(r.Coss.generated.avatars).avatarExamples elseif actions
+local examples = if skeletons then require(r.Coss.generated.actions).skeletonExamples elseif calendars then require(r.Coss.generated.calendars).calendarExamples elseif avatars then require(r.Coss.generated.avatars).avatarExamples elseif actions
 	then require(r.Coss.generated.actions).actionExamples
 	elseif cards then require(r.Coss.generated.fields).cardExamples
 	elseif content then selections.contentExamples
@@ -181,6 +181,8 @@ for name in items do
 		assert(canvas[name]:FindFirstChild(if controlled then "Reset" else "Today", true), name)
 	elseif avatars then
 		assert(canvas[name]:FindFirstChild("avatar-image",true) or canvas[name]:FindFirstChild("avatar-fallback",true),name)
+	elseif skeletons then
+		assert(canvas[name]:FindFirstChildWhichIsA("UIGradient", true), name)
 	elseif actions then
 		assert(canvas[name]:FindFirstChild(name == "p-spinner-1" and "Icon" or "Button1", true), name)
 	elseif wrappers then

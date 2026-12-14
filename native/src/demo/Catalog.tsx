@@ -16,6 +16,8 @@ import {
   contentExamples,
   Command1 as Command,
   commandExamples,
+  Select1 as Select,
+  selectExamples,
   Alert1 as Alert,
   Collapsible1 as Collapsible,
   Frame1 as Frame,
@@ -46,6 +48,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Meters: gaugeExamples,
   Content: contentExamples,
   Commands: commandExamples,
+  Selects: selectExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
@@ -63,6 +66,7 @@ const exampleSections = [
   "Meters",
   "Content",
   "Commands",
+  "Selects",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -277,7 +281,7 @@ function examples(page: string, report: Report): Example[][] {
     case "Pickers":
       return [
         [
-          ["Select", <C.Select items={options} defaultValue="Next.js" />],
+          ["Select", <Select />],
           [
             "Combobox",
             <C.Combobox items={places} placeholder="Select a item..." />,

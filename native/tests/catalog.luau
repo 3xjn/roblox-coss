@@ -118,7 +118,7 @@ text(sample("Form"), "Team invitation sent.")
 open("Pickers")
 click(button("Select"))
 click(text(overlay(), "Astro"))
-assert(button("Select").Text == "Astro")
+text(sample("Select"), "Astro")
 click(input("Combobox"))
 input("Combobox").Text = "par"
 task.wait(0.1)

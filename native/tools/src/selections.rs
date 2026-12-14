@@ -1,5 +1,6 @@
 mod binary;
 mod commands;
+mod selects;
 mod sliders;
 use super::{alpha, color, curve};
 use serde_json::Value;
@@ -620,6 +621,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let selects: Value =
+        serde_json::from_str(&fs::read_to_string("dist/selects.json").unwrap()).unwrap();
     let commands: Value =
         serde_json::from_str(&fs::read_to_string("dist/commands.json").unwrap()).unwrap();
     let content: Value =
@@ -646,6 +649,7 @@ pub fn compile() {
     imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
     );
+    imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -710,6 +714,7 @@ pub fn compile() {
         sheet.gauges(&gauges[mode]);
         sheet.content(&content[mode]);
         sheet.commands(&commands[mode]);
+        sheet.selects(&selects[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

@@ -6,6 +6,56 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("select captures all upstream variants, option states, templates and form results", () => {
+  const data = JSON.parse(readFileSync("dist/selects.json"));
+  const ids = Object.keys(
+    JSON.parse(readFileSync("dist/registry.json")).examples,
+  )
+    .filter((n) => /^p-select-\d+$/.test(n))
+    .sort();
+  const jsx = readFileSync("src/components/generated/selections.tsx", "utf8");
+  assert.equal(ids.length, 24);
+  assert.equal(Object.keys(data).length, 4);
+  for (const [mode, examples] of Object.entries(data)) {
+    assert.deepEqual(Object.keys(examples).sort(), ids);
+    for (const [id, g] of Object.entries(examples)) {
+      assert.ok(jsx.includes('["' + id + '",Select'));
+      if (g.base.disabled) {
+        assert.equal(id, "p-select-4");
+        continue;
+      }
+      assert.ok(g.mark.children[0].runs.length > 0);
+      assert.ok(g.rows.every((r) => r.label && r.style.height > 0));
+      if (!g.summaries && !g.zones)
+        g.rows.forEach((row, i) => assert.equal(!!g.values[i], !row.disabled));
+    }
+    const group = (n) => examples["p-select-" + n];
+    assert.equal(
+      group(1).base.style.height,
+      mode.endsWith("compact") ? 36 : 32,
+    );
+    assert.equal(group(1).align, true);
+    assert.equal(group(5).align, false);
+    assert.equal(group(5).dy, 4);
+    assert.deepEqual(group(7).initial, [4, 9]);
+    assert.equal(group(7).summaries[42], "JavaScript (+1 more)");
+    assert.deepEqual(group(11).messages, [
+      "Framework: next",
+      "Framework: vite",
+      "Framework: astro",
+    ]);
+    assert.equal(group(11).delay, 0.8);
+    assert.equal(group(12).rows.filter((r) => r.disabled).length, 2);
+    assert.match(group(13).zones[group(13).initial[0]], /Europe\/London/);
+    assert.ok(group(13).zones.length > 400);
+    for (const arrow of [group(13).up, group(13).down]) {
+      assert.equal(arrow.style.height, 24);
+      assert.equal(arrow.children[0].x[0], 0.5);
+      assert.ok(arrow.children[0].runs.length);
+    }
+  }
+});
+
 test("command compiles the grouped source data, hot state, editor, mask and responsive chrome", () => {
   const data = JSON.parse(readFileSync("dist/commands.json"));
   assert.equal(Object.keys(data).length, 4);

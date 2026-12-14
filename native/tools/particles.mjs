@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureSelects } from "./selects.mjs";
 import { captureCommands } from "./commands.mjs";
 import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
@@ -466,6 +467,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const selects = await captureSelects(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const commands = await captureCommands(
     browser,
     faces,
@@ -543,6 +551,7 @@ export async function particles(browser, faces, inventory) {
         binary[key][name] ||
         groups[key][name] ||
         radios[key][name] ||
+        selects[key][name] ||
         commands[key][name] ||
         content[key][name] ||
         gauges[key][name] ||
@@ -555,7 +564,22 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (commands[key][name]) {
+      if (selects[key][name]) {
+        const g = selects[key][name];
+        for (const n of Object.values(g).flat()) if (n?.style) visit(n);
+        gaps.add(
+          "select / 256px sample container, focus ring, native text metrics and viewport collision handling",
+        );
+        if (g.zones)
+          gaps.add(
+            "select / browser timezone list and offsets fixed at build time",
+          );
+        if (["p-select-19", "p-select-20"].includes(name))
+          gaps.add(
+            "select / remote avatar images use upstream initials fallback",
+          );
+        if (name === "p-select-17") gaps.add("select / platform flag emoji");
+      } else if (commands[key][name]) {
         Object.values(commands[key][name]).flat().forEach(visit);
         if (commands[key][name].reply)
           gaps.add(

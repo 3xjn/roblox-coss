@@ -25,7 +25,7 @@ local function click(node,ready)
     return math.round((os.clock()-start)*10000)/10
 end
 task.wait(.5)
-local slider=a.Slider
+local slider=assert(a.Slider:FindFirstChild("Track1",true))
 local width=slider.AbsoluteSize.X-slider.Thumb.AbsoluteSize.X
 local left=slider.AbsolutePosition.X+inset.X+slider.Thumb.AbsoluteSize.X/2
 local y=center(slider).Y

@@ -10,6 +10,7 @@ import {
   groupExamples,
   CheckboxGroup1 as CheckboxGroup,
   checkExamples,
+  sliderExamples,
   RadioGroup1 as RadioGroup,
   radioExamples,
   accordionExamples,
@@ -31,6 +32,7 @@ export const groups = [
 const compiled: Record<string, typeof tabExamples | undefined> = {
   Radios: radioExamples,
   Checks: checkExamples,
+  Sliders: sliderExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
@@ -44,6 +46,7 @@ const exampleSections = [
   "Toggles",
   "Radios",
   "Checks",
+  "Sliders",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [

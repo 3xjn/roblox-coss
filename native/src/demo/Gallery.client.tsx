@@ -2,7 +2,6 @@ import React from "@rbxts/react";
 import { createRoot } from "@rbxts/react-roblox";
 import {
   Provider,
-  Slider,
   Button,
   Badge,
   Separator,
@@ -17,6 +16,7 @@ import { Catalog, groups } from "./Catalog";
 import { Copy, Stack, Row } from "../components/Parts";
 
 import {
+  Slider1 as Slider,
   Accordion1 as Accordion,
   Checkbox1 as Checkbox,
   Switch1 as Switch,
@@ -136,7 +136,6 @@ function Gallery({ toggle }: { toggle: () => void }) {
             key="Slider"
             order={6}
             width={new UDim(0, 256)}
-            defaultValue={50}
           />
           <Caption order={7} text="Progress" />
           <Progress

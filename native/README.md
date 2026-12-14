@@ -75,6 +75,17 @@ with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
 
+The Sliders section compiles all 23 pinned slider examples. Chromium measures
+track and thumb geometry, drags the first thumb past its neighbors, samples
+value labels, and records price histogram intervals. React bindings update the
+native controls without rendering the gallery on each pointer movement.
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s dist/sliders.luau`
+to compare the native drag endpoints with Chromium across all four modes.
+Run `node tools/tab-grid.mjs darkwide sliders` and
+`node tools/tab-grid.mjs darkwide slider-extra` for initial pixel comparisons.
+Known differences include native glyphs and emoji, shadow and border
+rasterization, number editing, and focus behavior for overlapping thumbs.
+
 The Toggles section uses `tools/binary.mjs` for independent checkboxes,
 switches and toggles. Browser clicks provide both states, label layout,
 hover paint, press geometry and switch motion. The compiler folds invisible

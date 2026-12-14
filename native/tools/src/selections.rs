@@ -1,4 +1,5 @@
 mod binary;
+mod sliders;
 use super::{alpha, color, curve};
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write, fs};
@@ -97,6 +98,15 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
             )
             .unwrap();
         }
+    }
+    if let Some(scale) = s.get("dragScale") {
+        write!(out, "dragScale:{scale},").unwrap();
+    }
+    if n.get("number").is_some() && s["textAlign"] == "left" {
+        out.push_str("alignLeft:true,");
+    }
+    if let Some(rail) = s.get("rail") {
+        write!(out, "railInsets:{},", rail["insets"]).unwrap();
     }
     if let Some(r) = s.get("keyRing") {
         write!(
@@ -199,6 +209,9 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if self.slider_node(n) {
+            return;
+        }
         if n["hiddenRadio"] == true {
             return;
         }
@@ -253,6 +266,10 @@ impl Sheet {
                 .find(|v| v["tag"] == "svg")
                 .unwrap();
             let spin = self.slot(&[icon], &[]);
+            if let Some(parts) = n.get("volume") {
+                writeln!(self.jsx,"<RangeSubmit idle={{p[{idle}][0]}} busy={{p[{busy}][0]}} spinner={{p[{spin}][0]}} delay={{{}}} period={{{}}} parts={{{parts}}}/>",submit["delay"],submit["period"]).unwrap();
+                return;
+            }
             let messages = Value::Array(
                 nodes
                     .iter()
@@ -275,7 +292,7 @@ impl Sheet {
             "GroupDivider"
         } else if n["style"].get("editor").is_some() {
             "Editor"
-        } else if tag == "label" {
+        } else if tag == "label" && n["passive"] != true {
             "FieldLabel"
         } else if n["slot"] == "tab-indicator" || n["slot"] == "segmented-control-indicator" {
             "Indicator"
@@ -465,6 +482,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let sliders: Value =
+        serde_json::from_str(&fs::read_to_string("dist/sliders.json").unwrap()).unwrap();
     let checks: Value =
         serde_json::from_str(&fs::read_to_string("dist/check-groups.json").unwrap()).unwrap();
     let radios: Value =
@@ -479,7 +498,7 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -540,6 +559,7 @@ pub fn compile() {
         sheet.groups(&groups[mode], false);
         sheet.groups(&radios[mode], true);
         sheet.check_groups(&checks[mode]);
+        sheet.sliders(&sliders[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

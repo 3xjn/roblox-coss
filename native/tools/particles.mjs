@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureSliders } from "./sliders.mjs";
 import { captureChecks } from "./check-groups.mjs";
 import { captureRadios } from "./radios.mjs";
 import { captureGroups } from "./toggle-groups.mjs";
@@ -154,6 +155,14 @@ export function inspect(el) {
     if (c.backdropFilter !== "none") unsupported.push("backdrop-filter");
     if (c.boxShadow !== "none") unsupported.push("box-shadow");
     const before = getComputedStyle(node, "::before");
+    if (slot === "slider-track")
+      style.rail = {
+        bg: rgba(before.backgroundColor),
+        radius: parseFloat(before.borderTopLeftRadius),
+        insets: ["top", "right", "bottom", "left"].map((k) =>
+          parseFloat(before[k]),
+        ),
+      };
     if (slot === "radio-indicator")
       style.dot = {
         width: parseFloat(before.width),
@@ -447,6 +456,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const sliders = await captureSliders(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const checks = await captureChecks(
     browser,
     faces,
@@ -502,6 +518,7 @@ export async function particles(browser, faces, inventory) {
         binary[key][name] ||
         groups[key][name] ||
         radios[key][name] ||
+        sliders[key][name] ||
         checks[key][name],
     );
     const gaps = new Set();
@@ -510,7 +527,17 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (groups[key][name] || radios[key][name] || checks[key][name]) {
+      if (sliders[key][name]) {
+        const { view } = sliders[key][name];
+        visit(view);
+        gaps.add(
+          "slider / native focus, overlapping thumb gestures and shadow rendering",
+        );
+        if (view.tag === "form")
+          gaps.add("form / browser alert presented as native toast");
+        if (inventory.examples[name].components.includes("number-field"))
+          gaps.add("number field / numeric drafts and formatting");
+      } else if (groups[key][name] || radios[key][name] || checks[key][name]) {
         const group =
           groups[key][name] ?? radios[key][name] ?? checks[key][name];
         if (checks[key][name])

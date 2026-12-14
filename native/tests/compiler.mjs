@@ -6,6 +6,76 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("slider controls compile browser-measured ranges, collision rules and live labels", () => {
+  const data = JSON.parse(readFileSync("dist/sliders.json"));
+  const ids = Object.keys(
+    JSON.parse(readFileSync("dist/registry.json")).examples,
+  )
+    .filter((id) => id.startsWith("p-slider-"))
+    .sort();
+  const source = readFileSync(
+    "src/components/generated/selections.tsx",
+    "utf8",
+  );
+  assert.equal(ids.length, 23);
+  assert.equal(Object.keys(data).length, 4);
+  function flat(n) {
+    return [n, ...n.children.flatMap(flat)];
+  }
+  for (const groups of Object.values(data)) {
+    assert.deepEqual(Object.keys(groups).sort(), ids);
+    for (const id of ids) {
+      assert.ok(source.includes('["' + id + '",Slider'));
+      const { view, specs } = groups[id];
+      const nodes = flat(view);
+      const tracks = nodes.filter((n) => n.trackIndex !== undefined);
+      assert.equal(tracks.length, specs.length);
+      assert.ok(!nodes.some((n) => n.tag === "input" && !n.number));
+      for (const [i, s] of specs.entries()) {
+        assert.equal(tracks[i].trackIndex, i);
+        assert.equal(tracks[i].end.length, s.initial.length);
+        if (s.disabled) assert.deepEqual(tracks[i].end, s.initial);
+        else if (s.collision === "push")
+          assert.ok(tracks[i].end.every((v) => v === s.max));
+      }
+      for (const { readout, text } of nodes.filter((n) => n.readout)) {
+        const s = specs[0];
+        assert.equal(
+          readout
+            .map((row, i) => row[(s.initial[i] - s.min) / s.step])
+            .join(""),
+          text,
+        );
+      }
+    }
+    const nodes = (i) => flat(groups["p-slider-" + i].view);
+    assert.deepEqual(
+      [7, 9, 10].map((i) => nodes(i).find((n) => n.end).end),
+      [
+        [100, 100],
+        [75, 75],
+        [75, 100],
+      ],
+    );
+    assert.equal(
+      nodes(15)
+        .find((n) => n.readout)
+        .readout[1].at(-1),
+      "1,240+",
+    );
+    const bars = nodes(22).filter((n) => n.interval);
+    assert.equal(bars.length, 40);
+    assert.ok(bars.every((b) => b.hover.style.bg[3] > b.style.bg[3]));
+    const { counts, initial, min, max } = groups["p-slider-22"].specs[0];
+    assert.equal(counts.length, max - min + 2);
+    assert.equal(counts[initial[1] - min + 1] - counts[initial[0] - min], 93);
+    assert.deepEqual(nodes(23).find((n) => n.volume).volume, [
+      "Volume: ",
+      ", ",
+    ]);
+  }
+});
+
 test("checkbox groups preserve partial selections and nested parent memory", () => {
   const data = JSON.parse(readFileSync("dist/check-groups.json"));
   const ids = Object.keys(

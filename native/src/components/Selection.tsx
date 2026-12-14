@@ -12,6 +12,9 @@ export interface Rule {
   size: UDim2;
   z: number;
   radius: number;
+  alignLeft?: boolean;
+  railInsets?: number[];
+  dragScale?: number;
   base: Paint;
   hot: Paint;
   border: number;
@@ -309,7 +312,7 @@ function RadioFocus({ s }: { s: Rule }) {
     />
   );
 }
-function Decor({ s }: { s: Rule }) {
+export function Decor({ s }: { s: Rule }) {
   const left = s.edge === 3;
   return (
     <>
@@ -361,7 +364,7 @@ function Decor({ s }: { s: Rule }) {
     </>
   );
 }
-function colors(s: Rule, over?: React.Binding<boolean>) {
+export function colors(s: Rule, over?: React.Binding<boolean>) {
   return {
     BackgroundColor3: over
       ? over.map((on) => (on ? s.hot : s.base).bg)
@@ -372,7 +375,7 @@ function colors(s: Rule, over?: React.Binding<boolean>) {
     BorderSizePixel: 0,
   };
 }
-function label(s: Rule, over?: React.Binding<boolean>) {
+export function label(s: Rule, over?: React.Binding<boolean>) {
   return {
     FontFace: s.font,
     TextSize: s.px,
@@ -465,7 +468,7 @@ export function Submit({
   spinner: Rule;
   delay: number;
   period: number;
-  message: string;
+  message: string | (() => string);
 }) {
   const report = React.useContext(FormResult);
   const timer = React.useRef<thread>();
@@ -497,11 +500,12 @@ export function Submit({
       Event={{
         Activated: () => {
           if (timer.current) return;
+          const result = typeIs(message, "function") ? message() : message;
           setLoading(true);
           timer.current = task.delay(delay, () => {
             timer.current = undefined;
             setLoading(false);
-            report(message);
+            report(result);
           });
         },
       }}

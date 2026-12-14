@@ -6,6 +6,7 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
+const sliders = ["sliders", "slider-extra"].includes(process.argv[3]);
 const checks =
   process.argv[3] === "checks"
     ? JSON.parse(readFileSync("dist/check-groups.json"))[mode]
@@ -26,18 +27,20 @@ const names = Object.keys(
           ? JSON.parse(readFileSync("dist/fields.json"))[mode]
           : source().examples),
 )
-  .filter(
-    (n) =>
-      checks ||
-      radios ||
-      binary ||
-      fields ||
-      (groups
-        ? /^p-toggle-group-\d+$/
-        : accordion
-          ? /^p-accordion-\d+$/
-          : /^p-tabs-\d+$/
-      ).test(n),
+  .filter((n) =>
+    sliders
+      ? /^p-slider-\d+$/.test(n) &&
+        Number(n.split("-").at(-1)) <= 16 === (process.argv[3] === "sliders")
+      : checks ||
+        radios ||
+        binary ||
+        fields ||
+        (groups
+          ? /^p-toggle-group-\d+$/
+          : accordion
+            ? /^p-accordion-\d+$/
+            : /^p-tabs-\d+$/
+        ).test(n),
   )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 const captures = replay
@@ -74,6 +77,8 @@ const cells = checks
 const ids = cells.map((c) => c.key);
 // Width, height, columns and output directory for each Studio capture.
 const grids = {
+  sliders: [310, 122, 4, "slider-grid"],
+  "slider-extra": [310, 290, 4, "slider-extra-grid"],
   tabs: [390, 134, 3, "tab-grid"],
   checks: [250, 260, 5, "check-grid"],
   radios: [320, 198, 4, "radio-grid"],
@@ -94,7 +99,7 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -133,11 +138,13 @@ try {
       await fonts(),
       css +
         grid +
-        (binary
-          ? "main>div>:first-child{vertical-align:top}"
-          : fields
-            ? "main>div{padding:4px 12px}"
-            : ""),
+        (sliders
+          ? "main>div{padding:20px}"
+          : binary
+            ? "main>div>:first-child{vertical-align:top}"
+            : fields
+              ? "main>div{padding:4px 12px}"
+              : ""),
     ),
   );
   await page.mouse.move(1, 750);
@@ -146,7 +153,7 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      checks
+      checks || sliders
         ? "main>div"
         : radios
           ? "main [role=radiogroup]"

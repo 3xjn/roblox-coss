@@ -2288,6 +2288,46 @@ test("pinned registry accounts for each example and distinguishes generation fro
         assert.equal(form.views.length, 3);
         assert.equal(form.children[1].children[1].submit, true);
       }
+      const profile = theme["p-drawer-10"].branches;
+      assert.equal(coverage.examples["p-drawer-10"].modes.length, 4);
+      assert.ok(jsx.includes("export function PDrawer10("));
+      assert.deepEqual(
+        profile.map((b) => b.trigger.text),
+        ["Default footer", "Bare footer"],
+      );
+      for (const [index, branch] of profile.entries()) {
+        const popup = branch.viewport.children[0];
+        assert.deepEqual(
+          popup.bounds,
+          compact ? [48, 0, 342, 800] : [560, 16, 448, 768],
+        );
+        assert.deepEqual(popup.style.enter.slide, [1, 0, compact ? 0 : 16, 0]);
+        const form = popup.children.find((n) => n.tag === "form");
+        assert.equal(form.initialFocus, -1);
+        assert.equal(form.views.length, 3);
+        assert.deepEqual(
+          form.views.map((v) =>
+            v.children.map((field) => !!field.children[1].style.ring),
+          ),
+          [
+            [false, false],
+            [true, false],
+            [false, true],
+          ],
+        );
+        const footer = form.children[1];
+        assert.equal(
+          footer.style.direction,
+          compact ? "column-reverse" : "row",
+        );
+        assert.equal(footer.style.height, (compact ? 113 : 65) + index * 3);
+        assert.equal(footer.style.border, 1 - index);
+        assert.deepEqual(
+          footer.children.map((n) => n.text),
+          ["Cancel", "Save"],
+        );
+        assert.ok(footer.children[1].passive && !footer.children[1].submit);
+      }
       for (const num of [1, 2, 3, 4, 5, 6, 9]) {
         const id = "p-drawer-" + num;
         const demo = theme[id];

@@ -104,10 +104,12 @@ end
 for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 	local compact = mode:find("compact") ~= nil
 	local width = if compact then 390 else 1024
-	for _, variant in { "default", "plain", "right", "scroll", "snap", "inset", "straight" } do
-		local grouped = variant == "inset" or variant == "straight"
-		local directions = if grouped
-			then { "Right", "Left", "Top", "Bottom" }
+	for _, variant in { "default", "plain", "right", "scroll", "snap", "inset", "straight", "profile" } do
+		local profile = variant == "profile"
+		local grouped = variant == "inset" or variant == "straight" or profile
+		local directions = if profile
+			then { "Default footer", "Bare footer" }
+			elseif grouped then { "Right", "Left", "Top", "Bottom" }
 			else { if variant == "right" then "Right" else "Bottom" }
 		for _, side in directions do
 			local key = mode .. "/" .. variant .. (if grouped then "-" .. side else "")
@@ -122,6 +124,7 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 				}, { [key] = e(Coss.Drawer, { variant = variant }) }),
 			}))
 			task.wait(0.18)
+			assert(gui:WaitForChild("Host", 5), key .. " missing host")
 			local trigger = find(
 				gui,
 				if grouped
@@ -149,8 +152,8 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 				}
 			end
 			assert((surface.AnchorPoint - initial).Magnitude > 0.001, key .. " no transition")
-			local pad = if variant == "inset" and not compact then 16 else 0
-			local horizontal = side == "Right" or side == "Left"
+			local pad = if (variant == "inset" or profile) and not compact then 16 else 0
+			local horizontal = profile or side == "Right" or side == "Left"
 			local w = if horizontal then math.min(448, width - 48) else width - 2 * pad
 			local h = if horizontal
 				then height - 2 * pad
@@ -158,7 +161,7 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 				elseif grouped then (if compact then 109 elseif pad == 16 then 106 else 105)
 				else (if compact then 165 else 169) + (if variant == "default" then 8 else 0)
 			local target = Vector2.new(
-				if side == "Right" then width - w - pad else pad,
+				if profile or side == "Right" then width - w - pad else pad,
 				if variant == "snap" then height - 300 elseif side == "Bottom" then height - h - pad else pad
 			)
 			assert(surface.AbsoluteSize == Vector2.new(w, h), key .. " size " .. tostring(surface.AbsoluteSize))
@@ -171,7 +174,36 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 			if handle then
 				assert(handle:FindFirstChildOfClass("Frame").AbsoluteSize == Vector2.new(48, 4), key .. " grip")
 			end
-			if variant == "scroll" then
+			if profile then
+				local panel = find(surface, "Panel")
+				local footer = find(surface, "drawer-footer")
+				assert(
+					math.abs(footer.AbsolutePosition.Y - panel.AbsolutePosition.Y - panel.AbsoluteSize.Y) < 1.1,
+					key .. " panel gap"
+				)
+				local footerHeight = (if compact then 113 else 65) + (if side == "Bare footer" then 3 else 0)
+				assert(footer.AbsoluteSize.Y == footerHeight, key .. " footer height " .. footer.AbsoluteSize.Y)
+				local save, cancel = find(surface, "Save"), find(surface, "Cancel")
+				assert((save.AbsolutePosition.Y < cancel.AbsolutePosition.Y) == compact, key .. " footer direction")
+				local editor = find(surface, "Editor")
+				assert(editor.Text == "Margaret Welsh", key .. " initial value")
+				click(point(editor))
+				assert(editor:IsFocused(), key .. " focus")
+				editor.Text = "Edited profile"
+				click(point(find(surface, "Save")))
+				task.wait(0.5)
+				assert(overlay.Parent and editor.Text == "Edited profile", key .. " passive save")
+				click(point(find(surface, "Cancel")))
+				task.wait(0.5)
+				assert(not overlay.Parent, key .. " cancel")
+				click(point(trigger))
+				local reopened = assert(gui.Parent:WaitForChild("CossOverlay", 2))
+				task.wait(0.55)
+				assert(find(reopened, "Editor").Text == "Margaret Welsh", key .. " reset")
+				click(point(find(reopened, "Cancel")))
+				task.wait(0.5)
+				assert(not reopened.Parent, key .. " second cancel")
+			elseif variant == "scroll" then
 				local panel = find(surface, "Panel")
 				local footer = find(surface, "drawer-footer")
 				local y = footer.AbsolutePosition.Y

@@ -3,7 +3,13 @@ import { browserBundle, documentHTML, fonts } from "../tools/browser.mjs";
 import assert from "node:assert/strict";
 
 // Replay the same mouse paths as tests/drawers.luau against pinned Base UI.
-const ids = ["p-drawer-1", "p-drawer-4", "p-drawer-6", "p-drawer-9"];
+const ids = [
+  "p-drawer-1",
+  "p-drawer-4",
+  "p-drawer-6",
+  "p-drawer-9",
+  "p-drawer-10",
+];
 const { code, css } = await browserBundle(
   ids,
   `const Demo=items[window.id];createRoot(document.querySelector("main")).render(<Demo/>);`,
@@ -45,7 +51,13 @@ try {
         assert.ok(Math.abs(settled.y - (target ?? start.y)) < 1);
       }
     }
-    for (const button of id === ids[1] ? ["Right", "Left"] : [null]) {
+    const labels =
+      id === "p-drawer-10"
+        ? ["Default footer", "Bare footer"]
+        : id === ids[1]
+          ? ["Right", "Left"]
+          : [null];
+    for (const button of labels) {
       await (
         button
           ? page.getByRole("button", { name: button, exact: true })
@@ -53,7 +65,22 @@ try {
       ).click();
       await popup.waitFor();
       await page.waitForTimeout(550);
-      if (id === ids[3]) {
+      if (id === "p-drawer-10") {
+        const input = popup.locator("input").first();
+        const cancel = popup.getByRole("button", { name: "Cancel" });
+        assert.equal(await input.inputValue(), "Margaret Welsh");
+        await input.fill("Edited profile");
+        await popup.getByRole("button", { name: "Save" }).click();
+        await page.waitForTimeout(500);
+        assert.equal(await input.inputValue(), "Edited profile");
+        await cancel.click();
+        await popup.waitFor({ state: "detached" });
+        await page.getByRole("button", { name: button, exact: true }).click();
+        await popup.waitFor();
+        assert.equal(await input.inputValue(), "Margaret Welsh");
+        await cancel.click();
+        await popup.waitFor({ state: "detached" });
+      } else if (id === ids[3]) {
         const edge = async () => {
           const panel = await page
             .locator("[data-slot=scroll-area-viewport]")

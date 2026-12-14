@@ -13,6 +13,8 @@ const samples = {
     right: 3,
     scroll: 6,
     snap: 9,
+    "profile-Default footer": 10,
+    "profile-Bare footer": 10,
     ...Object.fromEntries(
       ["Right", "Left", "Top", "Bottom"].flatMap((side) => [
         ["inset-" + side, 4],

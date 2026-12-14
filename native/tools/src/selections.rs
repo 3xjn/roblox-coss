@@ -1329,13 +1329,20 @@ pub fn compile(particles: &Value) {
                 fields_list.push(format!("[{id:?},{label}]"));
             }
             for (id, example) in particles[mode].as_object().unwrap() {
-                let Some((panel, form)) = super::particles::form_panel(id, example) else {
-                    continue;
-                };
-                let views = form["views"].as_array().unwrap();
-                writeln!(sheet.jsx,"export function {panel}({{order}}:{{order:number}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope plan=\"plain\" initialFocus={{{}}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",form["initialFocus"].as_i64().unwrap(),sheet.slots.len()).unwrap();
-                sheet.node(views.iter().collect(), vec![], &[], false);
-                sheet.jsx.push_str("}/>;}\n");
+                let branches = example["branches"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_else(|| std::slice::from_ref(example));
+                for (index, branch) in branches.iter().enumerate() {
+                    let Some((panel, form)) = super::particles::form_panel(id, index, branch)
+                    else {
+                        continue;
+                    };
+                    let views = form["views"].as_array().unwrap();
+                    writeln!(sheet.jsx,"export function {panel}({{order}}:{{order:number}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope plan=\"plain\" initialFocus={{{}}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",form["initialFocus"].as_i64().unwrap(),sheet.slots.len()).unwrap();
+                    sheet.node(views.iter().collect(), vec![], &[], false);
+                    sheet.jsx.push_str("}/>;}\n");
+                }
             }
             sheet.quantities(&quantities[mode]);
             let otp_list = sheet.codes(&codes[mode]);

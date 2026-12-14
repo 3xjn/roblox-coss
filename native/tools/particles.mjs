@@ -33,7 +33,7 @@ const drivers = {
     trigger: "[data-slot=drawer-trigger]",
     root: "[data-slot=drawer-popup]",
     open: "click",
-    examples: [1, 2, 3, 4, 5, 6, 9].map((i) => "p-drawer-" + i),
+    examples: [1, 2, 3, 4, 5, 6, 9, 10].map((i) => "p-drawer-" + i),
   },
   sheet: {
     trigger: "[data-slot=sheet-trigger]",
@@ -490,23 +490,28 @@ async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
   )
     throw Error("Unsupported scrolling form");
   form.views = views;
-  const close = surface.children.at(-1);
-  close.style.closeOffset = [
-    surface.bounds[0] + surface.bounds[2] - close.bounds[0] - close.bounds[2],
-    close.bounds[1] - surface.bounds[1],
-  ];
-  if (actions.length !== 3) throw Error("Unexpected form actions");
+  const close = surface.children.find((n) => n.tag === "button");
+  if (close) {
+    close.style.closeOffset = [
+      surface.bounds[0] + surface.bounds[2] - close.bounds[0] - close.bounds[2],
+      close.bounds[1] - surface.bounds[1],
+    ];
+  }
+  if (actions.length !== (close ? 3 : 2))
+    throw Error("Unexpected form actions");
   for (const [i, action] of actions.entries()) {
-    action.submit = await buttons
+    const type = await buttons
       .nth(i)
-      .evaluate((el) => el.type === "submit" && !!el.form);
+      .evaluate((el) => (el.form ? el.type : null));
+    action.submit = type === "submit";
+    if (type === "button" && action.slot === "button") action.passive = true;
   }
 }
 
 // These upstream examples prevent submission without closing the popup.
 // Verify this with an edited value before emitting a local submit action.
 async function checkDialogSubmit(popup, buttons, actions, page) {
-  const submit = actions.findIndex((n) => n.submit);
+  const submit = actions.findIndex((n) => n.submit || n.passive);
   if (submit < 0) throw Error("Missing dialog submit");
   const input = popup.locator("input").first();
   await input.fill("Edited profile");
@@ -889,12 +894,12 @@ export async function captureParticles(browser, faces, inventory) {
               viewport: tree,
               backdrop: await capture(backdrop),
             };
+            if (hasForm) await checkDialogSubmit(popup, buttons, actions, page);
             if (grouped) {
               result[key][name].branches.push(branch);
               await page.keyboard.press("Escape");
               await popup.waitFor({ state: "detached" });
             } else result[key][name] = branch;
-            if (hasForm) await checkDialogSubmit(popup, buttons, actions, page);
           }
         } finally {
           await page.close();

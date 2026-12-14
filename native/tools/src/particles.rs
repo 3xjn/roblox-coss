@@ -232,11 +232,12 @@ impl Template<'_> {
             }
             "button" => {
                 assert!(
-                    (slot.ends_with("-close") || n["submit"] == true) && children.is_empty(),
+                    (slot.ends_with("-close") || n["submit"] == true || n["passive"] == true)
+                        && children.is_empty(),
                     "unsupported action {slot}"
                 );
                 let hot = self.emit_style(&n["hot"], order, stretch);
-                if n["submit"] == true {
+                if n["submit"] == true || n["passive"] == true {
                     writeln!(self.jsx,"<Action name={slot:?} s={{p[{id}]}} hover={{p[{hot}]}} text={{{text}}} dismiss={{()=>{{}}}}/>").unwrap();
                     return;
                 }
@@ -248,7 +249,11 @@ impl Template<'_> {
     }
 }
 // Both generators need the same component name for a form in a portal.
-pub(super) fn form_panel<'a>(id: &str, example: &'a Value) -> Option<(String, &'a Value)> {
+pub(super) fn form_panel<'a>(
+    id: &str,
+    index: usize,
+    example: &'a Value,
+) -> Option<(String, &'a Value)> {
     let form = example["viewport"]["children"][0]["children"]
         .as_array()?
         .iter()
@@ -256,10 +261,16 @@ pub(super) fn form_panel<'a>(id: &str, example: &'a Value) -> Option<(String, &'
     let (family, num) = id.rsplit_once('-').unwrap();
     let kind = match family {
         "p-sheet" => "Sheet",
+        "p-drawer" => "Drawer",
         "p-dialog" => "Dialog",
         _ => panic!("Unsupported form popup {id}"),
     };
-    Some((format!("{kind}Panel{num}"), form))
+    let suffix = if index == 0 {
+        String::new()
+    } else {
+        format!("Branch{index}")
+    };
+    Some((format!("{kind}Panel{num}{suffix}"), form))
 }
 
 pub fn compile(examples: &Value, styles: &mut String) -> String {
@@ -319,7 +330,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             let grid = t.emit_style(&viewport["style"], 0, false);
             let surface = t.emit_style(&popup["style"], 0, false);
             let mut extras = String::new();
-            let panel = form_panel(name, example);
+            let panel = form_panel(name, index, example);
             if let Some((panel, _)) = &panel {
                 writeln!(t.jsx, "import {{{panel}}} from './fields';").unwrap();
             }

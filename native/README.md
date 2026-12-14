@@ -306,7 +306,7 @@ needs review.
 
 ## Drawers
 
-Overlays includes Drawer particles 1 through 6 and 9. Default has a drag handle,
+Overlays includes Drawer particles 1 through 6, 9 and 10. Default has a drag handle,
 Plain omits it, Right includes a close icon, Inset and Straight each have
 four edge triggers, and Scroll contains the upstream 48 rows. The Snap points
 example uses the initial visible height measured at two viewport sizes and
@@ -317,6 +317,12 @@ and native bindings to fade only the edges with remaining scroll distance.
 Movement uses a native binding and follows the size of the popup
 during resizing. The legacy custom `label` / `title` API still uses the
 generic overlay.
+
+Profile footers compiles both triggers and their separate forms from Drawer 10.
+Save leaves the current draft intact, as in the upstream example. Cancel closes
+the drawer, and reopening restores the initial values. Compare either branch with
+`node tools/modal-compare.mjs darkwide drawer "profile-Default footer"` or
+`node tools/modal-compare.mjs lightcompact drawer "profile-Bare footer"`.
 
 Run `node tests/drawer-browser.mjs` to replay short and long mouse drags,
 horizontal swipes and scrolling in the upstream examples. Then run

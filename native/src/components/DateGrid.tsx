@@ -36,18 +36,20 @@ type CalendarField = {
   initial: string;
 };
 type PickerLayout = {
-  format: "PPP" | "LLL dd, y";
+  format: "PPP" | "LLL dd, y" | "MMM d" | "yyyy-MM-dd";
+  badges?: { widths: number[]; limit: number; gap: number; right: number };
+  alignOffset: number;
   gap: number;
   x: number;
   y: number;
-  align: "center";
+  align: "center" | "start";
   controlled: boolean;
   closeOnSelect: boolean;
 };
-type PickerRules = Record<
-  "trigger" | "icon" | "open" | "value" | "placeholder" | "surface",
-  Rule
->;
+type PickerRules = Record<"trigger" | "icon" | "open" | "surface", Rule> & {
+  value?: Rule;
+  placeholder?: Rule;
+};
 export interface CalendarPlan {
   picker?: PickerLayout;
   field?: CalendarField;
@@ -132,11 +134,13 @@ function displayTime(text: string) {
 }
 
 function CalendarInput({
+  fluid,
   field,
   render,
   selected,
   onDayChange,
 }: {
+  fluid?: boolean;
   field: CalendarField;
   render: (index: number) => React.ReactNode;
   selected?: number;
@@ -161,7 +165,11 @@ function CalendarInput({
       key="CalendarField"
       BackgroundTransparency={1}
       Position={UDim2.fromOffset(field.x, field.y)}
-      Size={UDim2.fromOffset(field.width, field.height - field.y)}
+      Size={
+        fluid
+          ? new UDim2(1, 0, 0, field.height)
+          : UDim2.fromOffset(field.width, field.height - field.y)
+      }
     >
       <FieldScope
         plan="plain"
@@ -415,6 +423,73 @@ function pickerDate(day: number, format: PickerLayout["format"]) {
     date.FormatUniversalTime("MMMM", "en-us") + " " + Day + suffix + ", " + Year
   );
 }
+function SelectedDates({
+  selection,
+  badges,
+  s,
+  left,
+}: {
+  selection: number[];
+  badges: NonNullable<PickerLayout["badges"]>;
+  s: Rule;
+  left: number;
+}) {
+  const { widths, limit, gap, right } = badges;
+  const count = selection.size() - limit;
+  function badge(index: number, text: string, width: number) {
+    return (
+      <textlabel
+        key={"Badge" + index}
+        LayoutOrder={index}
+        {...colors(s)}
+        {...label(s)}
+        Text={text}
+        Size={UDim2.fromOffset(width, s.size.Y.Offset)}
+      >
+        <Decor s={s} />
+      </textlabel>
+    );
+  }
+  const items: React.Element[] = [];
+  for (let i = 0; i < math.min(selection.size(), limit); i++) {
+    const day = selection[i];
+    const date = DateTime.fromUnixTimestamp(day * seconds);
+    const { Month, Day } = date.ToUniversalTime();
+    items.push(
+      badge(
+        i,
+        date.FormatUniversalTime("MMM", "en-us") + " " + Day,
+        widths[(Month - 1) * 31 + Day - 1],
+      ),
+    );
+  }
+  if (count > 0) {
+    // Extrapolate beyond the measured +1 through +99 from glyph advances.
+    const width =
+      widths[372 + count - 1] ??
+      widths[372 + 98] +
+        (tostring(count).size() - 2) * (widths[372 + 98] - widths[372 + 8]);
+    items.push(badge(limit, "+" + count, width));
+  }
+  return (
+    <frame
+      key="Dates"
+      BackgroundTransparency={1}
+      Size={new UDim2(1, -left - right, 1, 0)}
+      Position={UDim2.fromOffset(left, 0)}
+    >
+      <uilistlayout
+        FillDirection={Enum.FillDirection.Horizontal}
+        VerticalAlignment={Enum.VerticalAlignment.Center}
+        SortOrder={Enum.SortOrder.LayoutOrder}
+        Padding={new UDim(0, gap)}
+        Wraps
+      />
+      {items}
+    </frame>
+  );
+}
+
 function PickerTrigger({
   picker,
   layout,
@@ -433,6 +508,7 @@ function PickerTrigger({
   const { over, change } = useHover();
   const s = open ? picker.open : picker.trigger;
   const text = selection.isEmpty() ? picker.placeholder : picker.value;
+  const iconOnly = !picker.placeholder;
   return (
     <textbutton
       key="DateTrigger"
@@ -440,27 +516,41 @@ function PickerTrigger({
       {...colors(s, open ? undefined : over)}
       Text=""
       AutoButtonColor={false}
-      Size={new UDim2(1, 0, 0, s.size.Y.Offset)}
+      Size={iconOnly ? s.size : new UDim2(1, 0, 0, s.size.Y.Offset)}
+      Position={iconOnly ? s.pos : undefined}
+      ZIndex={iconOnly ? 2 : undefined}
       Change={change}
       Event={{ Activated: activate }}
     >
       <Decor s={s} />
       <Glyph s={picker.icon} />
-      <textlabel
-        key="Value"
-        {...colors(text)}
-        {...label(text)}
-        Text={
-          selection.isEmpty()
-            ? text.text
-            : selection.map((day) => pickerDate(day, layout.format)).join(" - ")
-        }
-        Position={text.pos}
-        Size={text.size}
-        TextXAlignment={Enum.TextXAlignment.Left}
-      >
-        <Decor s={text} />
-      </textlabel>
+      {text &&
+        (layout.badges && !selection.isEmpty() ? (
+          <SelectedDates
+            selection={selection}
+            badges={layout.badges}
+            s={text}
+            left={picker.placeholder!.pos.X.Offset}
+          />
+        ) : (
+          <textlabel
+            key="Value"
+            {...colors(text)}
+            {...label(text)}
+            Text={
+              selection.isEmpty()
+                ? text.text
+                : selection
+                    .map((day) => pickerDate(day, layout.format))
+                    .join(" - ")
+            }
+            Position={text.pos}
+            Size={text.size}
+            TextXAlignment={Enum.TextXAlignment.Left}
+          >
+            <Decor s={text} />
+          </textlabel>
+        ))}
     </textbutton>
   );
 }
@@ -526,34 +616,37 @@ export function DateGrid({
   );
   const count = g.origins.size();
   const layout = plan.picker;
+  const input = plan.field && renderField && (
+    <CalendarInput
+      fluid={!!picker}
+      field={plan.field}
+      render={renderField}
+      selected={selection[0]}
+      onDayChange={(day) => {
+        if (day === selection[0]) return;
+        update(day === undefined ? [] : [day]);
+        if (day !== undefined) {
+          navigate(monthOf(day));
+          onSelect?.(DateTime.fromUnixTimestamp(day * seconds));
+        }
+      }}
+    />
+  );
+  const field = picker ? undefined : plan.field;
   const grid = () => (
     <frame
       key="Calendar"
       Position={layout ? UDim2.fromOffset(layout.x, layout.y) : undefined}
       LayoutOrder={order}
       Size={UDim2.fromOffset(
-        plan.field?.width ?? panel?.width ?? g.width,
-        plan.field?.height ??
+        field?.width ?? panel?.width ?? g.width,
+        field?.height ??
           panel?.height ??
           (reset ? reset.pos.Y.Offset + reset.size.Y.Offset : g.height),
       )}
       BackgroundTransparency={1}
     >
-      {plan.field && renderField && (
-        <CalendarInput
-          field={plan.field}
-          render={renderField}
-          selected={selection[0]}
-          onDayChange={(day) => {
-            if (day === selection[0]) return;
-            update(day === undefined ? [] : [day]);
-            if (day !== undefined) {
-              navigate(monthOf(day));
-              onSelect?.(DateTime.fromUnixTimestamp(day * seconds));
-            }
-          }}
-        />
-      )}
+      {picker ? undefined : input}
       {panel && (
         <frame
           key="Divider"
@@ -713,23 +806,42 @@ export function DateGrid({
     </frame>
   );
   if (!picker || !layout) return grid();
+  const trigger = (
+    <PickerTrigger
+      picker={picker}
+      layout={layout}
+      selection={selection}
+      order={order}
+      open={anchor !== undefined}
+      activate={(button) => {
+        if (!layout.controlled)
+          navigate(
+            monthOf((layout.badges ? undefined : selection[0]) ?? today),
+          );
+        setAnchor(button);
+      }}
+    />
+  );
   return (
     <>
-      <PickerTrigger
-        picker={picker}
-        layout={layout}
-        selection={selection}
-        order={order}
-        open={anchor !== undefined}
-        activate={(button) => {
-          if (!layout.controlled) navigate(monthOf(selection[0] ?? today));
-          setAnchor(button);
-        }}
-      />
+      {plan.field ? (
+        <frame
+          key="DateField"
+          LayoutOrder={order}
+          Size={new UDim2(1, 0, 0, plan.field.height)}
+          BackgroundTransparency={1}
+        >
+          {input}
+          {trigger}
+        </frame>
+      ) : (
+        trigger
+      )}
       {anchor && (
         <AnchoredSurface
           name="DatePickerPopup"
           align={layout.align}
+          alignOffset={layout.alignOffset}
           gap={layout.gap}
           anchor={anchor}
           height={picker.surface.size.Y.Offset}

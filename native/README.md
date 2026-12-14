@@ -57,10 +57,13 @@ borders, scrolling, tooltip behavior, focus, shadows and motion still differ.
 
 ## Calendars
 
-Date Pickers 1, 2, 4, 6, 8 and 9 share the calendar renderer. The build captures
+Date Pickers 1, 2 and 4 through 9 share the calendar renderer. The build captures
 trigger states, date formats, popup placement, presets and grid geometry from
 Coss. Selection stays in the native component when the popup closes. Picker 6
 closes on selection. Picker 4 also remembers the month while browsing.
+Picker 5 uses the native date editor described below. Picker 7 measures badge
+widths in Chromium, renders the first three selections and shows an overflow
+count. Widths for counts above 99 use an estimate based on the measured digits.
 The popup scrolls on short screens. Keyboard focus, collision handling, shadows
 and transitions still need comparison with the browser.
 

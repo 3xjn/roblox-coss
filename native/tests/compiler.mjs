@@ -334,17 +334,40 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
   };
   for (const [mode, entries] of Object.entries(data)) {
     const compact = mode.endsWith("compact");
-    assert.equal(Object.keys(entries).length, Object.keys(expected).length + 6);
-    for (const n of [1, 2, 4, 6, 8, 9]) {
+    assert.equal(Object.keys(entries).length, Object.keys(expected).length + 8);
+    for (const n of [1, 2, 4, 5, 6, 7, 8, 9]) {
       const g = entries["p-date-picker-" + n];
       const { trigger, icon, layout, placeholder, surface, value } = g.picker;
       const range = n === 2 || n === 9;
       assert.deepEqual(g.initial, n === 4 ? [0] : []);
-      assert.equal(g.mode, range ? "range" : "single");
+      assert.equal(g.mode, range ? "range" : n === 7 ? "multiple" : "single");
       assert.equal(g.geometry.origins.length, n === 9 ? 2 : 1);
       assert.equal(g.geometry.divider, undefined);
-      assert.equal(trigger.bounds[3], compact ? 36 : 32);
       assert.ok(icon.runs.length);
+      if (n === 5) {
+        assert.equal(layout.align, "start");
+        assert.equal(layout.alignOffset, -4);
+        assert.equal(layout.gap, 8);
+        assert.equal(g.field.layout.type, "date");
+        assert.deepEqual(g.field.base.w, [1, 0]);
+        assert.equal(
+          g.field.focus.children[0].style.editor.placeholder,
+          "mm/dd/yyyy",
+        );
+        assert.equal(layout.format, "yyyy-MM-dd");
+        assert.ok(layout.controlled);
+        continue;
+      }
+      assert.equal(trigger.bounds[3], compact ? 36 : 32);
+      if (n === 7) {
+        assert.equal(placeholder.text, "Pick dates");
+        assert.equal(layout.format, "MMM d");
+        assert.equal(layout.badges.limit, 3);
+        assert.equal(layout.badges.gap, 4);
+        assert.equal(layout.badges.widths.length, 471);
+        assert.equal(layout.badges.widths[11 * 31 + 15], value.bounds[2]);
+        continue;
+      }
       assert.equal(
         placeholder.text,
         range ? "Pick a date range" : "Pick a date",

@@ -413,14 +413,142 @@ async function measure(page, id, inspect, attachIcons) {
   return { geometry: geometrySpec, arrows, heads, number, title, samples };
 }
 
-async function openPicker(page, source, inspect, attachIcons) {
+async function pickerField(page, source, inspect) {
+  const group = page.locator("main [data-slot=input-group]");
+  const input = group.locator("input");
+  if (
+    (await input.getAttribute("type")) !== "date" ||
+    !source.includes('parse(value, "yyyy-MM-dd"')
+  )
+    throw Error("Unknown picker input");
+  const placeholder = await input.evaluate(() =>
+    new Intl.DateTimeFormat("en-US", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    })
+      .formatToParts(new Date())
+      .map(({ type, value }) =>
+        type === "literal" ? value : type[0].repeat(value.length),
+      )
+      .join(""),
+  );
+  async function read() {
+    await settle(page);
+    const a = boxes(await group.evaluate(inspect));
+    await group.evaluate((n) => (n.style.width = "256px"));
+    const b = boxes(await group.evaluate(inspect));
+    await group.evaluate((n) => n.style.removeProperty("width"));
+    geometry(a, b, a.bounds, b.bounds);
+    const editor = flat(a).find((n) => n.style.editor);
+    editor.editorIndex = 0;
+    editor.style.editor.placeholder = placeholder;
+    // The trigger has a native portal handler and its own hover state.
+    const addon = a.children.find((n) => n.slot === "input-group-addon");
+    if (addon.children[0].slot !== "popover-trigger")
+      throw Error("Missing date trigger");
+    addon.children = [];
+    return a;
+  }
+  const base = await read();
+  await input.focus();
+  const focus = await read();
+  await input.blur();
+  await settle(page);
+  return {
+    base,
+    focus,
+    layout: {
+      type: "date",
+      initial: "",
+      x: 0,
+      y: 0,
+      width: base.bounds[2],
+      height: base.bounds[3],
+    },
+  };
+}
+
+async function pickerBadges(page, source, button, trigger, inspect) {
+  const limit = Number(source.match(/dates\.slice\(0, (\d+)\)/)?.[1]);
+  if (!limit || !source.includes("dates.length - " + limit))
+    throw Error("Unknown date overflow rule");
+  const sample = Array.from({ length: limit + 2 }, (_, i) =>
+    page.locator('td[data-day="2026-12-' + (i + 16) + '"] button'),
+  );
+  for (const day of sample) await day.evaluate((n) => n.click());
+  await settle(page);
+  const changed = await button.evaluate(inspect);
+  const row = relative(changed.children[1], changed);
+  const placeholder = relative(trigger.children[1].children[0], trigger);
+  const value = relative(row.children[0], row);
+  if (
+    row.children.length !== limit + 1 ||
+    value.text !== "Dec 16" ||
+    row.children.at(-1).text !== "+2"
+  )
+    throw Error("Date badges changed");
+  // Resolve proportional advances with the actual badge font and padding.
+  const widths = await button
+    .locator("[data-slot=badge]")
+    .first()
+    .evaluate((badge) => {
+      const host = document.createElement("div");
+      host.style.cssText =
+        "display:flex;position:fixed;visibility:hidden;white-space:nowrap;width:max-content";
+      const labels = [];
+      for (let month = 0; month < 12; month++) {
+        for (let day = 1; day <= 31; day++) {
+          labels.push(
+            new Date(2024, month, day).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            }),
+          );
+        }
+      }
+      for (let i = 1; i <= 99; i++) labels.push("+" + i);
+      for (const text of labels) {
+        const node = badge.cloneNode(false);
+        node.textContent = text;
+        host.append(node);
+      }
+      document.body.append(host);
+      const widths = Array.from(
+        host.children,
+        (n) => n.getBoundingClientRect().width,
+      );
+      host.remove();
+      return widths;
+    });
+  if (Math.abs(widths[11 * 31 + 15] - value.bounds[2]) > 0.01)
+    throw Error("Badge width mismatch");
+  for (const day of sample) await day.evaluate((n) => n.click());
+  await settle(page);
+  if ((await button.innerText()) !== placeholder.text)
+    throw Error("Multiple picker did not clear");
+  return {
+    placeholder,
+    value,
+    badges: {
+      limit,
+      widths,
+      gap: row.style.gap,
+      right: trigger.style.pr + trigger.style.border,
+    },
+  };
+}
+
+async function openPicker(page, source, inspect, attachIcons, field) {
   const button = page.locator("main [data-slot=popover-trigger]");
   const popup = page.locator("[data-slot=popover-popup]");
-  const format = source.match(/format\(date(?:\.from)?, "([^"]+)"\)/)?.[1];
-  if (!["PPP", "LLL dd, y"].includes(format))
+  const format = source.match(
+    /format\((?:date(?:\.from)?|selectedDate), "([^"]+)"\)/,
+  )?.[1];
+  if (!["PPP", "LLL dd, y", "MMM d", "yyyy-MM-dd"].includes(format))
     throw Error("Unsupported picker date format");
   const trigger = await button.evaluate(inspect);
-  const trailing = trigger.children[1].tag === "svg";
+  const trailing = trigger.children[1]?.tag === "svg";
   const index = trailing ? 0 : 1;
   const icon = relative(trigger.children[1 - index], trigger);
   if (icon.tag !== "svg") throw Error("Unsupported picker icon");
@@ -441,46 +569,69 @@ async function openPicker(page, source, inspect, attachIcons) {
   const align = await popup.getAttribute("data-align");
   const gap = surface.bounds[1] - trigger.bounds[1] - trigger.bounds[3];
   if (
-    align !== "center" ||
+    align !== (field ? "start" : "center") ||
     gap < 0 ||
     gap > 32 ||
     (await popup.getAttribute("data-side")) !== "bottom"
   )
     throw Error("Picker placement changed");
-  const today = page
-    .locator("td[data-today]:not([data-outside]) button")
-    .first();
-  await today.click();
-  await settle(page);
-  const changed = await button.evaluate(inspect);
-  const initial = trigger.children[index].text.startsWith("Pick ");
-  const empty = initial ? trigger : changed,
-    populated = initial ? changed : trigger;
-  const placeholder = relative(empty.children[index], empty);
-  const value = relative(populated.children[index], populated);
-  if (
-    !placeholder.text.startsWith("Pick ") ||
-    !value.text.includes("14") ||
-    (await popup.isVisible()) === closeOnSelect
-  )
-    throw Error("Unexpected trigger state");
-  async function reopen() {
-    if (!closeOnSelect) return;
-    await button.click();
-    await page.mouse.move(1, 1200);
+  let placeholder, value, badges;
+  if (field) {
+    const input = page.locator("main input");
+    await page.locator("td[data-today] button").first().click();
+    if ((await input.inputValue()) !== epoch)
+      throw Error("Date picker binding changed");
+    await page.locator("td[data-today] button").first().click();
+    if ((await input.inputValue()) !== "")
+      throw Error("Date picker clear changed");
+    relative(trigger, field.base);
+    relative(open, field.base);
+  } else if (format === "MMM d") {
+    ({ placeholder, value, badges } = await pickerBadges(
+      page,
+      source,
+      button,
+      trigger,
+      inspect,
+    ));
+  } else {
+    const today = page
+      .locator("td[data-today]:not([data-outside]) button")
+      .first();
+    await today.click();
     await settle(page);
-  }
-  await reopen();
-  await today.click();
-  await settle(page);
-  await reopen();
-  if ((await button.innerText()) !== trigger.children[index].text)
-    throw Error("Picker reset changed");
-  for (const n of [placeholder, value]) {
-    n.style.inlineText = true;
-    n.w = [1, trailing ? n.bounds[2] - trigger.bounds[2] : -n.x[1]];
+    const changed = await button.evaluate(inspect);
+    const initial = trigger.children[index].text.startsWith("Pick ");
+    const empty = initial ? trigger : changed,
+      populated = initial ? changed : trigger;
+    placeholder = relative(empty.children[index], empty);
+    value = relative(populated.children[index], populated);
+    if (
+      !placeholder.text.startsWith("Pick ") ||
+      !value.text.includes("14") ||
+      (await popup.isVisible()) === closeOnSelect
+    )
+      throw Error("Unexpected trigger state");
+    async function reopen() {
+      if (!closeOnSelect) return;
+      await button.click();
+      await page.mouse.move(1, 1200);
+      await settle(page);
+    }
+    await reopen();
+    await today.click();
+    await settle(page);
+    await reopen();
+    if ((await button.innerText()) !== trigger.children[index].text)
+      throw Error("Picker reset changed");
+    for (const n of [placeholder, value]) {
+      n.style.inlineText = true;
+      n.w = [1, trailing ? n.bounds[2] - trigger.bounds[2] : -n.x[1]];
+    }
   }
   const layout = {
+    badges,
+    alignOffset: field ? Number(source.match(/alignOffset=\{(-?\d+)\}/)[1]) : 0,
     format,
     align,
     gap,
@@ -491,11 +642,20 @@ async function openPicker(page, source, inspect, attachIcons) {
   };
   for (const n of [trigger, hot, open, surface]) {
     n.children = [];
+    if (field && (n === trigger || n === open)) continue;
     n.x = [0, 0];
     n.y = 0;
     n.w = [0, n.bounds[2]];
   }
-  return { trigger, hot, open, surface, icon, placeholder, value, layout };
+  return {
+    trigger,
+    hot,
+    open,
+    surface,
+    icon,
+    ...(field ? {} : { placeholder, value }),
+    layout,
+  };
 }
 
 export async function captureCalendars(
@@ -508,7 +668,7 @@ export async function captureCalendars(
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
       /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(id) ||
-      /^p-date-picker-(1|2|4|6|8|9)$/.test(id),
+      /^p-date-picker-(1|2|4|5|6|7|8|9)$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -545,26 +705,34 @@ export async function captureCalendars(
             registry + "/particles/" + id + ".tsx",
             "utf8",
           );
+          const inputPicker =
+            id.startsWith("p-date-picker-") &&
+            source.includes("<InputGroupInput")
+              ? await pickerField(page, source, inspect)
+              : undefined;
           const picker = id.startsWith("p-date-picker-")
-            ? await openPicker(page, source, inspect, attachIcons)
+            ? await openPicker(page, source, inspect, attachIcons, inputPicker)
             : undefined;
           const spec = await defaults(page, source);
           let reset, startOffset, selectsToday;
-          const presets = picker?.layout.controlled
-            ? await capturePresets(
-                page,
-                source,
-                inspect,
-                page
-                  .locator("[data-slot=popover-viewport] > div > div")
-                  .first(),
-              )
-            : spec.excluded?.afterToday
-              ? await capturePresets(page, source, inspect)
-              : undefined;
-          const field = source.includes("<InputGroupInput")
-            ? await calendarField(page, source, inspect, attachIcons)
-            : undefined;
+          const presets =
+            picker?.layout.controlled && !inputPicker
+              ? await capturePresets(
+                  page,
+                  source,
+                  inspect,
+                  page
+                    .locator("[data-slot=popover-viewport] > div > div")
+                    .first(),
+                )
+              : spec.excluded?.afterToday
+                ? await capturePresets(page, source, inspect)
+                : undefined;
+          const field =
+            inputPicker ??
+            (source.includes("<InputGroupInput")
+              ? await calendarField(page, source, inspect, attachIcons)
+              : undefined);
           if (!field && !presets && source.includes("month={month}")) {
             const button = page.locator("main > div > button");
             const root = await page.locator("main > div").evaluate(inspect);

@@ -6,6 +6,7 @@ export function AnchoredSurface({
   name,
   anchor,
   align,
+  alignOffset = 0,
   surface,
   gap,
   height,
@@ -18,6 +19,7 @@ export function AnchoredSurface({
   align: "start" | "end" | "center";
   surface: Rule;
   gap: number;
+  alignOffset?: number;
   height: number;
   dismiss: () => void;
   scroll?: boolean;
@@ -54,7 +56,11 @@ export function AnchoredSurface({
           : below;
       setPosition(
         UDim2.fromOffset(
-          math.clamp(x, gap, math.max(gap, screen.X - width - gap)),
+          math.clamp(
+            x + alignOffset,
+            gap,
+            math.max(gap, screen.X - width - gap),
+          ),
           math.clamp(y, gap, math.max(gap, screen.Y - h - gap)),
         ),
       );
@@ -76,7 +82,18 @@ export function AnchoredSurface({
       }),
     ];
     return () => listeners.forEach((c) => c.Disconnect());
-  }, [anchor, active, camera, width, height, gap, dismiss, align, scroll]);
+  }, [
+    anchor,
+    active,
+    camera,
+    width,
+    height,
+    gap,
+    dismiss,
+    align,
+    alignOffset,
+    scroll,
+  ]);
   return createPortal(
     <screengui
       key={name}

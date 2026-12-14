@@ -34,7 +34,7 @@ local function close()
 	assert(not gui.Parent:FindFirstChild("DatePickerPopup"), "outside press did not dismiss")
 end
 local cases = 0
-assert(#demos == 6)
+assert(#demos == 8)
 for _, width in { 1024, 390 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -52,20 +52,39 @@ for _, width in { 1024, 390 } do
 			local host = assert(gui:WaitForChild(key, 5), id)
 			frame:Wait()
 			local trigger = find(host, "DateTrigger")
-			local value = find(trigger, "Value")
+			local value = if n == 5
+				then assert(host:FindFirstChildWhichIsA("TextBox", true))
+				else find(trigger, "Value")
 			assert(not value:FindFirstChild("Rim", true), id .. " duplicate inset shadow")
 			local function expect(expected)
 				assert(value.Text == expected, id .. " expected " .. expected .. " got " .. value.Text)
 			end
-			expect(if n == 4 then "December 14th, 2026" elseif range then "Pick a date range" else "Pick a date")
-			assert(trigger.AbsoluteSize == Vector2.new(320, if width == 390 then 36 else 32), id)
+			expect(
+				if n == 5
+					then ""
+					elseif n == 7 then "Pick dates"
+					elseif n == 4 then "December 14th, 2026"
+					elseif range then "Pick a date range"
+					else "Pick a date"
+			)
+			assert(
+				(if n == 5 then find(host, "DateField") else trigger).AbsoluteSize
+					== Vector2.new(320, if width == 390 then 36 else 32),
+				id
+			)
 			local function open()
 				click(trigger)
 				local popup = assert(gui.Parent:WaitForChild("DatePickerPopup", 2), id)
 				local surface = find(popup, "Surface")
 				assert(
-					math.abs(surface.AbsolutePosition.X + surface.AbsoluteSize.X / 2 - trigger.AbsolutePosition.X - 160)
-						< 2,
+					math.abs(
+						if n == 5
+							then surface.AbsolutePosition.X - host.AbsolutePosition.X
+							else surface.AbsolutePosition.X
+								+ surface.AbsoluteSize.X / 2
+								- trigger.AbsolutePosition.X
+								- 160
+					) < 2,
 					id .. " placement"
 				)
 				local grid = find(surface, "Calendar")
@@ -80,6 +99,57 @@ for _, width in { 1024, 390 } do
 				assert(cell.Text == tostring(d))
 				click(cell)
 				assert((gui.Parent:FindFirstChild("DatePickerPopup") == nil) == (n == 6), id .. " close behavior")
+			end
+			if n == 5 then
+				day(14)
+				expect("12/14/2026")
+				day(14)
+				expect("")
+				close()
+				click(value)
+				assert(value:IsFocused() and not gui.Parent:FindFirstChild("DatePickerPopup"), "input focus")
+				value.Text = "2024-02-29"
+				task.wait(0.12)
+				value:ReleaseFocus()
+				task.wait(0.12)
+				expect("02/29/2024")
+				grid, month = open()
+				assert(find(month, "Heading").Text == "February 2024", "typed navigation")
+				click(find(month, "Cell33"))
+				expect("")
+				close()
+				cases += 1
+				continue
+			elseif n == 7 then
+				for _, d in { 14, 1, 3, 8, 5 } do
+					day(d)
+				end
+				local function badges(texts)
+					for i, text in texts do
+						local label = find(trigger, "Badge" .. (i - 1))
+						assert(label.Text == text, label.Text .. " expected " .. text)
+					end
+				end
+				badges({ "Dec 14", "Dec 1", "Dec 3", "+2" })
+				local first, last = find(trigger, "Badge0"), find(trigger, "Badge3")
+				assert(first.AbsolutePosition.Y == last.AbsolutePosition.Y, "unexpected wrap")
+				host.Size = UDim2.fromOffset(157, 48)
+				task.wait(0.1)
+				assert(last.AbsolutePosition.Y > first.AbsolutePosition.Y, "badges did not wrap")
+				host.Size = UDim2.fromOffset(320, 48)
+				task.wait(0.1)
+				assert(last.AbsolutePosition.Y == first.AbsolutePosition.Y, "badges stayed wrapped")
+				day(1)
+				badges({ "Dec 14", "Dec 3", "Dec 8", "+1" })
+				close()
+				grid, month = open()
+				for _, d in { 14, 3, 8, 5 } do
+					day(d)
+				end
+				assert(find(trigger, "Value").Text == "Pick dates", "empty multi")
+				close()
+				cases += 1
+				continue
 			end
 			if n == 4 then
 				day(14)

@@ -72,6 +72,9 @@ impl Sheet {
                 let trigger = self.slot(&[&picker["trigger"]], &[&picker["hot"]]);
                 write!(picker_props, "picker={{{{trigger:p[{trigger}][0],").unwrap();
                 for name in ["icon", "open", "placeholder", "value", "surface"] {
+                    if picker.get(name).is_none() {
+                        continue;
+                    }
                     let slot = self.slot(&[&picker[name]], &[]);
                     write!(picker_props, "{name}:p[{slot}][0],").unwrap();
                 }

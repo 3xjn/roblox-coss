@@ -4,6 +4,7 @@ impl Sheet {
     pub(super) fn calendars(&mut self, groups: &Value) -> Value {
         let mut plans = serde_json::Map::new();
         let mut list = vec![];
+        let mut pickers = vec![];
         let mut sorted = groups.as_object().unwrap().iter().collect::<Vec<_>>();
         sorted.sort_by_key(|(id, _)| id.rsplit('-').next().unwrap().parse::<u32>().unwrap());
         for (id, group) in sorted {
@@ -65,11 +66,28 @@ impl Sheet {
                 let tree = self.jsx.split_off(start);
                 editor = format!("renderField={{(i)=>{tree}}}");
             }
+            let mut picker_props = String::new();
+            if let Some(picker) = group.get("picker") {
+                plan.insert("picker".into(), picker["layout"].clone());
+                let trigger = self.slot(&[&picker["trigger"]], &[&picker["hot"]]);
+                write!(picker_props, "picker={{{{trigger:p[{trigger}][0],").unwrap();
+                for name in ["icon", "open", "placeholder", "value", "surface"] {
+                    let slot = self.slot(&[&picker[name]], &[]);
+                    write!(picker_props, "{name}:p[{slot}][0],").unwrap();
+                }
+                picker_props.push_str("}}");
+            }
             plans.insert(id.clone(), Value::Object(plan));
-            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week} {reset} {presets} {editor}/>;}}",nav.join(",")).unwrap();
-            list.push(format!("[{id:?},{label}]"));
+            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week} {reset} {presets} {editor} {picker_props}/>;}}",nav.join(",")).unwrap();
+            let target = if group.get("picker").is_some() {
+                &mut pickers
+            } else {
+                &mut list
+            };
+            target.push(format!("[{id:?},{label}]"));
         }
         writeln!(self.jsx,"export const calendarExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+        writeln!(self.jsx,"export const datePickerExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",pickers.join(",")).unwrap();
         Value::Object(plans)
     }
 }

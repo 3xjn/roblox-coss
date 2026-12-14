@@ -1,8 +1,8 @@
 import React from "@rbxts/react";
-import { createPortal } from "@rbxts/react-roblox";
+import { AnchoredSurface } from "./AnchoredSurface";
 import { Region, Rule, Decor, label } from "./Selection";
 import { FieldScope, Editor } from "./Editor";
-import { full, PageActive } from "./shared";
+import { full } from "./shared";
 import { Day, days } from "./generated/schedule";
 
 type Time = {
@@ -53,84 +53,19 @@ function Surface({
   height,
   children,
 }: React.PropsWithChildren<Props & { height: number }>) {
-  const active = React.useContext(PageActive);
-  const { anchor, kind } = request;
-  const camera = game.GetService("Workspace").CurrentCamera!;
-  const surface = p[kind];
-  const width = surface.size.X.Offset;
-  const gap = kind === "copy" ? p.copyGap : p.timeGap;
-  const [position, setPosition] = React.useBinding(new UDim2());
-  React.useLayoutEffect(() => {
-    if (!active) {
-      dismiss();
-      return;
-    }
-    function place() {
-      const screen = camera.ViewportSize;
-      const [inset] = game.GetService("GuiService").GetGuiInset();
-      const a = anchor.AbsolutePosition.add(inset);
-      const right = a.X + anchor.AbsoluteSize.X;
-      const below = a.Y + anchor.AbsoluteSize.Y + gap;
-      const x = kind === "copy" ? right - width : a.X;
-      const y =
-        below + height > screen.Y - gap && a.Y > screen.Y - below
-          ? a.Y - height - gap
-          : below;
-      setPosition(
-        UDim2.fromOffset(
-          math.clamp(x, gap, math.max(gap, screen.X - width - gap)),
-          math.clamp(y, gap, math.max(gap, screen.Y - height - gap)),
-        ),
-      );
-    }
-    place();
-    const listeners = [
-      anchor.GetPropertyChangedSignal("AbsolutePosition").Connect(place),
-      anchor.GetPropertyChangedSignal("AbsoluteSize").Connect(place),
-      camera.GetPropertyChangedSignal("ViewportSize").Connect(place),
-      anchor.AncestryChanged.Connect(() => {
-        if (!anchor.IsDescendantOf(game)) dismiss();
-      }),
-      game.GetService("UserInputService").InputBegan.Connect((input) => {
-        if (
-          input.KeyCode === Enum.KeyCode.Escape ||
-          input.KeyCode === Enum.KeyCode.ButtonB
-        )
-          dismiss();
-      }),
-    ];
-    return () => listeners.forEach((c) => c.Disconnect());
-  }, [anchor, active, camera, width, height, gap, dismiss, kind]);
-  return createPortal(
-    <screengui
-      key="SchedulePopup"
-      DisplayOrder={100}
-      ScreenInsets={Enum.ScreenInsets.None}
-      ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
-      ResetOnSpawn={false}
+  const copy = request.kind === "copy";
+  return (
+    <AnchoredSurface
+      name="SchedulePopup"
+      anchor={request.anchor}
+      align={copy ? "end" : "start"}
+      surface={p[request.kind]}
+      gap={copy ? p.copyGap : p.timeGap}
+      height={height}
+      dismiss={dismiss}
     >
-      <textbutton
-        key="Backdrop"
-        Text=""
-        BackgroundTransparency={1}
-        Size={full}
-        Event={{ Activated: dismiss }}
-      />
-      <frame
-        key="Surface"
-        Position={position}
-        Size={UDim2.fromOffset(width, height)}
-        Active
-        ZIndex={2}
-        BorderSizePixel={0}
-        BackgroundColor3={surface.base.bg}
-        BackgroundTransparency={surface.base.bt}
-      >
-        <Decor s={surface} />
-        {children}
-      </frame>
-    </screengui>,
-    game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+      {children}
+    </AnchoredSurface>
   );
 }
 

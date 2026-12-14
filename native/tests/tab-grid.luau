@@ -36,6 +36,11 @@ local byName = {}
 for _, pair in examples do
 	byName[pair[1]] = pair[2]
 end
+if calendars then
+  for _,pair in require(r.Coss.generated.calendars).datePickerExamples do
+    byName[pair[1]]=pair[2]
+  end
+end
 if wrappers then
 	local pickers = require(r.Coss.generated.pickers)
 	for _, group in
@@ -176,6 +181,8 @@ for name in items do
 		assert(canvas[name]:FindFirstChild("Hit", true), name)
 	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
+	elseif calendars and name:match("^p%-date%-picker%-") then
+		assert(canvas[name]:FindFirstChild("DateTrigger",true),name)
 	elseif calendars then
 		local controlled = name == "p-calendar-15" or name == "p-calendar-16"
 		assert(canvas[name]:FindFirstChild(if controlled then "Reset" else "Today", true), name)

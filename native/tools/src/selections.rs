@@ -156,7 +156,8 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     }
     // Clamp pill radii to the actual box before deriving the straight edge.
     for (key, style) in [("rim", s), ("pressedRim", &n["down"]["style"])] {
-        if let Some(r) = style.get("rim") {
+        // A DOM text run shares its parent's computed style but has no box shadow of its own.
+        if let Some(r) = style.get("rim").filter(|_| n["tag"] != "#text") {
             let height = n["bounds"][3].as_f64().unwrap();
             let width = n["bounds"][2].as_f64().unwrap();
             let limit = (height.min(width) / 2.).max(0.);

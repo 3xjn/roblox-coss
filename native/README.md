@@ -57,6 +57,17 @@ borders, scrolling, tooltip behavior, focus, shadows and motion still differ.
 
 ## Calendars
 
+Date Pickers 1, 2, 4, 6, 8 and 9 share the calendar renderer. The build captures
+trigger states, date formats, popup placement, presets and grid geometry from
+Coss. Selection stays in the native component when the popup closes. Picker 6
+closes on selection. Picker 4 also remembers the month while browsing.
+The popup scrolls on short screens. Keyboard focus, collision handling, shadows
+and transitions still need comparison with the browser.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/date-pickers.luau`
+for selection, navigation, dismissal and reopening. Use `node tools/tab-grid.mjs all date-pickers`
+for closed trigger comparisons.
+
 The Calendars section compiles upstream examples 1–3, 7–12, 15–18 and 20–23.
 Examples 17 and 18 compile their field trees, labels, icons, focus styles and
 spacing from the upstream page. The date field accepts MM/DD/YYYY or ISO

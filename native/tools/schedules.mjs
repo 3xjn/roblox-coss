@@ -241,8 +241,11 @@ async function popupRules(page, inspect, attachIcons) {
   }
   const open = row.locator('[data-slot="combobox-trigger"]').first();
   await open.click();
-  await settle(page);
   const combo = page.locator('[data-slot="combobox-popup"]');
+  // Base UI transfers focus after the portal mounts. Finish the ring
+  // transition only once it has actually started.
+  await combo.locator("input:focus").waitFor();
+  await settle(page);
   const surface = await read(combo.locator(".."));
   part("time", surface);
   const anchor = await open.boundingBox();

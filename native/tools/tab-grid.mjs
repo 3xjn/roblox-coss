@@ -34,7 +34,9 @@ if (mode === "all") {
 }
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
-const calendars = ["calendars", "calendar-pages"].includes(process.argv[3]);
+const calendars = ["calendars", "calendar-pages", "date-pickers"].includes(
+  process.argv[3],
+);
 const folds = process.argv[3] === "folds";
 const tableIds = new Map([
   ["tables", [1, 5]],
@@ -132,7 +134,11 @@ const names = Object.keys(
 )
   .filter((n) =>
     calendars
-      ? (process.argv[3] === "calendar-pages") === /^p-calendar-2[23]$/.test(n)
+      ? process.argv[3] === "date-pickers"
+        ? n.startsWith("p-date-picker-")
+        : n.startsWith("p-calendar-") &&
+          (process.argv[3] === "calendar-pages") ===
+            /^p-calendar-2[23]$/.test(n)
       : content
         ? folds
           ? content[n][0].fold

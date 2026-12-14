@@ -1,5 +1,6 @@
 // Width, height, columns and output directory for each Studio capture.
 export const visualGrids = (mode) => ({
+  "date-pickers": [320, 52, 1, "date-picker-grid"],
   calendars: mode.endsWith("compact")
     ? [336, 620, 3, "calendar-grid"]
     : [420, 376, 2, "calendar-grid"],

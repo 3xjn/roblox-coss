@@ -382,6 +382,11 @@ local function section(name)
    task.wait(0.1)
   end
   click(target)
+  -- React may spread the first mount of a large example section over several frames.
+  local deadline = os.clock() + 3
+  while sections.Text ~= name and os.clock() < deadline do
+   task.wait()
+  end
   assert(sections.Text == name, "expected section " .. name .. " got " .. sections.Text)
  else
   click(sections[name])
@@ -518,6 +523,14 @@ click(find(calendar,"Next"))
 assert(heading.Text~=month,"calendar navigation")
 click(find(calendar,"Previous"))
 assert(heading.Text==month,"calendar back")
+do
+	local trigger = find(sample("p-date-picker-6"), "DateTrigger")
+	assert(trigger.Value.Text == "Pick a date", "date picker placeholder")
+	click(trigger)
+	local popup = assert(root:WaitForChild("DatePickerPopup", 2))
+	click(find(popup, "Today").Parent)
+	assert(not popup.Parent and trigger.Value.Text ~= "Pick a date", "date picker selection")
+end
 section("Schedules")
 local schedule=sample("p-switch-7")
 local monday=find(schedule,"Monday")

@@ -34,7 +34,11 @@ import {
   toastExamples,
 } from "../components/generated/toasts";
 import { scheduleExamples } from "../components/generated/scheduleViews";
-import { Calendar1, calendarExamples } from "../components/generated/calendars";
+import {
+  Calendar1,
+  calendarExamples,
+  datePickerExamples,
+} from "../components/generated/calendars";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
@@ -133,7 +137,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   ],
   Accordion: accordionExamples,
   Toasts: toastExamples,
-  Calendars: calendarExamples,
+  Calendars: [...calendarExamples, ...datePickerExamples],
   Schedules: scheduleExamples,
   Avatars: avatarExamples,
   Toggles: [

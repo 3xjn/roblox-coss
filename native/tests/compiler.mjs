@@ -334,7 +334,40 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
   };
   for (const [mode, entries] of Object.entries(data)) {
     const compact = mode.endsWith("compact");
-    assert.equal(Object.keys(entries).length, Object.keys(expected).length);
+    assert.equal(Object.keys(entries).length, Object.keys(expected).length + 6);
+    for (const n of [1, 2, 4, 6, 8, 9]) {
+      const g = entries["p-date-picker-" + n];
+      const { trigger, icon, layout, placeholder, surface, value } = g.picker;
+      const range = n === 2 || n === 9;
+      assert.deepEqual(g.initial, n === 4 ? [0] : []);
+      assert.equal(g.mode, range ? "range" : "single");
+      assert.equal(g.geometry.origins.length, n === 9 ? 2 : 1);
+      assert.equal(g.geometry.divider, undefined);
+      assert.equal(trigger.bounds[3], compact ? 36 : 32);
+      assert.ok(icon.runs.length);
+      assert.equal(
+        placeholder.text,
+        range ? "Pick a date range" : "Pick a date",
+      );
+      assert.equal(value.text, range ? "Dec 14, 2026" : "December 14th, 2026");
+      assert.equal(layout.format, range ? "LLL dd, y" : "PPP");
+      assert.equal(layout.gap, 4);
+      assert.equal(layout.align, "center");
+      assert.equal(
+        surface.bounds[3],
+        (g.panel ?? g.geometry).height + 2 * layout.y,
+      );
+      assert.equal(layout.controlled, n === 4);
+      assert.equal(layout.closeOnSelect, n === 6);
+      assert.equal(icon.x[0], n === 8 ? 1 : 0);
+      if (n === 4) {
+        assert.deepEqual(
+          g.panel.choices.map(([d]) => d.days),
+          [0, 1, 3, 7],
+        );
+        assert.equal(g.panel.x === 0, compact);
+      }
+    }
     for (const [number, days] of Object.entries(expected)) {
       const calendar = entries["p-calendar-" + number];
       assert.deepEqual(calendar.initial, days);
@@ -395,6 +428,8 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
             ["startOfMonth", "endOfMonth"],
           );
       }
+      if (+number >= 22)
+        assert.ok(calendar.geometry.divider.box.every(Number.isFinite));
       assert.equal(calendar.geometry.outside, +number < 22);
       assert.equal(
         calendar.geometry.dx,

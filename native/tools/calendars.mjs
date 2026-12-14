@@ -25,6 +25,8 @@ function dateExpr(expr) {
   );
   if (boundary) [, edge, expr] = boundary;
   if (expr !== "today") {
+    const add = expr.match(/^addDays\(today, (\d+)\)$/);
+    if (add) return { months, days: Number(add[1]), edge };
     const match = expr.match(/^sub(Days|Months|Years)\(today, (\d+)\)$/);
     if (!match) throw Error("Unsupported date expression " + expr);
     if (match[1] === "Days") days = -Number(match[2]);
@@ -32,13 +34,17 @@ function dateExpr(expr) {
   }
   return { months, days, edge };
 }
-async function capturePresets(page, source, inspect) {
+async function capturePresets(
+  page,
+  source,
+  inspect,
+  root = page.locator("main > div"),
+) {
   const actions = [
     ...source.matchAll(
       /setDate\((\w+|\{[^}]+\})\);\s+setMonth\((\w+)(\.to)?\);/g,
     ),
   ];
-  const root = page.locator("main > div");
   const buttons = root.locator(":scope > div:first-child button");
   if (!actions.length || actions.length !== (await buttons.count()))
     throw Error("Unexpected preset actions");
@@ -355,12 +361,16 @@ async function measure(page, id, inspect, attachIcons) {
       .locator("table")
       .nth(1)
       .evaluate((t) => {
-        const s = getComputedStyle(t.parentElement, "::before"),
-          ctx = document.createElement("canvas").getContext("2d");
+        const s = getComputedStyle(t.parentElement, "::before");
+        if (s.content === "none" || s.display === "none") return;
+        const box = [s.left, s.top, s.width, s.height].map(parseFloat);
+        if (!box.every(Number.isFinite))
+          throw Error("Unresolved month divider");
+        const ctx = document.createElement("canvas").getContext("2d");
         ctx.fillStyle = s.backgroundColor;
         ctx.fillRect(0, 0, 1, 1);
         return {
-          box: [s.left, s.top, s.width, s.height].map(parseFloat),
+          box,
           color: [...ctx.getImageData(0, 0, 1, 1).data],
         };
       });
@@ -403,6 +413,91 @@ async function measure(page, id, inspect, attachIcons) {
   return { geometry: geometrySpec, arrows, heads, number, title, samples };
 }
 
+async function openPicker(page, source, inspect, attachIcons) {
+  const button = page.locator("main [data-slot=popover-trigger]");
+  const popup = page.locator("[data-slot=popover-popup]");
+  const format = source.match(/format\(date(?:\.from)?, "([^"]+)"\)/)?.[1];
+  if (!["PPP", "LLL dd, y"].includes(format))
+    throw Error("Unsupported picker date format");
+  const trigger = await button.evaluate(inspect);
+  const trailing = trigger.children[1].tag === "svg";
+  const index = trailing ? 0 : 1;
+  const icon = relative(trigger.children[1 - index], trigger);
+  if (icon.tag !== "svg") throw Error("Unsupported picker icon");
+  if (trailing) icon.x = [1, icon.x[1] - trigger.bounds[2]];
+  const closeOnSelect =
+    source.includes("onSelect={handleSelect}") &&
+    source.includes("setOpen(false)");
+  await attachIcons(button, trigger);
+  await button.hover();
+  await settle(page);
+  const hot = await button.evaluate(inspect);
+  await button.click();
+  await page.mouse.move(1, 1200);
+  await settle(page);
+  const open = await button.evaluate(inspect);
+  const surface = await popup.evaluate(inspect);
+  const body = surface.children[0].children[0];
+  const align = await popup.getAttribute("data-align");
+  const gap = surface.bounds[1] - trigger.bounds[1] - trigger.bounds[3];
+  if (
+    align !== "center" ||
+    gap < 0 ||
+    gap > 32 ||
+    (await popup.getAttribute("data-side")) !== "bottom"
+  )
+    throw Error("Picker placement changed");
+  const today = page
+    .locator("td[data-today]:not([data-outside]) button")
+    .first();
+  await today.click();
+  await settle(page);
+  const changed = await button.evaluate(inspect);
+  const initial = trigger.children[index].text.startsWith("Pick ");
+  const empty = initial ? trigger : changed,
+    populated = initial ? changed : trigger;
+  const placeholder = relative(empty.children[index], empty);
+  const value = relative(populated.children[index], populated);
+  if (
+    !placeholder.text.startsWith("Pick ") ||
+    !value.text.includes("14") ||
+    (await popup.isVisible()) === closeOnSelect
+  )
+    throw Error("Unexpected trigger state");
+  async function reopen() {
+    if (!closeOnSelect) return;
+    await button.click();
+    await page.mouse.move(1, 1200);
+    await settle(page);
+  }
+  await reopen();
+  await today.click();
+  await settle(page);
+  await reopen();
+  if ((await button.innerText()) !== trigger.children[index].text)
+    throw Error("Picker reset changed");
+  for (const n of [placeholder, value]) {
+    n.style.inlineText = true;
+    n.w = [1, trailing ? n.bounds[2] - trigger.bounds[2] : -n.x[1]];
+  }
+  const layout = {
+    format,
+    align,
+    gap,
+    x: body.bounds[0] - surface.bounds[0],
+    y: body.bounds[1] - surface.bounds[1],
+    closeOnSelect,
+    controlled: source.includes("month={month}"),
+  };
+  for (const n of [trigger, hot, open, surface]) {
+    n.children = [];
+    n.x = [0, 0];
+    n.y = 0;
+    n.w = [0, n.bounds[2]];
+  }
+  return { trigger, hot, open, surface, icon, placeholder, value, layout };
+}
+
 export async function captureCalendars(
   browser,
   faces,
@@ -410,8 +505,10 @@ export async function captureCalendars(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(id),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) =>
+      /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(id) ||
+      /^p-date-picker-(1|2|4|6|8|9)$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -448,11 +545,23 @@ export async function captureCalendars(
             registry + "/particles/" + id + ".tsx",
             "utf8",
           );
+          const picker = id.startsWith("p-date-picker-")
+            ? await openPicker(page, source, inspect, attachIcons)
+            : undefined;
           const spec = await defaults(page, source);
           let reset, startOffset, selectsToday;
-          const presets = spec.excluded?.afterToday
-            ? await capturePresets(page, source, inspect)
-            : undefined;
+          const presets = picker?.layout.controlled
+            ? await capturePresets(
+                page,
+                source,
+                inspect,
+                page
+                  .locator("[data-slot=popover-viewport] > div > div")
+                  .first(),
+              )
+            : spec.excluded?.afterToday
+              ? await capturePresets(page, source, inspect)
+              : undefined;
           const field = source.includes("<InputGroupInput")
             ? await calendarField(page, source, inspect, attachIcons)
             : undefined;
@@ -477,6 +586,7 @@ export async function captureCalendars(
               throw Error("Unexpected reset behavior");
           }
           const row = (rows[id] = {
+            picker,
             field,
             reset,
             startOffset,

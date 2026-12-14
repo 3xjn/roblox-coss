@@ -1,4 +1,5 @@
 import React from "@rbxts/react";
+import { AnchoredSurface } from "./AnchoredSurface";
 import { FieldScope } from "./Editor";
 import { BelowMd } from "./shared";
 import { colors, Decor, Glyph, label, Region, Rule } from "./Selection";
@@ -34,7 +35,21 @@ type CalendarField = {
   type: "date" | "time";
   initial: string;
 };
+type PickerLayout = {
+  format: "PPP" | "LLL dd, y";
+  gap: number;
+  x: number;
+  y: number;
+  align: "center";
+  controlled: boolean;
+  closeOnSelect: boolean;
+};
+type PickerRules = Record<
+  "trigger" | "icon" | "open" | "value" | "placeholder" | "surface",
+  Rule
+>;
 export interface CalendarPlan {
+  picker?: PickerLayout;
   field?: CalendarField;
   panel?: {
     width: number;
@@ -380,7 +395,78 @@ const Day = React.memo(function ({
     </textbutton>
   );
 });
+function pickerDate(day: number, format: PickerLayout["format"]) {
+  const date = DateTime.fromUnixTimestamp(day * seconds);
+  const { Day, Year } = date.ToUniversalTime();
+  if (format === "LLL dd, y")
+    return date.FormatUniversalTime("MMM DD, YYYY", "en-us");
+  const digit = Day % 10;
+  const suffix =
+    Day >= 11 && Day <= 13
+      ? "th"
+      : digit === 1
+        ? "st"
+        : digit === 2
+          ? "nd"
+          : digit === 3
+            ? "rd"
+            : "th";
+  return (
+    date.FormatUniversalTime("MMMM", "en-us") + " " + Day + suffix + ", " + Year
+  );
+}
+function PickerTrigger({
+  picker,
+  layout,
+  selection,
+  order,
+  activate,
+  open,
+}: {
+  picker: PickerRules;
+  layout: PickerLayout;
+  selection: number[];
+  order?: number;
+  activate: (anchor: TextButton) => void;
+  open: boolean;
+}) {
+  const { over, change } = useHover();
+  const s = open ? picker.open : picker.trigger;
+  const text = selection.isEmpty() ? picker.placeholder : picker.value;
+  return (
+    <textbutton
+      key="DateTrigger"
+      LayoutOrder={order}
+      {...colors(s, open ? undefined : over)}
+      Text=""
+      AutoButtonColor={false}
+      Size={new UDim2(1, 0, 0, s.size.Y.Offset)}
+      Change={change}
+      Event={{ Activated: activate }}
+    >
+      <Decor s={s} />
+      <Glyph s={picker.icon} />
+      <textlabel
+        key="Value"
+        {...colors(text)}
+        {...label(text)}
+        Text={
+          selection.isEmpty()
+            ? text.text
+            : selection.map((day) => pickerDate(day, layout.format)).join(" - ")
+        }
+        Position={text.pos}
+        Size={text.size}
+        TextXAlignment={Enum.TextXAlignment.Left}
+      >
+        <Decor s={text} />
+      </textlabel>
+    </textbutton>
+  );
+}
+
 export function DateGrid({
+  picker,
   onSelect,
   order,
   plan,
@@ -393,6 +479,7 @@ export function DateGrid({
   renderField,
   week,
 }: {
+  picker?: PickerRules;
   onSelect?: (d: DateTime) => void;
   order?: number;
   plan: CalendarPlan;
@@ -422,22 +509,27 @@ export function DateGrid({
   const [selection, update] = React.useState(() =>
     plan.initial.map((i) => today + i),
   );
+  const [anchor, setAnchor] = React.useState<TextButton>();
+  const dismiss = React.useCallback(() => setAnchor(undefined), []);
   const pick = React.useCallback(
     (day: number) => {
       if (blocked(plan, today, day)) return;
       if (plan.field) navigate(monthOf(day));
       update((old) => {
         const picked = choose(plan, today, old, day);
-        return panel && picked.isEmpty() ? old : picked;
+        return panel && !plan.picker && picked.isEmpty() ? old : picked;
       });
+      if (plan.picker?.closeOnSelect) dismiss();
       onSelect?.(DateTime.fromUnixTimestamp(day * seconds));
     },
-    [plan, today, onSelect, panel],
+    [plan, today, onSelect, panel, dismiss],
   );
   const count = g.origins.size();
-  return (
+  const layout = plan.picker;
+  const grid = () => (
     <frame
       key="Calendar"
+      Position={layout ? UDim2.fromOffset(layout.x, layout.y) : undefined}
       LayoutOrder={order}
       Size={UDim2.fromOffset(
         plan.field?.width ?? panel?.width ?? g.width,
@@ -619,5 +711,35 @@ export function DateGrid({
         );
       })}
     </frame>
+  );
+  if (!picker || !layout) return grid();
+  return (
+    <>
+      <PickerTrigger
+        picker={picker}
+        layout={layout}
+        selection={selection}
+        order={order}
+        open={anchor !== undefined}
+        activate={(button) => {
+          if (!layout.controlled) navigate(monthOf(selection[0] ?? today));
+          setAnchor(button);
+        }}
+      />
+      {anchor && (
+        <AnchoredSurface
+          name="DatePickerPopup"
+          align={layout.align}
+          gap={layout.gap}
+          anchor={anchor}
+          height={picker.surface.size.Y.Offset}
+          surface={picker.surface}
+          scroll
+          dismiss={dismiss}
+        >
+          {grid()}
+        </AnchoredSurface>
+      )}
+    </>
   );
 }

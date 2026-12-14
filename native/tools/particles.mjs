@@ -1029,6 +1029,13 @@ export async function particles(browser, faces, inventory) {
           ...g.samples.map((s) => s.n),
         ])
           visit(n);
+        if (g.picker) {
+          const { layout, ...parts } = g.picker;
+          Object.values(parts).forEach(visit);
+          gaps.add(
+            "date picker / native collision handling, focus and popup transitions",
+          );
+        }
         if (g.number) visit(g.number);
         if (g.reset) visit(g.reset);
         g.presets?.forEach(visit);

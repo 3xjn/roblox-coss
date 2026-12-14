@@ -1,8 +1,46 @@
 import { captureCopy } from "./copy.mjs";
 import { readTip } from "./tips.mjs";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
+import { registry } from "./registry.mjs";
+
+async function readInfo(page, id, inspect) {
+  const src = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
+  const ui = readFileSync(registry + "/ui/popover.tsx", "utf8");
+  const constants = readFileSync(
+    "node_modules/@base-ui/react/popover/utils/constants.js",
+    "utf8",
+  );
+  const trigger = src.match(/<PopoverTrigger([\s\S]*?)<\/PopoverTrigger>/)?.[1];
+  const props = src.match(/<PopoverPopup([^>]+)>/)?.[1];
+  if (
+    !trigger?.includes("openOnHover") ||
+    !props?.includes("tooltipStyle") ||
+    !props.includes('side="top"') ||
+    /sideOffset|alignOffset/.test(props) ||
+    /delay=/.test(trigger)
+  )
+    throw Error("Unsupported field popover " + id);
+  const popup = page.locator("[data-slot=popover-popup]");
+  await popup.waitFor();
+  await popup.evaluate(async (n) => {
+    await Promise.all(n.getAnimations().map((a) => a.finished));
+  });
+  const n = await popup.evaluate(inspect);
+  const parts = flatten(n).filter((c) => c.text);
+  if (parts.length !== 1 || parts[0].tag !== "p")
+    throw Error("Expected one informational paragraph");
+  n.text = parts[0].text;
+  n.hint = {
+    popover: true,
+    side: "top",
+    gap: Number(ui.match(/sideOffset = (\d+)/)[1]),
+    delay: Number(constants.match(/OPEN_DELAY = (\d+)/)[1]) / 1000,
+    timeout: 0,
+  };
+  return n;
+}
 
 function flatten(n) {
   return [n, ...n.children.flatMap(flatten)];
@@ -71,6 +109,19 @@ export async function captureFields(
           const box = inputs.first(),
             buttons = main.locator("button");
           const limit = await box.evaluate((n) => n.maxLength);
+          // DOM order can differ from visual order in input-group addons.
+          // Use the browser's resolved htmlFor/wrapping association when present.
+          const targets = await main.evaluate((root) => {
+            const inputs = Array.from(
+              root.querySelectorAll(
+                "input,textarea,[data-slot=composer-input]",
+              ),
+            );
+            return Array.from(root.querySelectorAll("label"), (label) =>
+              inputs.indexOf(label.control),
+            );
+          });
+          const masked = (await box.getAttribute("type")) === "password";
           const initial = plan === "composer" ? "" : await box.inputValue();
           const group = (rows[id] = { views: [], count, plan });
           const tips = [];
@@ -240,6 +291,7 @@ export async function captureFields(
               await resize(large);
               await attachIcons(root, view);
               let editor = 0,
+                label = 0,
                 icon = 0;
               function prepare(n, opacity) {
                 const s = n.style;
@@ -253,7 +305,12 @@ export async function captureFields(
                     n.period = period;
                   }
                 }
-                if (n.tag === "label") n.editorIndex = editor;
+                if (n.tag === "label") {
+                  const control = targets[label++];
+                  n.editorIndex = control >= 0 ? control : editor;
+                  if (n.editorIndex >= count)
+                    throw Error("Unassociated label " + n.text);
+                }
                 if (
                   n.slot === "input-group-addon" &&
                   !flatten(n).some((c) => c.tag === "button")
@@ -261,6 +318,12 @@ export async function captureFields(
                   n.editorIndex = 0;
                 if (s.editor) {
                   n.editorIndex = editor++;
+                  if (masked) {
+                    s.editor.masked = true;
+                    n.unsupported.push(
+                      "visual password mask only / native selection, cursor and clipboard differ",
+                    );
+                  }
                   n.text = "";
                   if (["search", "email", "counter", "clear"].includes(plan))
                     s.editor.value = initial;
@@ -315,6 +378,13 @@ export async function captureFields(
                   await target.hover();
                   await settle(page);
                   n.hover = await target.evaluate(inspect);
+                  if (n.slot === "popover-trigger") {
+                    tips[index] ??= await readInfo(page, id, inspect);
+                    n.tip = tips[index];
+                    n.unsupported.push(
+                      "popover hover grace area, focus and transitions",
+                    );
+                  }
                   if (n.slot === "tooltip-trigger") {
                     tips[index] ??= await readTip(page, id, inspect);
                     n.tip = tips[index];

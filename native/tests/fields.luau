@@ -25,7 +25,12 @@ local function click(node)
 	task.wait(0.1)
 end
 local count, focused = 0, 0
-assert(#examples == 63)
+local popovers = {
+	["p-input-8"] = "The URL of your website",
+	["p-input-group-7"] = "Min. 8 characters",
+	["p-input-group-12"] = "We'll use this to send you notifications",
+}
+assert(#examples == 66)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -40,7 +45,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	task.wait(0.45)
 	for _, pair in examples do
 		local id = pair[1]
-		local host = gui[id]
+		local host = assert(gui:WaitForChild(id, 5), "missing host " .. id)
 		host.Visible = true
 		frame:Wait()
 		local editor = assert(host:FindFirstChildWhichIsA("TextBox", true), id)
@@ -59,6 +64,35 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			id
 		)
 		assert(editor.AbsoluteSize.X > 0 and editor.AbsoluteSize.X <= 256, id)
+		if popovers[id] then
+			local button = assert(host:FindFirstChild("Button", true), id)
+			mouse:SendMousePosition(Vector2.new(90, 400))
+			task.wait(0.12)
+			mouse:SendMousePosition(button.AbsolutePosition + button.AbsoluteSize / 2 + inset)
+			task.wait(0.1)
+			assert(not gui.Parent:FindFirstChild("CossFieldPopover"), id .. " opened early")
+			local info = assert(gui.Parent:WaitForChild("CossFieldPopover", 1), id .. " hover")
+			local label = assert(info:WaitForChild("Surface", 1))
+			assert(
+				label.Text == popovers[id]
+					and label.AbsolutePosition.Y + label.AbsoluteSize.Y == button.AbsolutePosition.Y - 4,
+				id .. " popup"
+			)
+			mouse:SendMousePosition(label.AbsolutePosition + label.AbsoluteSize / 2 + inset)
+			task.wait(0.2)
+			assert(info.Parent, id .. " lost on entering popup")
+			mouse:SendMousePosition(Vector2.new(90, 400))
+			task.wait(0.2)
+			assert(not info.Parent, id .. " hover leave")
+			click(button)
+			mouse:SendMousePosition(Vector2.new(90, 400))
+			task.wait(0.2)
+			assert(gui.Parent:FindFirstChild("CossFieldPopover"), id .. " pin")
+			click(editor)
+			assert(not gui.Parent:FindFirstChild("CossFieldPopover"), id .. " outside press")
+			editor:ReleaseFocus()
+			task.wait(0.15)
+		end
 		local disabled = table.find({
 			"p-field-3",
 			"p-input-4",
@@ -103,6 +137,14 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 					assert(
 						counter.Text == (if id == "p-input-group-24" then "14/14" else "0"),
 						id .. " " .. counter.Text
+					)
+				end
+				if id == "p-input-group-7" then
+					editor.Text = utf8.char(97, 0xe9, 0x1f642)
+					task.wait(0.1)
+					assert(
+						editor.TextTransparency == 1 and editor.Parent.Mask.Text == string.rep(utf8.char(0x2022), 3),
+						"mask"
 					)
 				end
 				editor.Text = "Testing"

@@ -355,6 +355,7 @@ export function Editor({ s, name, index }: Props) {
     [boxes, index],
   );
   const [empty, setEmpty] = React.useBinding(e.value === "");
+  const [mask, setMask] = React.useBinding("");
   const text = {
     FontFace: s.font,
     TextSize: s.px,
@@ -383,7 +384,7 @@ export function Editor({ s, name, index }: Props) {
         {...text}
         Text={e.value}
         TextColor3={s.base.fg}
-        TextTransparency={s.base.ft}
+        TextTransparency={e.masked ? 1 : s.base.ft}
         MultiLine={e.multi}
         ClearTextOnFocus={false}
         Interactable={!e.disabled}
@@ -399,9 +400,20 @@ export function Editor({ s, name, index }: Props) {
           Text: (b) => {
             change(b);
             setEmpty(b.Text === "");
+            if (e.masked)
+              setMask(string.rep(utf8.char(0x2022), utf8.len(b.Text)[0] || 0));
           },
         }}
       />
+      {e.masked && (
+        <textlabel
+          key="Mask"
+          {...text}
+          Text={mask}
+          TextColor3={s.base.fg}
+          TextTransparency={s.base.ft}
+        />
+      )}
       <textlabel
         key="Placeholder"
         {...text}

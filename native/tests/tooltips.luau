@@ -23,7 +23,7 @@ local function move(n)
 	mouse:SendMousePosition(if n then center(n) else Vector2.new(80, 460))
 end
 local function hint()
-	local layer = playerGui:FindFirstChild("CossTooltip")
+	local layer = playerGui:FindFirstChild("CossTooltip") or playerGui:FindFirstChild("CossFieldPopover")
 	return layer and layer:FindFirstChild("Surface")
 end
 local cases = {
@@ -34,6 +34,9 @@ local cases = {
 	{ "InputGroup21", "Enter your username" },
 	{ "InputGroup28", "Attach file", "Insert image" },
 	{ "InputGroup29", "Record voice message", "Send" },
+	{ "Input8", "The URL of your website" },
+	{ "InputGroup7", "Min. 8 characters" },
+	{ "InputGroup12", "We'll use this to send you notifications" },
 }
 local checked = 0
 local timing = {}
@@ -63,7 +66,9 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 			)
 		)
 		task.wait(0.15)
-		local host = gui.Canvas.Host
+		local canvas = assert(gui:WaitForChild("Canvas", 5), key .. " did not mount")
+		local host = assert(canvas:WaitForChild("Host", 2))
+		game:GetService("RunService").PreRender:Wait()
 		local buttons = {}
 		for _, node in host:GetDescendants() do
 			if node.Name == "HintAnchor" then
@@ -79,7 +84,9 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 		for i, b in buttons do
 			move(b)
 			local delayed = i == 1 or id == 7
-			if delayed then
+			if id >= 8 then
+				task.wait(0.5)
+			elseif delayed then
 				task.wait(0.28)
 				assert(not hint(), key .. " opened early")
 				task.wait(0.42)
@@ -133,7 +140,7 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 			assert(not hint(), "Click left tooltip open")
 		end
 		move(nil)
-		task.wait(0.12)
+		task.wait(if id >= 8 then 0.22 else 0.12)
 		assert(not hint(), key .. " stale hint")
 		if mode == "darkwide" and (id == 1 or id == 4) then
 			local b = buttons[1]

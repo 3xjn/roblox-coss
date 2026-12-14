@@ -11,13 +11,23 @@ if (
   !Number.isInteger(id) ||
   !Number.isInteger(index) ||
   index < 1 ||
-  index > [0, 1, 3, 3, 3, 1, 2, 2][id] ||
+  index > [0, 1, 3, 3, 3, 1, 2, 2, 1, 1, 1][id] ||
   id < 1 ||
-  id > 7
+  id > 10
 )
-  throw Error("Expected mode, example 1..7 and one-based trigger index");
+  throw Error("Expected mode, example 1..10 and one-based trigger index");
 const name =
-  id <= 4 ? "p-tooltip-" + id : "p-input-group-" + [21, 28, 29][id - 5];
+  id <= 4
+    ? "p-tooltip-" + id
+    : [
+        "p-input-group-21",
+        "p-input-group-28",
+        "p-input-group-29",
+        "p-input-8",
+        "p-input-group-7",
+        "p-input-group-12",
+      ][id - 5];
+const kind = id >= 8 ? "popover" : "tooltip";
 const folder = "dist/tooltip/" + mode + "/" + id + "-" + index;
 mkdirSync(folder, { recursive: true });
 const x = mode.endsWith("compact") ? 66 : 260;
@@ -45,10 +55,10 @@ try {
   );
   await page.addScriptTag({ content: code });
   await page
-    .locator("main [data-slot=tooltip-trigger]")
+    .locator(`main [data-slot=${kind}-trigger]`)
     .nth(index - 1)
     .hover({ timeout: 5000 });
-  const surface = page.locator("[data-slot=tooltip-popup]");
+  const surface = page.locator(`[data-slot=${kind}-popup]`);
   await surface.waitFor({ timeout: 5000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(350);

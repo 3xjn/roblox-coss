@@ -50,6 +50,9 @@ function editorPlan(ast, id) {
   if (/^p-composer-(4|7|8|9|11)$/.test(id)) return "composer";
   if (id === "p-group-2" || id === "p-input-group-8") return "copy";
   if (id === "p-group-12") return "tips";
+  // Only single-line informational popovers can use the hint surface.
+  if (["p-input-8", "p-input-group-7", "p-input-group-12"].includes(id))
+    return "tips";
   if (!/^p-(input|input-group|textarea|field|fieldset)-\d+$/.test(id)) return;
   if (id === "p-input-group-23") return "search";
   if (id === "p-input-group-19") return "format";

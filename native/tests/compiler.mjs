@@ -1968,11 +1968,45 @@ test("field examples preserve dynamic branches and upstream timing", () => {
   }
 });
 
+test("informational field popovers preserve the pinned trigger and paragraph", () => {
+  const labels = {
+    "p-input-8": "The URL of your website",
+    "p-input-group-7": "Min. 8 characters",
+    "p-input-group-12": "We'll use this to send you notifications",
+  };
+  const nodes = (n) => [n, ...n.children.flatMap(nodes)];
+  for (const groups of Object.values(
+    JSON.parse(readFileSync("dist/fields.json")),
+  )) {
+    for (const [id, text] of Object.entries(labels)) {
+      for (const view of groups[id].views) {
+        const parts = nodes(view);
+        const trigger = parts.find((n) => n.slot === "popover-trigger");
+        assert.ok(trigger.hover && trigger.press);
+        if (id === "p-input-group-12")
+          assert.equal(parts.find((n) => n.tag === "label").editorIndex, 0);
+        assert.equal(trigger.tip.text, text);
+        assert.deepEqual(trigger.tip.hint, {
+          popover: true,
+          side: "top",
+          gap: 4,
+          delay: 0.3,
+          timeout: 0,
+        });
+        assert.equal(
+          !!parts.find((n) => n.style.editor).style.editor.masked,
+          id === "p-input-group-7",
+        );
+      }
+    }
+  }
+});
+
 test("native field views follow the upstream editor plans and capture focus rings", () => {
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 63);
+  assert.equal(names.length, 66);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {

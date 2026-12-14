@@ -304,7 +304,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         if s["textAlign"] == "right" {
             out.push_str("alignRight:true,");
         }
-        write!(out,"editor:{{placeholder:{},value:{},disabled:{},readOnly:{},multi:{},hint:{},fade:{},left:{},right:{},top:{},bottom:{},line:{}}},",text_literal(&e["placeholder"]),text_literal(&e["value"]),e["disabled"],e["readOnly"],e["multi"],color(&e["hint"]),1.-(1.-alpha(&e["hint"]))*s["opacity"].as_f64().unwrap(),s["x"],s["pr"],s["y"],s["pb"],s["line"]).unwrap();
+        write!(out,"editor:{{placeholder:{},value:{},masked:{},disabled:{},readOnly:{},multi:{},hint:{},fade:{},left:{},right:{},top:{},bottom:{},line:{}}},",text_literal(&e["placeholder"]),text_literal(&e["value"]),e["masked"]==true,e["disabled"],e["readOnly"],e["multi"],color(&e["hint"]),1.-(1.-alpha(&e["hint"]))*s["opacity"].as_f64().unwrap(),s["x"],s["pr"],s["y"],s["pb"],s["line"]).unwrap();
     }
     if let Some(id) = mask {
         if s.get("layers").is_some() {

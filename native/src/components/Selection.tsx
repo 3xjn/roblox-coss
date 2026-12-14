@@ -9,7 +9,13 @@ interface Paint {
   ft: number;
 }
 export interface Rule {
-  hint?: { side: "top" | "right"; gap: number; delay: number; timeout: number };
+  hint?: {
+    popover?: boolean;
+    side: "top" | "right";
+    gap: number;
+    delay: number;
+    timeout: number;
+  };
   motionY?: number;
   rowHover?: { color: Color3; fade: number };
   rowSelected?: Color3;
@@ -118,6 +124,7 @@ export interface Rule {
     value: string;
     disabled: boolean;
     readOnly: boolean;
+    masked?: boolean;
     multi: boolean;
     hint: Color3;
     fade: number;
@@ -333,7 +340,99 @@ export function anchorPosition(
   y = math.clamp(y, margin, math.max(margin, screen.Y - h - margin));
   return UDim2.fromOffset(math.round(x), math.round(y));
 }
+// Hover opens a field popover temporarily. Activation pins it until a second
+// activation, outside press or Escape. Only watch global input while visible.
+function bindInfo(
+  button: GuiButton,
+  delay: number,
+  surface: React.RefObject<TextLabel>,
+  show: (button?: GuiButton) => void,
+) {
+  const input = game.GetService("UserInputService");
+  let timer: thread | undefined;
+  let outside: RBXScriptConnection | undefined;
+  let pinned = false;
+  const listeners: RBXScriptConnection[] = [];
+  function clearTimer() {
+    if (timer) {
+      task.cancel(timer);
+      timer = undefined;
+    }
+  }
+  function close() {
+    clearTimer();
+    pinned = false;
+    outside?.Disconnect();
+    outside = undefined;
+    show(undefined);
+  }
+  function open() {
+    timer = undefined;
+    if (outside) return;
+    show(button);
+    outside = input.InputBegan.Connect((key) => {
+      if (key.KeyCode === Enum.KeyCode.Escape) {
+        close();
+        return;
+      }
+      if (
+        key.UserInputType !== Enum.UserInputType.MouseButton1 &&
+        key.UserInputType !== Enum.UserInputType.Touch
+      )
+        return;
+      // InputObject.Position and AbsolutePosition already share the GUI origin.
+      const point = new Vector2(key.Position.X, key.Position.Y);
+      function inside(node?: GuiObject) {
+        if (!node) return false;
+        const offset = point.sub(node.AbsolutePosition);
+        return (
+          offset.X >= 0 &&
+          offset.Y >= 0 &&
+          offset.X < node.AbsoluteSize.X &&
+          offset.Y < node.AbsoluteSize.Y
+        );
+      }
+      if (!inside(button) && !inside(surface.current)) close();
+    });
+  }
+  function leave() {
+    if (pinned) return;
+    clearTimer();
+    if (outside)
+      timer = task.delay(0.1, () => {
+        timer = undefined;
+        close();
+      });
+  }
+  listeners.push(
+    button.MouseEnter.Connect(() => {
+      clearTimer();
+      if (!outside) timer = task.delay(delay, open);
+    }),
+    button.MouseLeave.Connect(leave),
+    button.Activated.Connect(() => {
+      if (pinned) {
+        close();
+        return;
+      }
+      clearTimer();
+      pinned = true;
+      open();
+    }),
+    button.GetPropertyChangedSignal("AbsolutePosition").Connect(close),
+  );
+  return {
+    enter: clearTimer,
+    leave,
+    disconnect: () => {
+      for (const connection of listeners) connection.Disconnect();
+      close();
+    },
+  };
+}
 export function Hint({ s }: { s: Rule }) {
+  const surface = React.useRef<TextLabel>();
+  const info = React.useRef<ReturnType<typeof bindInfo>>();
   const marker = React.useRef<Frame>();
   const clock = React.useContext(Warm);
   const active = React.useContext(PageActive);
@@ -342,6 +441,14 @@ export function Hint({ s }: { s: Rule }) {
   React.useLayoutEffect(() => {
     const button = marker.current?.Parent;
     if (!active || !button?.IsA("GuiButton")) return;
+    if (spec.popover) {
+      const binding = bindInfo(button, spec.delay, surface, show);
+      info.current = binding;
+      return () => {
+        binding.disconnect();
+        info.current = undefined;
+      };
+    }
     let pending: thread | undefined;
     let opened = false;
     let escape: RBXScriptConnection | undefined;
@@ -396,7 +503,7 @@ export function Hint({ s }: { s: Rule }) {
     const position = anchorPosition(button, s, spec);
     return createPortal(
       <screengui
-        key="CossTooltip"
+        key={spec.popover ? "CossFieldPopover" : "CossTooltip"}
         DisplayOrder={110}
         ResetOnSpawn={false}
         ScreenInsets={Enum.ScreenInsets.None}
@@ -404,6 +511,16 @@ export function Hint({ s }: { s: Rule }) {
       >
         <textlabel
           key="Surface"
+          ref={surface}
+          Active={spec.popover}
+          Event={
+            spec.popover
+              ? {
+                  MouseEnter: () => info.current?.enter(),
+                  MouseLeave: () => info.current?.leave(),
+                }
+              : undefined
+          }
           {...colors(s)}
           {...label(s)}
           Size={s.size}

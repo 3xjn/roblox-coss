@@ -71,7 +71,11 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/date-pickers.lua
 for selection, navigation, dismissal and reopening. Use `node tools/tab-grid.mjs all date-pickers`
 for closed trigger comparisons.
 
-The Calendars section compiles upstream examples 1–3, 6–13, 15–18 and 20–23.
+The Calendars section compiles upstream examples 1–3, 5–18 and 20–23.
+Calendars 5 and 14 share the standalone Select renderer and its virtualized list.
+The build measures both triggers, the selected row alignment, option styles and
+scroll arrows. Calendar 14 omits navigation arrows and ends in December of the
+current year.
 Calendar 6, Calendar 13 and Date Picker 3 compile searchable captions. The
 combobox shares list virtualization and keyboard handling with the standalone
 examples. The build captures the month names, editor, popup and empty states.

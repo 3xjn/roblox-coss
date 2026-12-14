@@ -317,8 +317,10 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     1: [0],
     2: [0],
     3: [0, 7],
+    5: [0],
     6: [0],
     13: [0],
+    14: [0],
     7: [],
     8: [-17, 2, 6, 8],
     9: [0],
@@ -391,6 +393,31 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
           [0, 1, 3, 7],
         );
         assert.equal(g.panel.x === 0, compact);
+      }
+    }
+    for (const n of [5, 14]) {
+      const { arrows, caption: c } = entries["p-calendar-" + n];
+      assert.equal(arrows.length, n === 5 ? 2 : 0);
+      assert.equal(c.spec.start, n === 5 ? 1930 * 12 : 1980 * 12 + 6);
+      assert.equal(c.spec.end, n === 5 ? 2030 * 12 + 11 : undefined);
+      assert.equal(c.spec.throughDecember, n === 14);
+      assert.equal(c.spec.months.length, 12);
+      for (const key of ["month", "year"]) {
+        const s = c[key];
+        assert.equal(s.value.text, key === "year" ? "2026" : "Dec");
+        assert.ok(c.spec[key].align);
+        assert.ok(
+          s.icon.runs.length &&
+            s.mark.runs.length &&
+            s.upIcon.runs.length &&
+            s.downIcon.runs.length,
+        );
+        assert.ok(s.hot.style.bg[3] > s.row.style.bg[3]);
+        assert.equal(
+          s.panel.style.height,
+          2 * (s.panel.style.border + s.row.y) +
+            (key === "month" ? 12 : n === 5 ? 101 : 47) * s.row.style.height,
+        );
       }
     }
     for (const id of ["p-calendar-6", "p-calendar-13", "p-date-picker-3"]) {

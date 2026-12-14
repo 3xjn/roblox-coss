@@ -328,13 +328,13 @@ function decorations(button) {
       getComputedStyle(button).textDecorationLine.includes("line-through"),
   };
 }
-async function measure(page, id, inspect, attachIcons) {
+async function measure(page, id, inspect, attachIcons, source) {
   const cal = page.locator("[data-slot=calendar]");
   const view = await cal.evaluate(inspect);
   geometry(view, view, view.bounds, view.bounds);
   await attachIcons(cal, view);
   const nav = flat(view).find((n) => n.tag === "nav");
-  const arrows = flat(nav).filter((n) => n.tag === "button");
+  const arrows = (nav ? flat(nav) : []).filter((n) => n.tag === "button");
   for (const [i, n] of arrows.entries()) {
     relative(n, view);
     const el = page.locator("nav button").nth(i);
@@ -346,7 +346,11 @@ async function measure(page, id, inspect, attachIcons) {
   const months = view.children[0].children.filter((n) => n.tag !== "nav");
   const week = flat(months[0]).filter((n) => n.tag === "tr");
   const heads = week[0].children.filter((n) => n.text);
-  if (week.length !== 7 || heads.length !== 7 || arrows.length !== 2)
+  if (
+    week.length !== 7 ||
+    heads.length !== 7 ||
+    arrows.length !== (source.includes("hideNavigation") ? 0 : 2)
+  )
     throw Error("Unsupported calendar structure");
   const origin = relative(
     week[1].children.find((n) => n.tag === "td"),
@@ -692,7 +696,7 @@ export async function captureCalendars(
 ) {
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
-      /^p-calendar-(1|2|3|6|13|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(
+      /^p-calendar-(1|2|3|5|6|13|14|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(
         id,
       ) || /^p-date-picker-(1|2|3|4|5|6|7|8|9)$/.test(id),
   );
@@ -794,7 +798,7 @@ export async function captureCalendars(
             selectsToday,
             ...spec,
             ...presets,
-            ...(await measure(page, id, inspect, attachIcons)),
+            ...(await measure(page, id, inspect, attachIcons, source)),
           });
           if (row.caption) {
             row.title.unsupported.push(
@@ -810,7 +814,13 @@ export async function captureCalendars(
             await page.setViewportSize({ width: 700, height: 1240 });
             await page.evaluate((id) => window.show(id, id + "-medium"), id);
             await settle(page);
-            const medium = await measure(page, id, inspect, attachIcons);
+            const medium = await measure(
+              page,
+              id,
+              inspect,
+              attachIcons,
+              source,
+            );
             row.medium = medium.geometry;
             row.medium.arrows = medium.arrows.map((n) => [n.x[1], n.y]);
             await page.setViewportSize({ width, height: 1240 });

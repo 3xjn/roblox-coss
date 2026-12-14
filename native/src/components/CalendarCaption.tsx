@@ -1,4 +1,5 @@
 import React from "@rbxts/react";
+import { NativeSelect } from "./NativeSelect";
 import { Completion } from "./Completion";
 import { colors, Decor, Glyph, label, Rule } from "./Selection";
 
@@ -9,12 +10,15 @@ type SearchLayout = {
   pad: number;
   gutter: number;
 };
+type SelectLayout = { align: boolean };
+type Layout = SearchLayout | SelectLayout;
 export type CaptionPlan = {
   start: number;
   end?: number;
   months?: string[];
-  month?: SearchLayout;
-  year: SearchLayout;
+  throughDecember?: boolean;
+  month?: Layout;
+  year: Layout;
 };
 type SearchRules = Record<
   | "normal"
@@ -30,25 +34,66 @@ type SearchRules = Record<
   | "empty",
   Rule
 >;
+type SelectRules = Record<
+  | "normal"
+  | "value"
+  | "icon"
+  | "panel"
+  | "row"
+  | "line"
+  | "mark"
+  | "up"
+  | "down"
+  | "upIcon"
+  | "downIcon",
+  Rule
+>;
 export type CaptionRules = {
   label?: Rule;
-  month?: SearchRules;
-  year: SearchRules;
+  month?: SearchRules | SelectRules;
+  year: SearchRules | SelectRules;
 };
 
-function Search({
+function Control({
   rules: r,
   layout,
   choices,
   initial,
   choose,
 }: {
-  rules: SearchRules;
-  layout: SearchLayout;
+  rules: SearchRules | SelectRules;
+  layout: Layout;
   choices: string[];
   initial: string;
   choose: (index: number) => void;
 }) {
+  if ("value" in r && "align" in layout) {
+    const panel = r.panel;
+    const height =
+      2 * (panel.border + r.row.pos.Y.Offset) +
+      choices.size() * r.row.size.Y.Offset;
+    return (
+      <NativeSelect
+        trigger={r.normal}
+        initial={[]}
+        value={choices.indexOf(initial)}
+        onValueChange={choose}
+        options={choices}
+        optionText={r.line}
+        disabled={false}
+        decor={<></>}
+        caption={() => <Glyph s={r.icon} />}
+        dynamic={r.value}
+        rows={[{ s: r.row, disabled: false, label: "", body: () => <></> }]}
+        panel={{ ...panel, size: new UDim2(panel.size.X, new UDim(0, height)) }}
+        align={layout.align}
+        mark={<Glyph s={r.mark} />}
+        up={{ box: r.up, icon: () => <Glyph s={r.upIcon} /> }}
+        down={{ box: r.down, icon: () => <Glyph s={r.downIcon} /> }}
+      />
+    );
+  }
+  if (!("field" in r) || !("cap" in layout)) error("Invalid calendar dropdown");
   return (
     <Completion
       key={initial}
@@ -103,14 +148,16 @@ export function CalendarCaption({
   }, [first, last]);
   const months = React.useMemo(
     () =>
-      plan.months?.filter(
-        (_, index) =>
-          year * 12 + index >= plan.start && year * 12 + index <= lastMonth,
-      ),
+      plan.throughDecember
+        ? plan.months
+        : plan.months?.filter(
+            (_, index) =>
+              year * 12 + index >= plan.start && year * 12 + index <= lastMonth,
+          ),
     [year, plan, lastMonth],
   );
   const s = rules.label;
-  const offset = math.max(0, plan.start - year * 12);
+  const offset = plan.throughDecember ? 0 : math.max(0, plan.start - year * 12);
   return (
     <>
       {s ? (
@@ -129,16 +176,16 @@ export function CalendarCaption({
           <Decor s={s} />
         </textlabel>
       ) : (
-        <Search
+        <Control
           key="Month"
           rules={rules.month!}
           layout={plan.month!}
           choices={months!}
           initial={plan.months![month % 12]}
-          choose={(i) => navigate(year * 12 + offset + i)}
+          choose={(i) => navigate(math.max(plan.start, year * 12 + offset + i))}
         />
       )}
-      <Search
+      <Control
         key="Year"
         rules={rules.year}
         layout={plan.year}

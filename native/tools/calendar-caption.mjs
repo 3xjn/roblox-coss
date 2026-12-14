@@ -1,5 +1,111 @@
 import { settle } from "./browser.mjs";
 
+import { measureOptions } from "./selects.mjs";
+
+async function selectCaption(page, calendar, start, end, inspect, attachIcons) {
+  const read = async (el) => {
+    const n = await el.evaluate(inspect);
+    await attachIcons(el, n);
+    return n;
+  };
+  const spec = {
+    start: +start[1] * 12 + +start[2],
+    end: end ? +end[1] * 12 + +end[2] : undefined,
+    throughDecember: !end,
+  };
+  const result = { spec };
+  const triggers = calendar.locator("[data-slot=select-trigger]");
+  if ((await triggers.count()) !== 2)
+    throw Error("Expected two calendar selects");
+  // Leave room for Base UI to align the selected option with its trigger.
+  const main = page.locator("main");
+  const css = await main.evaluate((n) => {
+    const old = n.style.cssText;
+    n.style.padding = "180px 0 0 48px";
+    return old;
+  });
+  const base = await calendar.evaluate(inspect);
+  const month = base.children[0].children.find((n) => n.tag !== "nav");
+  const slot = (name) =>
+    page.locator("[data-slot=select-" + name + "]:visible");
+  for (const [i, trigger] of (await triggers.all()).entries()) {
+    const key = i ? "year" : "month";
+    const raw = await read(trigger);
+    const value = part(raw.children[0], raw);
+    const icon = part(raw.children[1].children[0], raw);
+    icon.style.opacity *= raw.children[1].style.opacity;
+    const viewport = page.viewportSize();
+    if (i) await page.setViewportSize({ ...viewport, height: 560 });
+    await trigger.click();
+    await slot("list").waitFor();
+    await settle(page);
+    const g = { rows: [] };
+    const list = slot("list");
+    const rows = await measureOptions(g, raw, list, read, slot("positioner"));
+    const labels = rows.map((n) => n.label);
+    const current = rows[g.initial[0]];
+    if (
+      !current ||
+      current.label !== value.text ||
+      !rows.every(
+        (n) =>
+          n.style.height === current.style.height &&
+          n.children[0].text === n.label,
+      )
+    )
+      throw Error("Unexpected calendar options");
+    if (!i) {
+      if (labels.length !== 12) throw Error("Unexpected months");
+      spec.months = labels;
+    } else {
+      const first = Math.floor(spec.start / 12),
+        last = end
+          ? +end[1]
+          : await page.evaluate(() => new Date().getFullYear());
+      if (
+        labels.length !== last - first + 1 ||
+        labels.some((v, j) => +v !== first + j)
+      )
+        throw Error("Unexpected calendar years");
+    }
+    const row = { ...rows[0], children: [] };
+    spec[key] = { align: g.align };
+    result[key] = {
+      normal: part(raw, month),
+      value,
+      icon,
+      panel: g.panel,
+      row,
+      hot: part(g.hot),
+      line: part(rows[0].children[0], rows[0]),
+      mark: part(g.mark.children[0], current),
+    };
+    if (i) {
+      await list.evaluate((n) => (n.scrollTop = n.scrollHeight / 2));
+      await settle(page);
+      for (const direction of ["up", "down"]) {
+        const arrow = await read(slot("scroll-" + direction + "-arrow"));
+        const glyph = part(arrow.children[0], arrow);
+        glyph.x = [0.5, glyph.x[1] - arrow.bounds[2] / 2];
+        for (const control of [result.month, result.year]) {
+          control[direction] = part(arrow);
+          control[direction + "Icon"] = glyph;
+        }
+      }
+    }
+    await page.keyboard.press("Escape");
+    await page.mouse.move(1, 1200);
+    await settle(page);
+    await slot("list").waitFor({ state: "hidden", timeout: 2000 });
+    if (i) await page.setViewportSize(viewport);
+  }
+  await main.evaluate((n, old) => {
+    n.style.cssText = old;
+    window.scrollTo(0, 0);
+  }, css);
+  return result;
+}
+
 function part(node, origin = node) {
   const [x, y, w] = node.bounds;
   return {
@@ -18,6 +124,8 @@ export async function captureCaption(page, source, inspect, attachIcons) {
   const yearOnly = source.includes('captionLayout="dropdown-years"');
   const start = source.match(/startMonth=\{new Date\((\d+), (\d+)\)\}/);
   const end = source.match(/endMonth=\{new Date\((\d+), (\d+)\)\}/);
+  if (start && source.includes("<SelectTrigger"))
+    return selectCaption(page, calendar, start, end, inspect, attachIcons);
   if (
     !start ||
     (!end && !source.includes("endMonth={new Date()}")) ||

@@ -72,7 +72,30 @@ local function chooseCaption(parent, from, to)
 	assert(not overlay.Parent, "caption list stayed open")
 	return editorWithText(parent, to)
 end
-assert(#demos == 19)
+local function chooseSelect(parent, from, to, first, expected)
+	for _, node in parent:GetDescendants() do
+		if node:IsA("TextLabel") and node.Text == from and node.Parent.Name == "Trigger" then
+			local trigger = node.Parent
+			tap(trigger)
+			local overlay = assert(gui.Parent:WaitForChild("CossOverlay", 2), "missing Select popup")
+			if first then
+				find(overlay, "Items").CanvasPosition = Vector2.zero
+				task.wait(0.12)
+			end
+			for _, option in overlay:GetDescendants() do
+				if option:IsA("TextLabel") and option.Text == to then
+					tap(option.Parent)
+					assert(not overlay.Parent, "Select popup stayed open")
+					assert(find(trigger, "Value").Text == (expected or to), "Select value didn't update")
+					return
+				end
+			end
+			error("missing Select option " .. to)
+		end
+	end
+	error("missing Select trigger " .. from)
+end
+assert(#demos == 21)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -97,6 +120,21 @@ for _, viewport in { 1024, 390, 700 } do
 			task.wait(0.19)
 			local host = gui:WaitForChild("Host", 3)
 			local month = find(host, "Month1")
+			if no == 5 or no == 14 then
+				chooseSelect(month, "Dec", "Nov")
+				chooseSelect(month, "2026", "2025")
+				assert(find(month, "Cell7").Text == "1", id .. " November 2025")
+				if no == 14 then
+					chooseSelect(month, "2025", "1980", true)
+					chooseSelect(month, "Nov", "Jan", true, "Jul")
+					assert(not host:FindFirstChild("Previous", true) and not host:FindFirstChild("Next", true))
+				else
+					tap(find(host, "Next"))
+					chooseSelect(month, "Dec", "Nov")
+				end
+				checks += 1
+				continue
+			end
 			if no == 6 or no == 13 then
 				chooseCaption(month, "2026", "2030")
 				assert(not find(host, "Next").Interactable, id .. " upper limit")

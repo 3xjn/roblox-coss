@@ -97,7 +97,7 @@ impl Sheet {
                     let row_text = self.slot(&[&g["rows"][0]["children"][0]], &[]);
                     write!(
                         self.jsx,
-                        "zones={{{}}} zoneText={{p[{row_text}][0]}} ",
+                        "options={{{}}} optionText={{p[{row_text}][0]}} ",
                         text_literal(&g["zones"])
                     )
                     .unwrap();

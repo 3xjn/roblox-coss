@@ -53,8 +53,8 @@ interface Props {
   mark?: React.Element;
   dynamic?: Rule;
   summaries?: string[];
-  zones?: string[];
-  zoneText?: Rule;
+  options?: string[];
+  optionText?: Rule;
   form?: Form;
 }
 const input = game.GetService("UserInputService");
@@ -73,7 +73,7 @@ function Value({ s, text }: { s: Rule; text: string }) {
   );
 }
 export function NativeSelect(props: Props) {
-  const { order, trigger, disabled, initial, rows, summaries, form, zones } =
+  const { order, trigger, disabled, initial, rows, summaries, form, options } =
     props;
   const [localSelection, update] = React.useState(initial);
   const selected = props.value !== undefined ? [props.value] : localSelection;
@@ -92,7 +92,7 @@ export function NativeSelect(props: Props) {
     ? selected.isEmpty()
       ? summaries[0]
       : summaries[first * rows!.size() + selected.size()]
-    : zones?.[first];
+    : options?.[first];
   function pick(i: number) {
     if (summaries) {
       update((old) =>
@@ -196,25 +196,25 @@ interface Open {
 function Options({ config, selected, anchor, pick, close }: Open) {
   const rows = config.rows!,
     panel = config.panel!,
-    zones = config.zones;
-  const count = zones?.size() ?? rows.size();
+    options = config.options;
+  const count = options?.size() ?? rows.size();
   const height = rows[0].s.size.Y.Offset;
-  const row = (i: number) => (zones ? rows[0] : rows[i]);
+  const row = (i: number) => (options ? rows[0] : rows[i]);
   const wraps = panel.wrappedRows;
   const rowHeight = (i: number) =>
     wraps?.find((w) => w.index === i)?.height ?? row(i).s.size.Y.Offset;
   const originY = rows[0].s.pos.Y.Offset;
   const offsets = React.useMemo(() => {
     const result: number[] = [];
-    if (!zones) return result;
+    if (!options) return result;
     let y = originY;
     for (let i = 0; i < count; i++) {
       result.push(y);
       y += rowHeight(i);
     }
     return result;
-  }, [zones, count, height, originY, wraps]);
-  const top = (i: number) => (zones ? offsets[i] : row(i).s.pos.Y.Offset);
+  }, [options, count, height, originY, wraps]);
+  const top = (i: number) => (options ? offsets[i] : row(i).s.pos.Y.Offset);
   const [start] = React.useState(selected[0] ?? 0);
   const [cursor, highlight] = React.useBinding(start);
   const list = React.useRef<ScrollingFrame>();
@@ -327,8 +327,8 @@ function Options({ config, selected, anchor, pick, close }: Open) {
     );
   }
   const [windowStart, move] = React.useState(firstVisible(offsets, offset));
-  const first = zones ? windowStart : 0;
-  const last = zones
+  const first = options ? windowStart : 0;
+  const last = options
     ? math.min(count, first + math.ceil(viewport / height) + 5)
     : count;
   React.useLayoutEffect(() => {
@@ -407,7 +407,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
           const i = (current + k) % count;
           if (
             !row(i).disabled &&
-            (zones?.[i] ?? row(i).label)
+            (options?.[i] ?? row(i).label)
               .lower()
               .sub(1, prefix.current.size()) === prefix.current
           ) {
@@ -453,7 +453,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
         {selected.includes(index) && config.mark}
         {wrapped ? (
           wrapped.lines.map((text, j) => {
-            const line = config.zoneText!;
+            const line = config.optionText!;
             const dy = (wrapped.height - height) / (wrapped.lines.size() - 1);
             return (
               <Value
@@ -463,8 +463,8 @@ function Options({ config, selected, anchor, pick, close }: Open) {
               />
             );
           })
-        ) : zones ? (
-          <Value s={config.zoneText!} text={zones[index]} />
+        ) : options ? (
+          <Value s={config.optionText!} text={options[index]} />
         ) : (
           option.body()
         )}
@@ -509,7 +509,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
           Change={{
             CanvasPosition: (n) => {
               scrollTo(n.CanvasPosition.Y);
-              if (zones) move(firstVisible(offsets, n.CanvasPosition.Y));
+              if (options) move(firstVisible(offsets, n.CanvasPosition.Y));
             },
           }}
         >

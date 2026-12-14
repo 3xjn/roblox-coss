@@ -633,7 +633,11 @@ export function DateGrid({
     );
   }, [fixed]);
   const panel = plan.panel;
-  const lastMonth = plan.caption?.end ?? monthOf(today);
+  const lastMonth =
+    plan.caption?.end ??
+    (plan.caption?.throughDecember
+      ? math.floor(monthOf(today) / 12) * 12 + 11
+      : monthOf(today));
   const [lineX, lineY, lineW, lineH] = panel?.divider.box ?? [];
   const [month, navigate] = React.useState(() =>
     plan.caption
@@ -726,34 +730,38 @@ export function DateGrid({
           }}
         />
       )}
-      <ArrowButton
-        name="Previous"
-        disabled={plan.caption !== undefined && month <= plan.caption.start}
-        arrow={arrows[0]}
-        position={
-          panel
-            ? [
-                panel.x + arrows[0].button.pos.X.Offset,
-                panel.y + arrows[0].button.pos.Y.Offset,
-              ]
-            : g.arrows?.[0]
-        }
-        go={() => navigate(month - count)}
-      />
-      <ArrowButton
-        name="Next"
-        disabled={plan.caption !== undefined && month >= lastMonth}
-        arrow={arrows[1]}
-        position={
-          panel
-            ? [
-                panel.x + arrows[1].button.pos.X.Offset,
-                panel.y + arrows[1].button.pos.Y.Offset,
-              ]
-            : g.arrows?.[1]
-        }
-        go={() => navigate(month + count)}
-      />
+      {arrows[0] ? (
+        <ArrowButton
+          name="Previous"
+          disabled={plan.caption !== undefined && month <= plan.caption.start}
+          arrow={arrows[0]}
+          position={
+            panel
+              ? [
+                  panel.x + arrows[0].button.pos.X.Offset,
+                  panel.y + arrows[0].button.pos.Y.Offset,
+                ]
+              : g.arrows?.[0]
+          }
+          go={() => navigate(month - count)}
+        />
+      ) : undefined}
+      {arrows[1] ? (
+        <ArrowButton
+          name="Next"
+          disabled={plan.caption !== undefined && month >= lastMonth}
+          arrow={arrows[1]}
+          position={
+            panel
+              ? [
+                  panel.x + arrows[1].button.pos.X.Offset,
+                  panel.y + arrows[1].button.pos.Y.Offset,
+                ]
+              : g.arrows?.[1]
+          }
+          go={() => navigate(month + count)}
+        />
+      ) : undefined}
       {g.origins.map(([x, y], m) => {
         const start = firstDay(month + m),
           after = firstDay(month + m + 1),

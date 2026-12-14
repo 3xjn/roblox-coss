@@ -562,7 +562,10 @@ export async function captureAutocomplete(
                 );
               }, fruits[0]);
             }
-            await page.keyboard.press("Escape");
+            // Escape can clear a closed single-select after the click.
+            // Move focus to the real submit button before validating the form.
+            if (combo) await submit.focus();
+            else await page.keyboard.press("Escape");
             await settle(page);
             await page.evaluate(() => {
               const timer = window.setTimeout;
@@ -578,7 +581,9 @@ export async function captureAutocomplete(
               window.alert = (s) => (window.message = s);
             });
             // Use the real submit handler, including form validation.
-            await submit.evaluate((button) => button.click());
+            await submit.evaluate((button) =>
+              button.form.requestSubmit(button),
+            );
             await settle(page);
             spec.period = await submit.locator("svg").evaluate((n) => {
               const a = n.getAnimations()[0];

@@ -18,6 +18,34 @@ local frame = game:GetService("RunService").PreRender
 -- REFERENCE
 local checks = 0
 local clicks = 0
+local submissions = 0
+local result
+local form = require(r.Coss.Selection).FormResult
+local messages = {
+	["p-checkbox-5"] = { "Terms: yes", "Terms: null" },
+	["p-switch-5"] = { "Marketing emails: on", "Marketing emails: null" },
+}
+local function submit(host)
+	result = nil
+	local button = assert(host:FindFirstChild("Submit", true))
+	local point = button.AbsolutePosition + button.AbsoluteSize / 2 + inset
+	mouse:SendMousePosition(point)
+	frame:Wait()
+	mouse:SendMouseButton(point, Enum.UserInputType.MouseButton1, true, 0)
+	frame:Wait()
+	mouse:SendMouseButton(point, Enum.UserInputType.MouseButton1, false, 0)
+	task.wait(0.1)
+	assert(not button.Interactable and button:FindFirstChild("Icon", true), host.Name .. " loading")
+	return button
+end
+local function expectResult(button, expected)
+	local deadline = os.clock() + 2
+	repeat
+		frame:Wait()
+	until (result and button.Interactable) or os.clock() >= deadline
+	assert(result == expected and button.Interactable, expected .. " got " .. tostring(result))
+	submissions += 1
+end
 
 local function sorted(host, slot)
 	local list = {}
@@ -52,7 +80,11 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		hosts[pair[1]] = e(
 			"Frame",
 			{ Position = UDim2.fromOffset(110, 110), Size = UDim2.fromOffset(width, 250), Visible = false },
-			{ [mode] = e(pair[2]) }
+			{ [mode] = e(form.Provider, {
+				value = function(v)
+					result = v
+				end,
+			}, { e(pair[2]) }) }
 		)
 	end
 	root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = width }, hosts))
@@ -112,6 +144,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		end
 		for i, meta in ref.info do
 			check(i, 1)
+			local pending = if messages[id] then submit(host) else nil
 			local hit = hits[if #controls == 1 then #hits else i]
 			assert(hit and hit.Interactable ~= meta.disabled, id .. " label disabled")
 			local p = hit.AbsolutePosition + hit.AbsoluteSize / 2 + inset
@@ -130,6 +163,11 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, false, 0)
 			clicks += 1
 			still()
+			if pending then
+				-- The first result must refer to the state when the form was submitted.
+				expectResult(pending, messages[id][1])
+				expectResult(submit(host), messages[id][2])
+			end
 			for j in ref.info do
 				check(j, if j <= i and not ref.info[j].disabled then 2 else 1)
 			end
@@ -139,4 +177,5 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 end
 root:unmount()
 gui:Destroy()
-return { checks = checks, clicks = clicks }
+assert(submissions == 16)
+return { checks = checks, clicks = clicks, submissions = submissions }

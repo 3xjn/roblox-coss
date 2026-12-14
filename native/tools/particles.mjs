@@ -1,5 +1,6 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
+import { captureCache } from "./capture-cache.mjs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { captureAutocomplete } from "./autocomplete.mjs";
 import { captureSelects } from "./selects.mjs";
@@ -872,146 +873,45 @@ export async function captureParticles(browser, faces, inventory) {
   return result;
 }
 export async function particles(browser, faces, inventory) {
-  const result = await captureParticles(browser, faces, inventory);
-  const actions = await captureActions(
+  const cache = captureCache(
     browser,
     faces,
     inventory,
-    inspect,
-    attachIcons,
+    process.argv.includes("--reuse-captures"),
   );
-  const completions = await captureAutocomplete(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const combos = await captureAutocomplete(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-    "combobox",
-  );
+  const run = (name, driver, ...args) =>
+    cache.run(name, () =>
+      driver(browser, faces, inventory, inspect, attachIcons, ...args),
+    );
+  const result = await cache.run("particles", async () => {
+    const data = await captureParticles(browser, faces, inventory);
+    writeFileSync("dist/particles.json", JSON.stringify(data, null, 2));
+    return data;
+  });
+  const actions = await run("actions", captureActions);
+  const completions = await run("autocomplete", captureAutocomplete);
+  const combos = await run("combobox", captureAutocomplete, "combobox");
+  const selects = await run("selects", captureSelects);
+  const commands = await run("commands", captureCommands);
+  const content = await run("content", captureContent);
+  const flights = await run("flights", captureFlights);
+  const gauges = await run("gauges", captureGauges);
+  const sliders = await run("sliders", captureSliders);
+  const checks = await run("check-groups", captureChecks);
+  const radios = await run("radios", captureRadios);
+  const groups = await run("toggle-groups", captureGroups);
+  const binary = await run("binary", captureBinary);
+  const disclosures = await run("disclosures", captureDisclosures);
+  const routes = await run("routes", captureRoutes);
+  const joined = await run("joined", captureJoined);
+  const numbers = await run("numbers", captureNumbers);
+  const otp = await run("otp", captureOTP);
+  const cards = await run("cards", captureCards);
+  const fields = await run("fields", captureFields);
+  const selections = await run("tabs", captureTabs);
   for (const mode of Object.keys(completions))
     Object.assign(completions[mode], combos[mode]);
-  const selects = await captureSelects(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const commands = await captureCommands(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const content = await captureContent(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const flights = await captureFlights(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const gauges = await captureGauges(browser, faces, inventory, inspect);
-  const sliders = await captureSliders(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const checks = await captureChecks(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const radios = await captureRadios(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const groups = await captureGroups(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const binary = await captureBinary(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const disclosures = await captureDisclosures(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const routes = await captureRoutes(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const joined = await captureJoined(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const numbers = await captureNumbers(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const otp = await captureOTP(browser, faces, inventory, inspect);
-  const cards = await captureCards(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const fields = await captureFields(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  const selections = await captureTabs(
-    browser,
-    faces,
-    inventory,
-    inspect,
-    attachIcons,
-  );
-  writeFileSync("dist/particles.json", JSON.stringify(result, null, 2));
+  console.log("Reused captures:", cache.hits.length, cache.hits.join(", "));
   const report = { revision: inventory.revision, examples: {} };
   for (const name of Object.keys(inventory.examples)) {
     const modes = Object.keys(result).filter(

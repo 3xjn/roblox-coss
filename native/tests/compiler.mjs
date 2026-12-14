@@ -962,7 +962,23 @@ test("binary controls retain independent states and measured breakpoints", () =>
   const groups = JSON.parse(readFileSync("dist/binary.json"));
   assert.equal(Object.keys(groups).length, 4);
   for (const mode of Object.values(groups)) {
-    assert.equal(Object.keys(mode).length, 18);
+    assert.equal(Object.keys(mode).length, 20);
+    for (const [id, messages] of Object.entries({
+      "p-checkbox-5": ["Terms: yes", "Terms: null"],
+      "p-switch-5": ["Marketing emails: on", "Marketing emails: null"],
+    })) {
+      assert.equal(mode[id].info[0].checked, true);
+      for (const [i, state] of mode[id].states.entries()) {
+        for (const layout of state.layouts) {
+          const button = layout.children.at(-1);
+          assert.equal(button.submit.result, messages[i]);
+          assert.equal(button.submit.delay, 0.8);
+          assert.ok(button.submit.busy.disabled);
+          assert.ok(button.submit.busy.children.some((n) => n.runs?.length));
+          assert.deepEqual(button.submit.busy.w, button.w);
+        }
+      }
+    }
     for (const [id, { states, widths, info }] of Object.entries(mode)) {
       assert.equal(states.length, info[0].disabled ? 1 : 2);
       assert.equal(info.length, id === "p-toggle-7" ? 3 : 1);

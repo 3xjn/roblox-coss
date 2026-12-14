@@ -1,3 +1,4 @@
+import { captureSubmit } from "./radios.mjs";
 import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
@@ -88,7 +89,15 @@ export async function captureBinary(
       wrapsField(inventory, id, "checkbox") ||
       (/^p-(toggle|switch|checkbox)-\d+$/.test(id) &&
         inventory.examples[id].components.every((c) =>
-          ["toggle", "switch", "checkbox", "label"].includes(c),
+          [
+            "toggle",
+            "switch",
+            "checkbox",
+            "label",
+            "field",
+            "form",
+            "button",
+          ].includes(c),
         )),
   );
   const { code, css } = await browserBundle(
@@ -149,6 +158,24 @@ export async function captureBinary(
               await resize(a);
               const other = prepare(await root.evaluate(inspect));
               geometry(view, other, [0, 0, b, 800], [0, 0, a, 800]);
+              if (view.tag === "form") {
+                const action = view.children.find((n) => n.tag === "button");
+                if (!action) throw Error("Expected a submit button");
+                await captureSubmit(
+                  page,
+                  root,
+                  view,
+                  inspect,
+                  attachIcons,
+                  action,
+                );
+                view.unsupported.push(
+                  "native form result and sub-256px label wrapping",
+                  ...action.submit.busy.unsupported,
+                );
+                await clear();
+                await settle(page);
+              }
               layouts.push(view);
             }
             await resize(0);

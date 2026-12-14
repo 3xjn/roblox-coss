@@ -8,6 +8,17 @@ handwritten controls while migration is in progress.
 The game loads React Roblox, the generated style tables and the native controls.
 It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
+## Fast iteration
+
+After a build, `npm run styles:cached` reuses intact browser captures by
+family and regenerates coverage and the native style tables. Run
+`npm run compile` and `rojo build -o dist/native.rbxlx` to try that build.
+A missing or modified capture, screenshot or generated Studio probe forces a
+fresh measurement for its family. Driver imports, probe templates, the
+pinned registry, theme, font data, browser version and dependency lockfile
+contribute to the cache keys. Use `npm test` for a fresh capture and full
+compiler checks, especially after changing installed dependencies locally.
+
 ## Build and run
 
 From this directory, use Git, Node 22.18 or newer, Rust with Cargo, Chrome, Roblox
@@ -349,7 +360,11 @@ rasterization, number editing, and focus behavior for overlapping thumbs.
 
 The Toggles section uses `tools/binary.mjs` for independent checkboxes,
 switches and toggles. Browser clicks provide both states, label layout,
-hover paint, press geometry and switch motion. The compiler folds invisible
+hover paint, press geometry and switch motion. For the checkbox and switch
+forms, Chromium submits each state and records the busy button, spinner,
+delay and submitted message. The native form reports the captured result
+through FormResult, even if the control changes while loading.
+The compiler folds invisible
 HTML inputs into their native controls. Browser focus rings, the group
 opacity of disabled layers, shadows and very narrow inline labels remain
 fidelity gaps. Run `stud exec -p dist/native.rbxlx --play --timeout 120s dist/binary.luau`

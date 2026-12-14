@@ -10,6 +10,10 @@ fn contains_switch(n: &Value) -> bool {
 impl Sheet {
     fn binary_node(&mut self, nodes: Vec<&Value>, hot: Vec<&Value>, labelled: bool, root: bool) {
         let n = nodes[0];
+        if n.get("submit").is_some() {
+            self.node(nodes, vec![], &[], false);
+            return;
+        }
         let slot = n["slot"].as_str().unwrap();
         let is_label = n["tag"] == "label";
         let target = is_label || (!labelled && matches!(slot, "toggle" | "checkbox" | "switch"));

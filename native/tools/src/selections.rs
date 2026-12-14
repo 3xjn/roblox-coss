@@ -1,4 +1,5 @@
 mod binary;
+mod commands;
 mod sliders;
 use super::{alpha, color, curve};
 use serde_json::Value;
@@ -48,7 +49,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         [false, false, false, false] | [true, true, true, true] => 0,
         [false, false, true, false] => 2,
         [false, false, false, true] => 3,
-        sides if n["choice"] == true => sides.iter().position(|s| *s).unwrap(),
+        sides if n["choice"] == true || n["partial"] == true => {
+            sides.iter().position(|s| *s).unwrap()
+        }
         _ => panic!("Unsupported edges {}", s["sides"]),
     };
     let border = &s["edge"][edge];
@@ -79,7 +82,10 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
     }
-    if n["choice"] == true || n["link"].is_number() {
+    if let Some(m) = n.get("metrics") {
+        write!(out, "metrics:{m},").unwrap();
+    }
+    if n["choice"] == true || n["link"].is_number() || n["partial"] == true {
         if n["disabled"] == true {
             out.push_str("disabled:true,");
         }
@@ -592,6 +598,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let commands: Value =
+        serde_json::from_str(&fs::read_to_string("dist/commands.json").unwrap()).unwrap();
     let content: Value =
         serde_json::from_str(&fs::read_to_string("dist/content.json").unwrap()).unwrap();
     let gauges: Value =
@@ -613,6 +621,7 @@ pub fn compile() {
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    imports.push_str("import {Palette} from '../Palette';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -676,6 +685,7 @@ pub fn compile() {
         sheet.sliders(&sliders[mode]);
         sheet.gauges(&gauges[mode]);
         sheet.content(&content[mode]);
+        sheet.commands(&commands[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

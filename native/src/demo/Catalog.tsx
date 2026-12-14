@@ -14,6 +14,8 @@ import {
   Meter1 as Meter,
   gaugeExamples,
   contentExamples,
+  Command1 as Command,
+  commandExamples,
   Alert1 as Alert,
   Collapsible1 as Collapsible,
   Frame1 as Frame,
@@ -43,6 +45,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Sliders: sliderExamples,
   Meters: gaugeExamples,
   Content: contentExamples,
+  Commands: commandExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
@@ -59,6 +62,7 @@ const exampleSections = [
   "Sliders",
   "Meters",
   "Content",
+  "Commands",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -291,31 +295,7 @@ function examples(page: string, report: Report): Example[][] {
           ],
         ],
         [
-          [
-            "Command",
-            <C.Command
-              label="Open Command Palette"
-              placeholder="Search for apps and commands..."
-              hotkey={Enum.KeyCode.J}
-              footer
-              actions={[
-                ["Linear", "⌘L"],
-                ["Figma", "⌘F"],
-                ["Slack", "⌘S"],
-                ["YouTube", "⌘Y"],
-                ["Raycast", "⌘R"],
-                ["Clipboard History", "⌘⇧C"],
-                ["Import Extension", "⌘I"],
-                ["Create Snippet", "⌘N"],
-                ["System Preferences", "⌘,"],
-                ["Window Management", "⌘⇧W"],
-              ].map(([label, shortcut], i) => ({
-                ...action(label),
-                shortcut,
-                group: i < 5 ? "Suggestions" : "Commands",
-              }))}
-            />,
-          ],
+          ["Command", <Command />],
           [
             "Calendar",
             <C.Calendar

@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureCommands } from "./commands.mjs";
 import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
 import { captureSliders } from "./sliders.mjs";
@@ -465,6 +466,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const commands = await captureCommands(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const content = await captureContent(
     browser,
     faces,
@@ -535,6 +543,7 @@ export async function particles(browser, faces, inventory) {
         binary[key][name] ||
         groups[key][name] ||
         radios[key][name] ||
+        commands[key][name] ||
         content[key][name] ||
         gauges[key][name] ||
         sliders[key][name] ||
@@ -546,7 +555,12 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (content[key][name]) {
+      if (commands[key][name]) {
+        Object.values(commands[key][name]).forEach(visit);
+        gaps.add(
+          "command / backdrop blur, transition, native text, scrollbar and Unicode search",
+        );
+      } else if (content[key][name]) {
         content[key][name].forEach(visit);
         if (content[key][name][0].fold)
           gaps.add("collapsible / native focus and transition interruption");

@@ -6,6 +6,36 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("command compiles the grouped source data, hot state, editor, mask and responsive chrome", () => {
+  const data = JSON.parse(readFileSync("dist/commands.json"));
+  assert.equal(Object.keys(data).length, 4);
+  for (const [mode, examples] of Object.entries(data)) {
+    const { view, hot, field, empty } = examples["p-command-1"];
+    const compact = mode.endsWith("compact");
+    assert.deepEqual(
+      view.bounds.slice(1),
+      compact ? [32, 358, 420] : [80, 576, 420],
+    );
+    assert.equal(view.metrics.fade, 24);
+    assert.equal(
+      field.style.editor.placeholder,
+      "Search for apps and commands...",
+    );
+    assert.equal(empty.text, "No results found.");
+    const tree = (n) => [n, ...n.children.flatMap(tree)];
+    const rows = tree(view).filter((n) => n.slot === "command-item");
+    assert.equal(rows.length, 10);
+    assert.equal(rows[0].children[1].text, "⌘L");
+    assert.equal(rows[0].style.height, compact ? 36 : 32);
+    assert.notDeepEqual(rows[0].style.bg, hot.style.bg);
+    assert.ok(
+      tree(view)
+        .filter((n) => n.slot === "svg")
+        .every((n) => n.runs.length),
+    );
+  }
+});
+
 test("responsive content retains upstream line breaks, icons, and viewport-specific actions", () => {
   const data = JSON.parse(readFileSync("dist/content.json"));
   const ids = Object.keys(

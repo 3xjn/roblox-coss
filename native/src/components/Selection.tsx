@@ -8,6 +8,17 @@ interface Paint {
   ft: number;
 }
 export interface Rule {
+  metrics?: {
+    fade: number;
+    margin: number;
+    top: number;
+    limit: number;
+    cap: number;
+    gutter: number;
+    pad: number;
+    inset: number;
+    gap: number;
+  };
   pos: UDim2;
   size: UDim2;
   z: number;

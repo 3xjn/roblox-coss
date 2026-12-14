@@ -85,7 +85,7 @@ const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL ?? "chrome",
 });
 try {
-  await particles(browser, faces);
+  const captures = await particles(browser, faces);
   const themes = {};
   for (const [name, width] of [
     ["compact", 639],
@@ -330,12 +330,28 @@ try {
   await writeFile("dist/classes.json", JSON.stringify(inline.classes));
   await writeFile("dist/styles.json", JSON.stringify(themes, null, 2));
   const test = await readFile("tests/parity.luau", "utf8");
+  const parity = structuredClone(themes);
+  for (const [mode, examples] of Object.entries(captures)) {
+    const controls = (parity[mode].controls = {});
+    for (const [name, { control }] of Object.entries(examples)) {
+      if (!control) continue;
+      const { width, height, bg, opacity } = control.style;
+      controls[name] = {
+        width,
+        height,
+        bg,
+        opacity,
+        disabled: control.disabled,
+        text: control.text,
+      };
+    }
+  }
   await writeFile(
     "dist/parity.luau",
     test.replace(
       "\n",
       '\nlocal browser=game:GetService("HttpService"):JSONDecode([=[' +
-        JSON.stringify(themes, (key, value) =>
+        JSON.stringify(parity, (key, value) =>
           value?.durations
             ? {
                 height: value.height,

@@ -21,6 +21,34 @@ function git(...args) {
     encoding: "utf8",
   }).trim();
 }
+// Expressions, render props and event handlers need behavior lowering.
+function literalControl(ast) {
+  const fn = ast.statements.find(
+    (n) =>
+      ts.isFunctionDeclaration(n) &&
+      n.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword),
+  );
+  if (fn?.body?.statements.length !== 1) return;
+  const stmt = fn.body.statements[0];
+  if (!ts.isReturnStatement(stmt) || !stmt.expression) return;
+  let root = stmt.expression;
+  while (ts.isParenthesizedExpression(root)) root = root.expression;
+  if (!ts.isJsxElement(root) || !root.children.every(ts.isJsxText)) return;
+  const tag = root.openingElement.tagName.getText(ast);
+  if (!["Button", "Badge"].includes(tag)) return;
+  if (
+    root.openingElement.attributes.properties.every(
+      (a) =>
+        ts.isJsxAttribute(a) &&
+        ["className", "size", "variant", "disabled"].includes(
+          a.name.getText(ast),
+        ) &&
+        (!a.initializer || ts.isStringLiteral(a.initializer)),
+    )
+  )
+    return tag;
+}
+
 export function source() {
   mkdirSync(checkout, { recursive: true });
   if (!existsSync(resolve(checkout, ".git"))) git("init", "-q");
@@ -68,6 +96,7 @@ export function source() {
       .filter(ts.isImportDeclaration)
       .map((n) => n.moduleSpecifier.text);
     inventory.examples[name] = {
+      literalControl: literalControl(ast),
       components: deps
         .filter((d) => d.startsWith("@/registry/default/ui/"))
         .map((d) => d.split("/").at(-1)),

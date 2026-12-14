@@ -84,6 +84,8 @@ function inspect(el) {
       bottom: px("borderBottomWidth"),
     };
     const unsupported = [];
+    if (c.textDecorationLine !== "none")
+      unsupported.push("text-decoration-line");
     let text = children.length ? "" : node.textContent.trim();
     // Preserve the browser's balanced line breaks for fixed-width text leaves.
     if (text && c.textWrapStyle === "balance" && node.childNodes.length === 1) {
@@ -107,6 +109,7 @@ function inspect(el) {
     if (c.letterSpacing !== "normal" && px("letterSpacing"))
       unsupported.push("letter-spacing");
     return {
+      disabled: node.matches(":disabled,[aria-disabled=true]"),
       slot,
       tag: node.localName,
       text,
@@ -119,18 +122,52 @@ function inspect(el) {
   return visit(el);
 }
 
+async function captureLiterals(page, ids, result, key) {
+  await page.locator("[data-example]").last().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    fullPage: true,
+    path: "dist/particles/literals-" + key + ".png",
+  });
+  const snap = async (el) => {
+    await el.evaluate((node) => {
+      for (const anim of node.getAnimations()) anim.finish();
+    });
+    return el.evaluate(inspect);
+  };
+  for (const id of ids) {
+    const el = page.locator('[data-example="' + id + '"] > *');
+    const control = await snap(el);
+    if (control.children.length || !["button", "span"].includes(control.tag))
+      throw Error("Unhandled literal " + id);
+    result[id] = { control };
+    if (control.tag === "button" && !control.disabled) {
+      await el.hover();
+      result[id].hover = await snap(el);
+      await page.mouse.down();
+      result[id].press = await snap(el);
+      await page.mouse.up();
+      await page.mouse.move(0, 0);
+    }
+  }
+}
+
 export async function particles(browser, faces) {
   const inventory = source();
   const examples = Object.keys(inventory.examples).filter((n) =>
     Object.keys(drivers).some((d) => n.startsWith("p-" + d + "-")),
   );
+  const literals = Object.keys(inventory.examples).filter(
+    (n) => inventory.examples[n].literalControl,
+  );
+  const all = [...examples, ...literals];
   const bundle = await build({
     tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
     stdin: {
       contents: `import {createRoot} from "react-dom/client";
- ${examples.map((n, i) => "import P" + i + ' from "@/registry/default/particles/' + n + '"').join(";\n")}
- const items={${examples.map((n, i) => JSON.stringify(n) + ":P" + i).join(",")}};
- const Demo=items[window.particle];createRoot(document.querySelector("main")).render(<Demo/>);`,
+ ${all.map((n, i) => "import P" + i + ' from "@/registry/default/particles/' + n + '"').join(";\n")}
+ const items={${all.map((n, i) => JSON.stringify(n) + ":P" + i).join(",")}};
+ const Demo=items[window.particle];createRoot(document.querySelector("main")).render(Demo?<Demo/>:window.literals.map(id=>{const Item=items[id];return <div key={id} data-example={id} style={{padding:4}}><Item/></div>}));`,
       loader: "tsx",
       resolveDir: process.cwd(),
     },
@@ -162,7 +199,7 @@ export async function particles(browser, faces) {
     for (const mode of ["dark", "light"]) {
       const key = mode + size;
       result[key] = {};
-      for (const name of examples) {
+      for (const name of [...examples, "literals"]) {
         const driver =
           drivers[
             Object.keys(drivers).find((d) => name.startsWith("p-" + d + "-"))
@@ -181,8 +218,18 @@ export async function particles(browser, faces) {
               css +
               "html{--font-sans:BuilderSans;font-family:BuilderSans;background:var(--background);color:var(--foreground)}</style><main></main></html>",
           );
-          await page.evaluate((n) => (window.particle = n), name);
+          await page.evaluate(
+            ([n, ids]) => {
+              window.particle = n;
+              window.literals = ids;
+            },
+            [name, literals],
+          );
           await page.addScriptTag({ content: bundle.outputFiles[0].text });
+          if (name === "literals") {
+            await captureLiterals(page, literals, result[key], key);
+            continue;
+          }
           const trigger = page.locator(driver.trigger);
           await trigger.waitFor();
           await page.evaluate(() => document.fonts.ready);
@@ -348,14 +395,16 @@ export async function particles(browser, faces) {
   writeFileSync("dist/coverage.json", JSON.stringify(report, null, 2));
   console.log(
     "Browser examples captured",
-    examples.length,
+    all.length,
     "of",
     Object.keys(inventory.examples).length,
   );
-  for (const name of examples)
-    console.warn(
-      name,
-      "unresolved CSS",
-      report.examples[name].unsupported.join(", "),
-    );
+  for (const name of all)
+    if (report.examples[name].unsupported.length)
+      console.warn(
+        name,
+        "unresolved CSS",
+        report.examples[name].unsupported.join(", "),
+      );
+  return result;
 }

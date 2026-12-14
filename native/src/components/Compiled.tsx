@@ -13,6 +13,76 @@ import type { Theme } from "./shared";
 import type { Action as Command } from "./Parts";
 
 type Rule = Theme["particles"][number];
+
+export function Control({
+  s,
+  hover,
+  press,
+  text,
+  button,
+  disabled,
+}: {
+  s: Rule;
+  hover: Rule;
+  press: Rule;
+  text: string;
+  button: boolean;
+  disabled: boolean;
+  name: string;
+}) {
+  const [state, set] = React.useBinding<Rule>(s);
+  React.useLayoutEffect(() => set(s), [s]);
+  const size = UDim2.fromOffset(math.round(s.width), s.height);
+  if (!button)
+    return (
+      <textlabel {...s.surface} {...s.label} Size={size} Text={text}>
+        <Edges style={s} />
+      </textlabel>
+    );
+  return (
+    <textbutton
+      {...s.surface}
+      {...s.label}
+      Size={size}
+      Text={text}
+      AutoButtonColor={false}
+      Interactable={!disabled}
+      Change={{
+        GuiState: (n) =>
+          set(
+            disabled
+              ? s
+              : n.GuiState === Enum.GuiState.Press
+                ? press
+                : n.GuiState === Enum.GuiState.Hover
+                  ? hover
+                  : s,
+          ),
+      }}
+      BackgroundColor3={state.map((r) => r.surface.BackgroundColor3)}
+      BackgroundTransparency={state.map(
+        (r) => 1 - (1 - r.surface.BackgroundTransparency) * r.opacity,
+      )}
+      TextColor3={state.map((r) => r.label.TextColor3)}
+      TextTransparency={state.map(
+        (r) => 1 - (1 - r.label.TextTransparency) * r.opacity,
+      )}
+    >
+      <uicorner CornerRadius={s.corner} />
+      {s.stroke.Thickness > 0 && (
+        <uistroke
+          {...s.stroke}
+          Color={state.map((r) => r.stroke.Color)}
+          Transparency={state.map(
+            (r) => 1 - (1 - r.stroke.Transparency) * r.opacity,
+          )}
+          ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
+          BorderStrokePosition={Enum.BorderStrokePosition.Inner}
+        />
+      )}
+    </textbutton>
+  );
+}
 interface ElementProps {
   s: Rule;
   name: string;

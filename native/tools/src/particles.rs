@@ -108,8 +108,20 @@ impl Template<'_> {
 }
 pub fn compile(examples: &Value, styles: &mut String) -> String {
     styles.push_str("particles:[\n");
-    let mut t=Template{styles,id:0,jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview} from '../Compiled';\n")};
+    let mut t=Template{styles,id:0,jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control} from '../Compiled';\n")};
+    let mut rows = String::new();
     for (name, example) in examples.as_object().expect("missing reference theme") {
+        if let Some(node) = example.get("control") {
+            let base = t.emit_style(&node["style"], 0, false);
+            let hover = example
+                .get("hover")
+                .map_or(base, |n| t.emit_style(&n["style"], 0, false));
+            let press = example
+                .get("press")
+                .map_or(hover, |n| t.emit_style(&n["style"], 0, false));
+            writeln!(rows,"[{name:?},<Control name={name:?} s={{p[{base}]}} hover={{p[{hover}]}} press={{p[{press}]}} text={{{}}} button={{{}}} disabled={{{}}}/>],",node["text"],node["tag"]=="button",node["disabled"]).unwrap();
+            continue;
+        }
         let trigger = &example["trigger"];
         let viewport = &example["viewport"];
         let popup = &viewport["children"][0];
@@ -137,6 +149,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
         }
         t.jsx.push_str("</>} />;\n}\n");
     }
+    writeln!(t.jsx,"export function registryExamples(p: React.ContextType<typeof Context>['particles']): [string,React.ReactElement][] {{return [\n{rows}];}}").unwrap();
     t.styles.push_str("],\n");
     t.jsx
 }

@@ -5,6 +5,15 @@ local vendor=r.rbxts_include.node_modules["@rbxts"].ReactLua
 local React=require(vendor.React)
 local Coss=require(r.Coss)
 local e=React.createElement
+local Context=require(r.Coss.shared).Context
+local registry=require(r.Coss.generated.examples)
+local function Controls()
+    local nodes={}
+    for _,pair in registry.registryExamples(React.useContext(Context).particles) do
+        nodes[pair[1]]=pair[2]
+    end
+    return e("Frame",{Position=UDim2.fromOffset(0,0),Visible=false},nodes)
+end
 local gui=Instance.new("ScreenGui")
 gui.DisplayOrder=50
 gui.Parent=game.Players.LocalPlayer.PlayerGui
@@ -33,6 +42,7 @@ local function verify()
         local s=browser[mode]
         root:render(e(Coss.Provider,{dark=mode:find("dark")~=nil,viewport=if wide then 640 else 639},{
             Host=e("Frame",{Size=UDim2.fromOffset(512,600)},{
+                Registry=e(Controls),
                 Pickers=e("Frame",{Position=UDim2.fromOffset(100,165),Size=UDim2.fromOffset(512,200),ZIndex=40},{
                     Layout=e("UIListLayout",{SortOrder=Enum.SortOrder.Name}),
                     selectTrigger=e(Coss.Select,{items={"Design"}}),
@@ -50,6 +60,17 @@ local function verify()
         }))
         task.wait(.6)
         local h=gui.Host
+        for id,ref in s.controls do
+            local node=h.Registry[id]
+            local key=mode.."."..id
+            compare(key..".width",node.AbsoluteSize.X,ref.width,0.51)
+            compare(key..".height",node.AbsoluteSize.Y,ref.height,0.1)
+            compare(key..".alpha",1-node.BackgroundTransparency,ref.bg[4]*ref.opacity/255,0.001)
+            assert(node.Text==ref.text and node.Interactable~=ref.disabled,key)
+            for i,ch in {"R","G","B"} do
+                compare(key..ch,node.BackgroundColor3[ch]*255,ref.bg[i],0.1)
+            end
+        end
         local nodes={selectTrigger=h.Pickers.selectTrigger,checkbox=h.checkbox,switch=h.switch,checked=h.checked,switchThumb=h.switch.Thumb,
             sliderThumb=h.slider.Thumb,rail=h.slider.Rail,sliderIndicator=h.slider.Fill,
             inputControl=h.inputControl,textareaControl=h.textareaControl,separator=h.separator,progressTrack=h.progressTrack,

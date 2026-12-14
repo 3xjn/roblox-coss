@@ -2,6 +2,7 @@ import React from "@rbxts/react";
 import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill } from "../components/shared";
+import { registryExamples } from "../components/generated/examples";
 
 export const groups = [
   "Controls",
@@ -11,6 +12,7 @@ export const groups = [
   "Display",
   "Actions",
   "Data",
+  "Examples",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -569,6 +571,11 @@ export function Catalog({
   const t = React.useContext(Context);
   const width = small ? fill : new UDim(0.5, -16);
   const columns = examples(page, report);
+  if (page === "Examples") {
+    for (const row of registryExamples(t.particles)) {
+      columns[row[0].sub(1, 7) === "p-badge" ? 0 : 1].push(row);
+    }
+  }
   const limits: Record<string, number> = {
     Label: 256,
     Field: 256,

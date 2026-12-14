@@ -21,6 +21,25 @@ test("pinned registry accounts for each example and distinguishes generation fro
     Object.keys(inventory.examples),
   );
   const jsx = readFileSync("src/components/generated/examples.tsx", "utf8");
+  const literals = Object.entries(inventory.examples).filter(
+    ([, item]) => item.literalControl,
+  );
+  assert.equal(literals.length, 25);
+  assert.equal(inventory.examples["p-button-17"].literalControl, undefined);
+  for (const [name, { literalControl }] of literals) {
+    assert.ok(jsx.includes('name="' + name + '"'));
+    for (const theme of Object.values(captures)) {
+      const { control, hover, press } = theme[name];
+      assert.equal(
+        control.tag,
+        literalControl === "Button" ? "button" : "span",
+      );
+      assert.equal(
+        Boolean(hover && press),
+        control.tag === "button" && !control.disabled,
+      );
+    }
+  }
   for (const name of [
     "p-alert-dialog-1",
     "p-alert-dialog-2",

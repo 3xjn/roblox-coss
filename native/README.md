@@ -1,7 +1,8 @@
 # Native Coss gallery
 
 This project contains React Roblox TypeScript controls. The registry compiler
-generates both AlertDialog examples and PreviewCard from upstream TSX.
+generates both AlertDialog examples, PreviewCard and 25 text-only Badge
+and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
 `upstream` directory for theme and browser reference components.
 The game loads React Roblox, the generated style tables and the native controls.
@@ -46,7 +47,8 @@ small runs of native frames which need profiling before broader use.
 
 Controls has the original 12 component families. Forms, Pickers, Overlays,
 Display, Actions and Data cover the other 44 upstream TSX files. Use the
-section selector on narrow screens. Right-click the ContextMenu example
+section selector on narrow screens. Examples lists the generated standalone
+controls by upstream filename. Right-click the ContextMenu example
 and hover over Tooltip and PreviewCard. Switch themes on Controls.
 
 These examples cover the main interaction for each family. They do not

@@ -401,6 +401,16 @@ export function Toast({
     >
       <uisizeconstraint MaxSize={new Vector2(view.width, height)} />
       <Edges style={s} />
+      {/* CanvasGroup.Active alone still lets underlying GuiButtons activate. */}
+      <textbutton
+        key="InputBlocker"
+        Text=""
+        BackgroundTransparency={1}
+        AutoButtonColor={false}
+        Selectable={false}
+        Size={UDim2.fromScale(1, 1)}
+        ZIndex={0}
+      />
       {onExited !== undefined && (
         <textbutton
           key="Close"

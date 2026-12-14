@@ -133,6 +133,7 @@ same build as the running place.
 ```sh
 stud -s <id> play
 stud -s <id> run tests/interactions.luau --vm client --timeout 25s
+stud -s <id> run tests/toast-input.luau --vm client --timeout 15s
 stud -s <id> run tests/catalog.luau --vm client --timeout 55s
 stud -s <id> run dist/parity.luau --vm client --timeout 50s
 stud -s <id> logs -n 10 --errors

@@ -30,6 +30,7 @@ import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
   actionExamples,
+  Tooltip1 as Tooltip,
   Spinner1 as Spinner,
   Toggle1 as Toggle,
   ToggleGroup1 as ToggleGroup,
@@ -107,7 +108,13 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
     ...otpExamples,
   ],
   Accordion: accordionExamples,
-  Toggles: [...binaryExamples, ...groupExamples],
+  Toggles: [
+    ...binaryExamples,
+    ...groupExamples.filter(([id]) => !id.match("^p%-tooltip%-")[0]),
+  ],
+  Tooltips: [...actionExamples, ...groupExamples]
+    .filter(([id]) => id.match("^p%-tooltip%-")[0] !== undefined)
+    .sort(([a], [b]) => a < b),
 };
 const exampleSections = [
   "Buttons & badges",
@@ -119,6 +126,7 @@ const exampleSections = [
   "Navigation",
   "Accordion",
   "Toggles",
+  "Tooltips",
   "Radios",
   "Checks",
   "Sliders",
@@ -319,10 +327,7 @@ function examples(page: string, report: Report): Example[][] {
             </C.Popover>,
           ],
           ["PreviewCard", <C.PreviewCard />],
-          [
-            "Tooltip",
-            <C.Tooltip label="Hover me" text="Open command menu  ·  Ctrl K" />,
-          ],
+          ["Tooltip", <Tooltip />],
         ],
       ];
     case "Display":
@@ -532,7 +537,7 @@ export function Catalog({
       );
     } else {
       for (const [name, Demo] of actionExamples) {
-        if (name !== "p-spinner-1")
+        if (name !== "p-spinner-1" && !name.match("^p%-tooltip%-")[0])
           columns[name.sub(1, 7) === "p-badge" ? 0 : 1].push([name, <Demo />]);
       }
       for (const row of registryExamples(t.particles)) {

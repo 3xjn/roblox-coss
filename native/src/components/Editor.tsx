@@ -1,8 +1,8 @@
 import React from "@rbxts/react";
-import { Region, Rule, label } from "./Selection";
+import { HintGroup, Region, Rule, label } from "./Selection";
 import { DisplayButton } from "./Responsive";
 
-type Plan = "plain" | "clear" | "counter" | "fieldset";
+type Plan = "plain" | "clear" | "counter" | "fieldset" | "tips";
 const Owner = React.createContext<{
   boxes: Map<number, TextBox>;
   focus: (index: number, on: boolean) => void;
@@ -76,7 +76,11 @@ export function FieldScope({
       Size={new UDim2(width ?? new UDim(1, 0), new UDim(0, height))}
     >
       <Owner.Provider value={{ boxes, focus, change, counter }}>
-        {render(active, variant)}
+        {plan === "tips" ? (
+          <HintGroup>{render(active, variant)}</HintGroup>
+        ) : (
+          render(active, variant)
+        )}
       </Owner.Provider>
     </frame>
   );

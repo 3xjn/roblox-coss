@@ -104,3 +104,12 @@ export function documentHTML(mode, faces, css) {
     "html{--font-sans:BuilderSans;--font-mono:RobotoMono,monospace;font-family:BuilderSans;background:var(--background);color:var(--foreground)}</style><main></main></html>"
   );
 }
+
+export async function settle(page) {
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    for (const anim of document.getAnimations())
+      if (anim.effect.getTiming().iterations !== Infinity) anim.finish();
+  });
+}

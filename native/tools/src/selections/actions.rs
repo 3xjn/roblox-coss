@@ -1,6 +1,13 @@
 use super::*;
 
 impl Sheet {
+    pub(super) fn hint(&mut self, n: &Value) {
+        if let Some(tip) = n.get("tip") {
+            let slot = self.slot(&[tip], &[]);
+            write!(self.jsx, "<Hint s={{p[{slot}][0]}}/>").unwrap();
+        }
+    }
+
     // Compile each branch separately. A click may change the subtree itself,
     // while hover and press only change paint on an existing native control.
     fn action_node(&mut self, n: &Value, hot: Option<&Value>, root: bool) {
@@ -35,6 +42,7 @@ impl Sheet {
             write!(self.jsx, "<Region {s}{order} name={}>", n["slot"]).unwrap();
             "Region"
         };
+        self.hint(n);
         for (j, c) in n["children"].as_array().unwrap().iter().enumerate() {
             let h = hover
                 .and_then(|p| p["children"].get(j))
@@ -51,7 +59,12 @@ impl Sheet {
         for (id, g) in groups.as_object().unwrap() {
             let name = example_name(id);
             let views = g["views"].as_array().unwrap();
-            writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <ActionExample kind={} ",g["kind"]).unwrap();
+            let (open, close) = if id.starts_with("p-tooltip-") {
+                ("<HintGroup>", "</HintGroup>")
+            } else {
+                ("", "")
+            };
+            writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return {open}<ActionExample kind={} ",g["kind"]).unwrap();
             if let Some(href) = g.get("href") {
                 write!(self.jsx, "href={href} ").unwrap();
             }
@@ -65,7 +78,7 @@ impl Sheet {
                 self.jsx.push(':');
             }
             self.action_node(&views[0], None, true);
-            self.jsx.push_str("}/>;}\n");
+            writeln!(self.jsx, "}}/>{close};}}").unwrap();
             list.push(format!("[{id:?},{name}]"));
         }
         writeln!(self.jsx,"export const actionExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();

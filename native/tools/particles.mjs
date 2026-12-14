@@ -1031,6 +1031,11 @@ export async function particles(browser, faces, inventory) {
     );
     const gaps = new Set();
     function visit(node) {
+      if (node.tip) visit(node.tip);
+      if (node.hint)
+        gaps.add(
+          "tooltip / native text, popup transition, collision padding and hover grace area",
+        );
       if (node.embedded) {
         for (const part of Object.values(node.embedded).flat())
           if (part?.style) visit(part);
@@ -1150,7 +1155,6 @@ export async function particles(browser, faces, inventory) {
         }
         group.views.forEach(visit);
         group.tips?.forEach(visit);
-        if (group.tips?.length) gaps.add("tooltip / collision positioning");
       } else if (binary[key][name]) {
         for (const state of binary[key][name].states)
           for (const tree of [...state.layouts, ...state.hover, ...state.press])

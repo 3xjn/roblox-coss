@@ -68,7 +68,7 @@ for _, mode in { "darkwide", "lightcompact", "lightwide", "darkcompact" } do
 	local function icon(id)
 		return assert(host(id):FindFirstChild("Icon", true), mode .. " " .. id .. " icon")
 	end
-	assert(#demos == 17)
+	assert(#demos == 19)
 	for _, p in demos do
 		assert(#gui[p[1]]:GetDescendants() > 0, p[1])
 		total += 1

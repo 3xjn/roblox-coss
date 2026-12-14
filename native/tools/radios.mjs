@@ -1,3 +1,4 @@
+import { readTip } from "./tips.mjs";
 import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
@@ -220,9 +221,7 @@ export async function captureRadios(
                   ? choices(hot)[i]
                   : all(hot).filter((n) => n.tag === "label")[label];
               if (hasTips && !views.length) {
-                await popup.waitFor();
-                await settle(page);
-                tips.push(await popup.evaluate(inspect));
+                tips.push(await readTip(page, id, inspect));
                 await clear();
                 await popup.waitFor({ state: "hidden" });
               }

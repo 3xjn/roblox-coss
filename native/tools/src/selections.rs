@@ -103,6 +103,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
     }
+    if let Some(hint) = n.get("hint") {
+        write!(out, "hint:{hint},").unwrap();
+    }
     if let Some(y) = n.get("motion") {
         write!(out, "motionY:{y},").unwrap();
     }
@@ -462,6 +465,7 @@ impl Sheet {
                 ),
             };
             writeln!(self.jsx, "<{kind} {props} s={{p[{id}][i]}}>").unwrap();
+            self.hint(n);
             for j in 0..n["children"].as_array().unwrap().len() {
                 self.node(
                     nodes.iter().map(|n| &n["children"][j]).collect(),
@@ -655,13 +659,7 @@ impl Sheet {
                 extra.push_str(" nestedFocus");
             }
             if let Some(tip) = tips.get(index) {
-                let mut leaf = tip;
-                while !leaf["children"].as_array().unwrap().is_empty() {
-                    leaf = &leaf["children"][0];
-                }
-                let mut popup = tip.clone();
-                popup["text"] = leaf["text"].clone();
-                let slot = self.slot(&[&popup], &[]);
+                let slot = self.slot(&[tip], &[]);
                 write!(extra, " tip={{p[{slot}][0]}}").unwrap();
             }
         }
@@ -1103,8 +1101,9 @@ pub fn compile(particles: &Value) {
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {TableViewport,TableBand,TableCheck} from '../TableParts';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     imports.push_str("import {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {Spinner} from '../Selection';\n");
+    imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",

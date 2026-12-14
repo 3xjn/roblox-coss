@@ -25,6 +25,8 @@ local function click(node)
 	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, true, 0)
 	frame:Wait()
 	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, false, 0)
+	-- Let Studio dispatch the release at the button before moving the pointer away.
+	frame:Wait()
 	clicks += 1
 end
 
@@ -53,7 +55,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local hosts = {}
 	for i, pair in examples do
 		hosts[pair[1]] = e("Frame", {
-			Position = UDim2.fromOffset(190 + ((i - 1) % 3) * 200, 150 + math.floor((i - 1) / 3) * 150),
+			Position = UDim2.fromOffset(190 + ((i - 1) % 4) * 200, 150 + math.floor((i - 1) / 4) * 150),
 			Size = UDim2.fromOffset(180, 145),
 			BackgroundTransparency = 1,
 		}, { [mode] = e(pair[2]) })
@@ -116,7 +118,8 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				separators(0, i)
 				if ref.tips[i] then
 					task.wait(0.64)
-					assert(n.Tooltip.Visible and n.Tooltip.Text == ref.tips[i], context .. " tooltip")
+					local hint = game.Players.LocalPlayer.PlayerGui.CossTooltip.Surface
+					assert(hint.Visible and hint.Text == ref.tips[i], context .. " tooltip")
 				end
 			end
 		end
@@ -133,6 +136,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			click(item(1))
 			moveAway()
 			state = ref.states[state + 1].next[1]
+			check(state)
 			key(if ref.vertical then Enum.KeyCode.Down else Enum.KeyCode.Right)
 			local destination = ref.nav[1][1] + 1
 			local ring = assert(item(destination):FindFirstChild("FocusRing"), context .. " keyboard")

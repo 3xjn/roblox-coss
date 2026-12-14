@@ -51,13 +51,20 @@ function editorPlan(ast, id) {
   if (["p-input-18", "p-input-group-24", "p-textarea-11"].includes(id))
     return "counter";
   if (id === "p-input-group-22") return "clear";
-  let count = 0;
+  let count = 0,
+    hints = false,
+    groupedTextarea = false;
   const unsupported = ts.forEachChild(ast, function visit(node) {
     if (ts.isCallExpression(node) && node.expression.getText(ast) !== "useId")
       return true;
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const name = node.tagName.getText(ast);
-      if (["Input", "Textarea", "InputGroupInput"].includes(name)) count++;
+      if (name === "TooltipTrigger") hints = true;
+      else if (name === "InputGroupTextarea") {
+        count++;
+        groupedTextarea = true;
+      } else if (["Input", "Textarea", "InputGroupInput"].includes(name))
+        count++;
       else if (
         ![
           "div",
@@ -69,6 +76,9 @@ function editorPlan(ast, id) {
           "Fieldset",
           "FieldsetLegend",
           "InputGroup",
+          "Tooltip",
+          "TooltipProvider",
+          "TooltipPopup",
           "InputGroupText",
           "InputGroupAddon",
           "Group",
@@ -94,6 +104,8 @@ function editorPlan(ast, id) {
     return ts.forEachChild(node, visit);
   });
   if (unsupported) return;
+  if (count === 1 && hints) return "tips";
+  if (groupedTextarea) return;
   if (count === 1) return "plain";
   if (count === 2 && id === "p-fieldset-1") return "fieldset";
 }

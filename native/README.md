@@ -27,8 +27,20 @@ pass `dark={false}` for the light theme. Parent layouts own spacing and order.
 The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
 
+The Tooltips section under Examples includes all four pinned tooltip demos.
+The compiler measures the popup in Chromium and reads placement, delay and
+group timing from Coss and Base UI. Studio renders the hint in a separate
+ScreenGui so scrolling containers do not clip it. Run
+`stud exec -p dist/native.rbxlx --play --timeout 120s tests/tooltips.luau`
+for all four modes, including the three Input Group demos with hints.
+Run `node tools/tip-compare.mjs darkwide 3 2` to capture the second trigger
+in example 3. Cases 5–7 are Input Groups 21, 28 and 29. Screenshots and bounds
+help compare placement. Font rasterization, shadows, popup transitions,
+pointer travel into the popup and viewport collision padding remain open.
+Studio virtual input reserves Escape, so verify that key manually.
+
 The Fields section under Examples uses browser measurements at rest and on
-focus. It includes 47 Input, Textarea, Field, Fieldset and Input Group examples.
+focus. It includes 50 Input, Textarea, Field, Fieldset and Input Group examples.
 The compiler flattens CSS display-contents wrappers and records conditional
 addons and counter widths. Roblox TextBox owns editing. Counters follow
 JavaScript UTF-16 length and use bindings between digit-width changes.

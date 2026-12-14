@@ -1,3 +1,4 @@
+import { readTip } from "./tips.mjs";
 import { writeFileSync, readFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -29,8 +30,8 @@ export async function captureGroups(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-toggle-group-\d+$/.test(id),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) => /^p-toggle-group-\d+$/.test(id) || /^p-tooltip-[23]$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -103,9 +104,7 @@ export async function captureGroups(
                 (node.style.overlays ??= []).push(lines[j].style.before),
               );
               if (hasTips && !views.length) {
-                await tips.waitFor();
-                await settle(page);
-                popups.push(await tips.evaluate(inspect));
+                popups.push(await readTip(page, id, inspect));
                 await clear();
                 await tips.waitFor({ state: "hidden" });
               }
@@ -213,10 +212,7 @@ export function writeGroupProbe(result) {
         nav: navigation,
         vertical,
         ring: views[0].children[0].style.keyRing,
-        tips: tips.map((n) => {
-          while (n.children.length) n = n.children[0];
-          return n.text;
-        }),
+        tips: tips.map((n) => n.text),
         views: views.map((view) => ({
           buttons: view.children
             .filter((n) => n.choice)

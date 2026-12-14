@@ -1,5 +1,6 @@
+import { readTip } from "./tips.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
-import { browserBundle, documentHTML } from "./browser.mjs";
+import { browserBundle, documentHTML, settle } from "./browser.mjs";
 
 // Fit each box against its containing block. Measure a second parent width
 // independently of viewport media queries to distinguish fill and centering.
@@ -34,14 +35,7 @@ function allTabs(root) {
   walk(root);
   return list;
 }
-export async function settle(page) {
-  await page.evaluate(async () => {
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-    for (const anim of document.getAnimations())
-      if (anim.effect.getTiming().iterations !== Infinity) anim.finish();
-  });
-}
+export { settle };
 export async function captureTabs(
   browser,
   faces,
@@ -129,10 +123,7 @@ export async function captureTabs(
             await settle(page);
             active[i] = await tab.evaluate(inspect);
             if (inventory.examples[name].components.includes("tooltip")) {
-              const tip = page.locator("[data-slot=tooltip-popup]");
-              await tip.waitFor();
-              await settle(page);
-              tips[i] = await tip.evaluate(inspect);
+              tips[i] = await readTip(page, name, inspect);
             }
           }
           await tabs.nth(initial).hover();

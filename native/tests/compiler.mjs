@@ -4,14 +4,93 @@ import ts from "typescript";
 import { readFileSync, readdirSync } from "node:fs";
 import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
+import { tipSpec } from "../tools/tips.mjs";
 import { revision } from "../tools/registry.mjs";
+
+test("pinned tooltip props override the UI and Base UI defaults", () => {
+  assert.equal(tipSpec("p-toolbar-1").gap, 8);
+  assert.equal(tipSpec("p-switch-7").delay, 0);
+  for (const file of ["actions", "toggle-groups", "fields", "tabs", "radios"]) {
+    const samples = JSON.parse(readFileSync("dist/" + file + ".json"));
+    for (const mode of Object.values(samples)) {
+      for (const [id, group] of Object.entries(mode)) {
+        function check(n) {
+          if (!n || typeof n !== "object") return;
+          if (n.slot === "tooltip-popup")
+            assert.deepEqual(n.hint, tipSpec(id), id);
+          Object.values(n).forEach(check);
+        }
+        check(group);
+      }
+    }
+  }
+});
+
+test("tooltip probes retain popup content, provider timing and placement", () => {
+  for (const [file, demos] of Object.entries({
+    actions: {
+      "p-tooltip-1": ["Helpful hint"],
+      "p-tooltip-4": [
+        "Copy shareable link",
+        "Share via email",
+        "Share to social media",
+      ],
+    },
+    "toggle-groups": {
+      "p-tooltip-2": ["Bold", "Italic", "Underline"],
+      "p-tooltip-3": [
+        "Make text bold",
+        "Apply italic formatting to text",
+        "Underline text",
+      ],
+    },
+    fields: {
+      "p-input-group-21": ["Enter your username"],
+      "p-input-group-28": ["Attach file", "Insert image"],
+      "p-input-group-29": ["Record voice message", "Send"],
+    },
+  })) {
+    const samples = JSON.parse(readFileSync("dist/" + file + ".json"));
+    for (const mode of [
+      "lightwide",
+      "darkwide",
+      "lightcompact",
+      "darkcompact",
+    ]) {
+      for (const [id, texts] of Object.entries(demos)) {
+        const seen = new Set();
+        function walk(n) {
+          if (!n || typeof n !== "object") return;
+          if (n.slot === "tooltip-popup") {
+            assert.deepEqual(n.hint, {
+              side: id === "p-tooltip-4" ? "right" : "top",
+              delay: 0.6,
+              timeout: [
+                "p-tooltip-1",
+                "p-input-group-21",
+                "p-input-group-29",
+              ].includes(id)
+                ? 0
+                : 0.4,
+              gap: 4,
+            });
+            seen.add(n.text);
+          }
+          Object.values(n).forEach(walk);
+        }
+        walk(samples[mode][id]);
+        assert.deepEqual([...seen], texts, mode + " " + id);
+      }
+    }
+  }
+});
 
 test("interactive actions preserve browser branches, icon transforms and loading time", () => {
   const samples = JSON.parse(readFileSync("dist/actions.json"));
   const tree = (n) => [n, ...n.children.flatMap(tree)];
   for (const mode of ["lightwide", "darkwide", "lightcompact", "darkcompact"]) {
     const groups = samples[mode];
-    assert.equal(Object.keys(groups).length, 17);
+    assert.equal(Object.keys(groups).length, 19);
     const view = (id, i = 0) => groups["p-button-" + id].views[i];
     for (const group of Object.values(groups)) {
       assert.equal(
@@ -823,15 +902,15 @@ test("radio selection follows the browser across labels, disabled items and segm
 test("toggle groups preserve keyboard destinations, masks and every pressed combination", () => {
   const groups = JSON.parse(readFileSync("dist/toggle-groups.json"));
   const inventory = JSON.parse(readFileSync("dist/registry.json"));
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-toggle-group-\d+$/.test(id),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) => /^p-toggle-group-\d+$/.test(id) || /^p-tooltip-[23]$/.test(id),
   );
   assert.equal(Object.keys(groups).length, 4);
   for (const mode of Object.values(groups)) {
     assert.deepEqual(Object.keys(mode), ids);
     assert.deepEqual(
       Object.values(mode).map((g) => g.states.length),
-      [4, 4, 4, 4, 4, 1, 3, 8, 8],
+      [4, 4, 4, 4, 4, 1, 3, 8, 8, 8, 8],
     );
     for (const [
       id,
@@ -839,7 +918,10 @@ test("toggle groups preserve keyboard destinations, masks and every pressed comb
     ] of Object.entries(mode)) {
       assert.equal(states.length, views.length);
       assert.equal(vertical, id === "p-toggle-group-5");
-      assert.equal(tips.length, id === "p-toggle-group-9" ? 3 : 0);
+      assert.equal(
+        tips.length,
+        id === "p-toggle-group-9" || id.startsWith("p-tooltip-") ? 3 : 0,
+      );
       const controls = views[0].children.filter((c) => c.choice);
       assert.equal(controls.length, 3);
       for (const [index, button] of controls.entries()) {
@@ -1357,7 +1439,7 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 47);
+  assert.equal(names.length, 50);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {

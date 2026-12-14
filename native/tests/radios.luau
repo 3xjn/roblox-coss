@@ -127,7 +127,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			if ref.kind == "palette" and i == 1 then
 				mouse:SendMousePosition(target.AbsolutePosition + target.AbsoluteSize / 2 + inset)
 				task.wait(0.8)
-				local tooltip = target:FindFirstChild("Tooltip")
+				local tooltip = game.Players.LocalPlayer.PlayerGui.CossTooltip.Surface
 				local expected
 				for _, s in ref.states do
 					if s.index == i then

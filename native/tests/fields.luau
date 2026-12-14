@@ -25,7 +25,7 @@ local function click(node)
 	task.wait(0.1)
 end
 local count, focused = 0, 0
-assert(#examples == 47)
+assert(#examples == 50)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -46,7 +46,16 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		local editor = assert(host:FindFirstChildWhichIsA("TextBox", true), id)
 		local hint = editor.Parent.Placeholder
 		assert(hint.Visible == (editor.Text == ""), id)
-		assert(editor.MultiLine == (id:find("textarea") ~= nil or id == "p-field-10"), id)
+		assert(
+			editor.MultiLine
+				== (
+					id:find("textarea") ~= nil
+					or id == "p-field-10"
+					or id == "p-input-group-28"
+					or id == "p-input-group-29"
+				),
+			id
+		)
 		assert(editor.AbsoluteSize.X > 0 and editor.AbsoluteSize.X <= 256, id)
 		local disabled = table.find({
 			"p-field-3",

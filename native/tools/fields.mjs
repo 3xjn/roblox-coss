@@ -1,3 +1,4 @@
+import { readTip } from "./tips.mjs";
 import { writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -66,6 +67,7 @@ export async function captureFields(
           const limit = await box.evaluate((n) => n.maxLength);
           const initial = await box.inputValue();
           const group = (rows[id] = { views: [], count, plan });
+          const tips = [];
           if (limit > 0) group.limit = limit;
           let lengths = [0];
           if (plan === "clear") {
@@ -165,8 +167,11 @@ export async function captureFields(
                 flatten(view).filter((n) => n.counter).length !== 1
               )
                 throw Error("Counter mismatch");
-              for (const n of flatten(view).filter((n) => n.tag === "button")) {
-                if ((await buttons.count()) !== 1)
+              for (const [index, n] of flatten(view)
+                .filter((n) => n.tag === "button")
+                .entries()) {
+                const target = buttons.nth(index);
+                if (plan !== "tips" && (await buttons.count()) !== 1)
                   throw Error("Unexpected buttons");
                 n.fieldAction =
                   plan === "clear"
@@ -175,12 +180,16 @@ export async function captureFields(
                       ? "disabled"
                       : "button";
                 if (!n.disabled) {
-                  await buttons.hover();
+                  await target.hover();
                   await settle(page);
-                  n.hover = await buttons.evaluate(inspect);
+                  n.hover = await target.evaluate(inspect);
+                  if (plan === "tips" && n.slot === "tooltip-trigger") {
+                    tips[index] ??= await readTip(page, id, inspect);
+                    n.tip = tips[index];
+                  }
                   await page.mouse.down();
                   await settle(page);
-                  n.press = await buttons.evaluate(inspect);
+                  n.press = await target.evaluate(inspect);
                   await page.mouse.move(1, 750);
                   await page.mouse.up();
                   if (plan === "clear") {

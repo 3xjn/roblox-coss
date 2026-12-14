@@ -1,3 +1,4 @@
+import { readTip } from "./tips.mjs";
 import { writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -21,6 +22,8 @@ export const actions = {
   "p-button-39": "toggle",
   "p-button-41": "timed",
   "p-spinner-1": "static",
+  "p-tooltip-1": "static",
+  "p-tooltip-4": "static",
 };
 
 // Resolve CSS-only path transforms before serializing masks. In the browser
@@ -187,6 +190,8 @@ export async function captureActions(
               await stop();
               const target = selectable ? main.locator(":scope > *") : el;
               n.hot = await target.evaluate(inspect);
+              if (inventory.examples[id].components.includes("tooltip"))
+                n.tip = await readTip(page, id, inspect);
               await page.mouse.down();
               await stop();
               n.down = await target.evaluate(inspect);

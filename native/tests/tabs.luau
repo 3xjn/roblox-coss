@@ -86,7 +86,8 @@ local function run()
                 if name=="p-tabs-13" then
                     mouse:SendMousePosition(position(strip.Tab1))
                     task.wait(.7)
-                    check(strip.Tab1.Tooltip.Visible and strip.Tab1.Tooltip.Text=="Overview","tooltip")
+                    local hint=game.Players.LocalPlayer.PlayerGui.CossTooltip.Surface
+                    check(hint.Visible and hint.Text=="Overview","tooltip")
                     mouse:SendMousePosition(Vector2.new(90,80))
                 end
             end

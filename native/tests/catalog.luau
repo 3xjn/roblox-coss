@@ -245,7 +245,8 @@ click(overlay():FindFirstChildWhichIsA("TextButton", true))
 close()
 for _, name in { "PreviewCard", "Tooltip" } do
 	move(button(name))
-	local card = overlay()
+	local card = if name=="Tooltip" then assert(root:WaitForChild("CossTooltip",2)).Surface else overlay()
+	if name == "Tooltip" then assert(card.Text=="Helpful hint") end
 	if name == "PreviewCard" then
 		task.wait(0.1)
 		assert(card.AbsoluteSize == Vector2.new(256,150), "preview bounds")
@@ -367,7 +368,15 @@ local function section(name)
   click(sections[name])
  end
 end
+section("Tooltips")
+local hints = sample("p-tooltip-2")
+move(find(hints, "Item1"))
+assert(root:WaitForChild("CossTooltip", 2).Surface.Text == "Bold")
+move(find(hints, "Item2"))
+task.wait(0.12)
+assert(root.CossTooltip.Surface.Text == "Italic")
 section("Commands")
+assert(not root:FindFirstChild("CossTooltip"), "hint leaked across sections")
 click(button("p-command-1"))
 text(overlay(),"Linear")
 close()

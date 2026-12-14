@@ -1,4 +1,5 @@
 import React from "@rbxts/react";
+import { createPortal } from "@rbxts/react-roblox";
 import { PageActive, ease } from "./shared";
 
 interface Paint {
@@ -8,6 +9,7 @@ interface Paint {
   ft: number;
 }
 export interface Rule {
+  hint?: { side: "top" | "right"; gap: number; delay: number; timeout: number };
   motionY?: number;
   rowHover?: { color: Color3; fade: number };
   rowSelected?: Color3;
@@ -279,8 +281,122 @@ export function Selection({
     <Keys.Provider
       value={{ choose, focus, hovered, hover, focused: active ? focused : -1 }}
     >
-      {render(machine ? cell(selected, 0) : selected, setSelected)}
+      <HintGroup>
+        {render(machine ? cell(selected, 0) : selected, setSelected)}
+      </HintGroup>
     </Keys.Provider>
+  );
+}
+
+// Only siblings in the same provider bypass the initial hover delay.
+const Warm = React.createContext<{ untilTime: number } | undefined>(undefined);
+export function HintGroup({ children }: React.PropsWithChildren<{}>) {
+  const clock = React.useMemo(() => ({ untilTime: 0 }), []);
+  return <Warm.Provider value={clock}>{children}</Warm.Provider>;
+}
+
+export function Hint({ s }: { s: Rule }) {
+  const marker = React.useRef<Frame>();
+  const clock = React.useContext(Warm);
+  const active = React.useContext(PageActive);
+  const [anchor, show] = React.useState<GuiButton>();
+  const spec = s.hint!;
+  React.useLayoutEffect(() => {
+    const button = marker.current?.Parent;
+    if (!active || !button?.IsA("GuiButton")) return;
+    let pending: thread | undefined;
+    let opened = false;
+    let escape: RBXScriptConnection | undefined;
+    function listen() {
+      escape = game.GetService("UserInputService").InputBegan.Connect((key) => {
+        if (key.KeyCode === Enum.KeyCode.Escape) close();
+      });
+    }
+    function close() {
+      escape?.Disconnect();
+      escape = undefined;
+      if (pending) {
+        task.cancel(pending);
+        pending = undefined;
+      }
+      if (opened) {
+        if (clock && spec.timeout > 0)
+          clock.untilTime = os.clock() + spec.timeout;
+        opened = false;
+        show(undefined);
+      }
+    }
+    function open() {
+      pending = undefined;
+      opened = true;
+      if (clock && spec.timeout > 0) clock.untilTime = math.huge;
+      show(button as GuiButton);
+    }
+    const events = [
+      button.MouseEnter.Connect(() => {
+        close();
+        listen();
+        if (clock && spec.timeout > 0 && clock.untilTime > os.clock()) open();
+        else pending = task.delay(spec.delay, open);
+      }),
+      button.MouseLeave.Connect(close),
+      button.MouseButton1Down.Connect(close),
+      button.SelectionGained.Connect(() => {
+        close();
+        listen();
+        open();
+      }),
+      button.SelectionLost.Connect(close),
+      button.GetPropertyChangedSignal("AbsolutePosition").Connect(close),
+    ];
+    return () => {
+      for (const e of events) e.Disconnect();
+      close();
+    };
+  }, [active, s, clock]);
+  function popup(button: GuiButton) {
+    const screen = game.GetService("Workspace").CurrentCamera!.ViewportSize;
+    const [inset] = game.GetService("GuiService").GetGuiInset();
+    const pos = button.AbsolutePosition.add(inset),
+      size = button.AbsoluteSize;
+    const w = s.size.X.Offset,
+      h = s.size.Y.Offset;
+    const margin = 5;
+    let x = pos.X + (size.X - w) / 2,
+      y = pos.Y - h - spec.gap;
+    if (spec.side === "right") {
+      x = pos.X + size.X + spec.gap;
+      if (x + w > screen.X - margin) x = pos.X - w - spec.gap;
+      y = pos.Y + (size.Y - h) / 2;
+    } else if (y < margin) y = pos.Y + size.Y + spec.gap;
+    x = math.clamp(x, margin, math.max(margin, screen.X - w - margin));
+    y = math.clamp(y, margin, math.max(margin, screen.Y - h - margin));
+    return createPortal(
+      <screengui
+        key="CossTooltip"
+        DisplayOrder={110}
+        ResetOnSpawn={false}
+        ScreenInsets={Enum.ScreenInsets.None}
+        ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
+      >
+        <textlabel
+          key="Surface"
+          {...colors(s)}
+          {...label(s)}
+          Size={s.size}
+          Position={UDim2.fromOffset(math.round(x), math.round(y))}
+        >
+          <Decor s={s} />
+        </textlabel>
+      </screengui>,
+      game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+    );
+  }
+  return (
+    <>
+      <frame key="HintAnchor" Visible={false} Size={new UDim2()} ref={marker} />
+      {active && anchor && popup(anchor)}
+    </>
   );
 }
 
@@ -704,19 +820,7 @@ export function Target({
 >) {
   const { focus, choose, focused, hover } = React.useContext(Keys);
   const [over, setOver] = React.useBinding(false);
-  const [shown, show] = React.useBinding(false);
   const [held, hold] = React.useBinding(false);
-  const timer = React.useRef<thread>();
-  const active = React.useContext(PageActive);
-  const cancel = () => {
-    if (timer.current) task.cancel(timer.current);
-    timer.current = undefined;
-    show(false);
-  };
-  React.useEffect(() => {
-    if (!active) cancel();
-    return cancel;
-  }, [active]);
   return (
     <textbutton
       key={name}
@@ -748,19 +852,8 @@ export function Target({
         Activated: () => {
           focus(index);
           choose(index);
-          cancel();
         },
         SelectionGained: () => focus(index),
-        MouseEnter: () => {
-          if (tip) {
-            cancel();
-            timer.current = task.delay(0.6, () => {
-              timer.current = undefined;
-              show(true);
-            });
-          }
-        },
-        MouseLeave: cancel,
       }}
     >
       {s.insets && <PaddingFill s={s} over={over} />}
@@ -804,20 +897,7 @@ export function Target({
       {children !== undefined && (
         <Hot.Provider value={over}>{children}</Hot.Provider>
       )}
-      {tip && (
-        <textlabel
-          key="Tooltip"
-          Visible={shown}
-          ZIndex={20}
-          {...colors(tip)}
-          {...label(tip)}
-          Size={tip.size}
-          AnchorPoint={new Vector2(0.5, 1)}
-          Position={new UDim2(0.5, 0, 0, -4)}
-        >
-          <Decor s={tip} />
-        </textlabel>
-      )}
+      {tip && <Hint s={tip} />}
     </textbutton>
   );
 }

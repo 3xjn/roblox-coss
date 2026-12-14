@@ -234,11 +234,6 @@ function EditorToolbar({ report }: { report: Report }) {
   );
 }
 function examples(page: string, report: Report): Example[][] {
-  const action = (label: string) => ({
-    label,
-    run: () => report(label, "Action selected"),
-  });
-
   switch (page) {
     case "Forms":
       return [
@@ -298,15 +293,12 @@ function examples(page: string, report: Report): Example[][] {
           ["Dialog · Bare", <C.Dialog variant="bare" />],
           ["AlertDialog", <C.AlertDialog />],
           ["AlertDialog · Bare", <C.AlertDialog variant="bare" />],
-          [
-            "Drawer",
-            <C.Drawer
-              label="Open drawer"
-              title="Export project"
-              description="Include the latest changes in the export."
-              confirm={action("Export")}
-            />,
-          ],
+          ["Drawer", <C.Drawer />],
+          ["Drawer · Plain", <C.Drawer variant="plain" />],
+          ["Drawer · Right", <C.Drawer variant="right" />],
+          ["Drawer · Inset", <C.Drawer variant="inset" />],
+          ["Drawer · Straight", <C.Drawer variant="straight" />],
+          ["Drawer · Scroll", <C.Drawer variant="scroll" />],
           ["Sheet", <C.Sheet />],
           ["Sheet · Inset", <C.Sheet variant="inset" />],
           ["Sheet · Sides", <C.Sheet variant="sides" />],

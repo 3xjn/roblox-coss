@@ -17,6 +17,12 @@ import {
   PSheet1,
   PSheet2,
   PSheet3,
+  PDrawer1,
+  PDrawer2,
+  PDrawer3,
+  PDrawer4,
+  PDrawer5,
+  PDrawer6,
   PDialog1,
   PDialog6,
   PAlertDialog1,
@@ -306,8 +312,20 @@ export function AlertDialog(
   if ("label" in props) return <PAlertDialog1 options={props} />;
   return props.variant === "bare" ? <PAlertDialog2 /> : <PAlertDialog1 />;
 }
-export function Drawer(props: DialogProps) {
-  return <Modal kind="drawer" options={props} />;
+const drawers = {
+  default: PDrawer1,
+  plain: PDrawer2,
+  right: PDrawer3,
+  inset: PDrawer4,
+  straight: PDrawer5,
+  scroll: PDrawer6,
+};
+export function Drawer(
+  props: DialogProps | { variant?: keyof typeof drawers },
+) {
+  if ("label" in props) return <Modal kind="drawer" options={props} />;
+  const Demo = drawers[props.variant ?? "default"];
+  return <Demo />;
 }
 export function Sheet(
   props: DialogProps | { variant?: "default" | "inset" | "sides" },

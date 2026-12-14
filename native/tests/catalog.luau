@@ -182,7 +182,8 @@ for _, name in { "Dialog", "Dialog · Bare", "AlertDialog", "AlertDialog · Bare
 	local surface = overlay()
 	if name:match("^Dialog") or name:match("^Sheet") then
 		task.wait(0.22)
-		text(surface, "Edit profile")
+		click(text(surface, "Edit profile"))
+		assert(surface.Parent, name .. " header clicked through to backdrop")
 		local expected = Vector2.new(384, if name == "Dialog" then 327 else 310)
 		if name:match("^Sheet") then
 			expected = Vector2.new(448, surface.Parent.AbsoluteSize.Y - (if name == "Sheet" then 0 else 32))
@@ -209,7 +210,15 @@ for _, name in { "Dialog", "Dialog · Bare", "AlertDialog", "AlertDialog · Bare
 		assert(math.abs(surface.AbsolutePosition.X + surface.AbsoluteSize.X - submit.AbsolutePosition.X - submit.AbsoluteSize.X - 25) < 2, "alert footer alignment")
 		assert((surface:FindFirstChild("Rule", true) ~= nil) == (name == "AlertDialog"), "alert footer variant")
 	end
-	click(find(surface, "Cancel"))
+	if name == "Drawer" then
+		task.wait(0.4)
+		text(surface, "Notifications")
+		find(surface, "Handle")
+		click(find(surface, "Close"))
+		task.wait(0.45)
+	else
+		click(find(surface, "Cancel"))
+	end
 	assert(not root:FindFirstChild("CossOverlay"))
 	if name:match("^Dialog") or name:match("^Sheet") then
 		click(button(name))

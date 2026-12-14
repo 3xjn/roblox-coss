@@ -1328,6 +1328,52 @@ test("pinned registry accounts for each example and distinguishes generation fro
         assert.equal(form.views.length, 3);
         assert.equal(form.children[1].children[1].submit, true);
       }
+      for (let num = 1; num <= 6; num++) {
+        const id = "p-drawer-" + num;
+        const demo = theme[id];
+        const drawers = demo.branches ?? [demo];
+        assert.equal(coverage.examples[id].modes.length, 4);
+        assert.ok(jsx.includes("export function PDrawer" + num + "("));
+        const inset = num === 4 && !compact ? 16 : 0;
+        const transforms = drawers.map(
+          (b) => b.viewport.children[0].style.enter.slide,
+        );
+        if (num === 4 || num === 5) {
+          assert.deepEqual(transforms, [
+            [1, 0, inset, 0],
+            [-1, 0, -inset || 0, 0],
+            [0, -1, 0, -inset || 0],
+            [0, 1, 0, inset],
+          ]);
+          assert.deepEqual(
+            drawers.map((b) => b.trigger.text),
+            ["Right", "Left", "Top", "Bottom"],
+          );
+        } else
+          assert.deepEqual(transforms, [
+            num === 3 ? [1, 0, 0, 0] : [0, 1, 0, 0],
+          ]);
+        for (const { viewport } of drawers) {
+          const popup = viewport.children[0];
+          assert.equal(popup.style.durations[0], 0.45);
+          const bar = popup.children.find((n) => n.slot === "drawer-bar");
+          assert.equal(!!bar, num === 1 || num === 6);
+          if (bar)
+            assert.deepEqual(
+              [bar.style.handle.width, bar.style.handle.height],
+              [48, 4],
+            );
+          if (num === 6) {
+            const scroll = popup.children[1];
+            assert.equal(popup.style.fillHeight, true);
+            assert.equal(popup.style.scrollFade, 24);
+            const rows =
+              scroll.children[0].children[0].children[0].children[0].children;
+            assert.equal(rows.length, 48);
+            assert.ok(rows.every((row) => row.style.height === 48));
+          }
+        }
+      }
       const { group, branches } = theme["p-sheet-3"];
       for (const { viewport } of branches) {
         const scroll = viewport.children[0].children[1];

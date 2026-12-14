@@ -23,6 +23,12 @@ import { geometry, settle, captureTabs } from "./tabs.mjs";
 // Only interaction drivers belong here. The real browser tree supplies children,
 // text, slot names, sizes, action order and variants.
 const drivers = {
+  drawer: {
+    trigger: "[data-slot=drawer-trigger]",
+    root: "[data-slot=drawer-popup]",
+    open: "click",
+    examples: Array.from({ length: 6 }, (_, i) => "p-drawer-" + (i + 1)),
+  },
   sheet: {
     trigger: "[data-slot=sheet-trigger]",
     open: "click",
@@ -116,6 +122,17 @@ export function inspect(el) {
       bottom: px("borderBottomWidth"),
     };
     const unsupported = [];
+    if (slot === "drawer-bar") {
+      const bar = getComputedStyle(node, "::before");
+      style.handle = {
+        width: parseFloat(bar.width),
+        height: parseFloat(bar.height),
+        bg: rgba(bar.backgroundColor),
+        radius:
+          parseFloat(bar.borderTopLeftRadius) ||
+          Math.min(parseFloat(bar.width), parseFloat(bar.height)) / 2,
+      };
+    }
     if (slot === "separator")
       style.before = rgba(getComputedStyle(node, "::before").backgroundColor);
     if (node.matches("input,textarea")) {
@@ -454,6 +471,19 @@ async function checkDialogSubmit(popup, buttons, actions, page) {
 async function captureDock(popup, tree) {
   const v = tree.style,
     s = tree.children[0].style;
+  const viewport = popup.locator("[data-slot=scroll-area-viewport]");
+  if (await viewport.count()) {
+    s.scrollFade = await viewport.evaluate((el) => {
+      const style = getComputedStyle(el);
+      if (style.maskImage === "none") return 0;
+      const size = style.getPropertyValue("--fade-size").trim();
+      if (!size.endsWith("rem")) throw Error("Unsupported scroll fade " + size);
+      return (
+        parseFloat(size) *
+        parseFloat(getComputedStyle(document.documentElement).fontSize)
+      );
+    });
+  }
   if (v.display === "flex") {
     if (
       !["flow-start", "flow-end", "flex-start", "flex-end"].includes(v.justify)
@@ -581,7 +611,9 @@ export async function captureParticles(browser, faces, inventory) {
             );
             const backdrop = page.locator("[data-slot$=-backdrop]");
             const tree = await capture(viewport);
-            if (driver !== drivers.sheet)
+            const docked =
+              driver === drivers.sheet || driver === drivers.drawer;
+            if (!docked)
               tree.style.anchor = await popup.evaluate((el) => {
                 const v = el.parentElement,
                   c = getComputedStyle(v);
@@ -606,21 +638,20 @@ export async function captureParticles(browser, faces, inventory) {
                 "Unexpected viewport: " +
                   JSON.stringify(tree.children.map((n) => n.slot)),
               );
-            if (driver === drivers.sheet) {
+            if (docked) {
               await captureDock(popup, tree);
               const paragraphs = popup.locator(
-                "[data-slot=sheet-description], [data-slot=sheet-panel] > p",
+                "[data-slot$=-description], [data-slot$=-panel] > p",
               );
               const tables = await paragraphs.evaluateAll(textLayouts);
               function layout(n) {
                 if (
-                  n.slot === "sheet-description" ||
-                  n.slot === "sheet-panel"
+                  n.slot.endsWith("-description") ||
+                  n.slot.endsWith("-panel")
                 ) {
-                  const leaves =
-                    n.slot === "sheet-panel"
-                      ? n.children.filter((c) => c.tag === "p")
-                      : [n];
+                  const leaves = n.slot.endsWith("-panel")
+                    ? n.children.filter((c) => c.tag === "p")
+                    : [n];
                   for (const p of leaves) {
                     if (p.tag !== "p") throw Error("Unsupported sheet copy");
                     // Use UTF-8 byte offsets for Luau string.sub.
@@ -648,11 +679,27 @@ export async function captureParticles(browser, faces, inventory) {
               el.setAttribute("data-starting-style", "");
               for (const a of el.getAnimations()) a.finish();
               const c = getComputedStyle(el);
+              const transform = new DOMMatrixReadOnly(
+                c.transform === "none" ? undefined : c.transform,
+              );
               const res = {
                 scale: parseFloat(c.scale) || 1,
                 dx: parseFloat(c.translate) || 0,
                 dy: parseFloat(c.translate.split(" ")[1]) || 0,
               };
+              if (el.dataset.slot === "drawer-popup") {
+                const { width, height } = el.getBoundingClientRect();
+                const x = Math.sign(transform.m41),
+                  y = Math.sign(transform.m42);
+                if (Math.abs(x) + Math.abs(y) !== 1)
+                  throw Error("Expected axis-aligned drawer transform");
+                res.slide = [
+                  x,
+                  y,
+                  Math.round(transform.m41 - x * width),
+                  Math.round(transform.m42 - y * height),
+                ];
+              }
               el.removeAttribute("data-starting-style");
               for (const a of el.getAnimations()) a.finish();
               return res;
@@ -676,6 +723,35 @@ export async function captureParticles(browser, faces, inventory) {
                 actions,
                 capture,
               );
+            } else if (driver === drivers.drawer) {
+              const surface = tree.children[0];
+              const area = surface.children.find(
+                (n) => n.children[0]?.slot === "scroll-area-viewport",
+              );
+              if (
+                area &&
+                area.children[0].children[0].style.height > area.style.height
+              ) {
+                if (
+                  surface.style.height !==
+                  tree.style.height - tree.style.y - tree.style.pb
+                )
+                  throw Error("Unexpected drawer overflow");
+                surface.style.fillHeight = true;
+              }
+              for (const action of actions) {
+                if (action.slot === "drawer-close") continue;
+                if (action.children[0]?.tag !== "svg")
+                  throw Error("Unsupported Drawer action");
+                await attachIcons(popup, surface);
+                action.style.closeOffset = [
+                  surface.bounds[0] +
+                    surface.bounds[2] -
+                    action.bounds[0] -
+                    action.bounds[2],
+                  action.bounds[1] - surface.bounds[1],
+                ];
+              }
             } else if (driver === drivers.sheet) {
               if (actions.length) throw Error("Unhandled Sheet action");
             } else if (actions.length !== 2)
@@ -1061,6 +1137,10 @@ export async function particles(browser, faces, inventory) {
         if (example.group) visit(example.group);
         for (const branch of example.branches ?? [example])
           Object.values(branch).forEach(visit);
+        if (name.startsWith("p-drawer-"))
+          gaps.add(
+            "drawer / gesture velocity, nested scroll handoff, overscroll effects and focus trapping",
+          );
         if (name.startsWith("p-sheet-"))
           gaps.add(
             "sheet / native text wrapping, focus trap, overflow fades and exit transition",

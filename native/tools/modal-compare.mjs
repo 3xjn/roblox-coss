@@ -7,6 +7,18 @@ import { browserBundle, documentHTML, fonts } from "./browser.mjs";
 const [mode, family, variant] = process.argv.slice(2);
 const samples = {
   dialog: { default: 1, bare: 6 },
+  drawer: {
+    default: 1,
+    plain: 2,
+    right: 3,
+    scroll: 6,
+    ...Object.fromEntries(
+      ["Right", "Left", "Top", "Bottom"].flatMap((side) => [
+        ["inset-" + side, 4],
+        ["straight-" + side, 5],
+      ]),
+    ),
+  },
   sheet: { default: 1, inset: 2, Right: 3, Left: 3, Top: 3, Bottom: 3 },
 };
 if (
@@ -61,7 +73,11 @@ try {
   );
   await page.addScriptTag({ content: code });
   const trigger = page.locator("[data-slot=" + family + "-trigger]");
-  if (samples[family][variant] === 3)
+  if (family === "drawer" && variant.includes("-"))
+    await page
+      .getByRole("button", { name: variant.split("-")[1], exact: true })
+      .click();
+  else if (family === "sheet" && samples[family][variant] === 3)
     await page
       .getByRole("button", { name: "Open " + variant, exact: true })
       .click();
@@ -70,7 +86,7 @@ try {
   await popup.waitFor();
   await page.mouse.move(width - 1, 1);
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(family === "drawer" ? 600 : 400);
   const box = await popup.boundingBox();
   const reference = await page.screenshot({ path: out + "/browser.png" });
   const [x, y] = pair(info.pos);

@@ -6,10 +6,10 @@ import {
   fill,
   full,
   useButtonPaint,
-  useMotion,
   useTextWidth,
 } from "./shared";
 import type { Theme } from "./shared";
+import { useOverlayMotion } from "./DrawerMotion";
 import type { Action as Command } from "./Parts";
 
 type Rule = Theme["particles"][number];
@@ -402,26 +402,110 @@ export function TriggerList({
 export function ScrollPanel({
   order,
   children,
-}: React.PropsWithChildren<{ order: number }>) {
+  popup,
+}: React.PropsWithChildren<{ order: number; popup: Rule }>) {
+  const [start, setStart] = React.useBinding(0);
+  const [endSize, setEnd] = React.useBinding(0);
+  function measure(frame: ScrollingFrame) {
+    const limit = math.min(popup.scrollFade, frame.AbsoluteWindowSize.Y);
+    const y = frame.CanvasPosition.Y;
+    setStart(math.clamp(y, 0, limit));
+    setEnd(
+      math.clamp(
+        frame.AbsoluteCanvasSize.Y - frame.AbsoluteWindowSize.Y - y,
+        0,
+        limit,
+      ),
+    );
+  }
+  function fade(top: boolean) {
+    if (!popup.scrollFade) return undefined;
+    return (
+      <frame
+        key={top ? "FadeTop" : "FadeBottom"}
+        BackgroundColor3={popup.surface.BackgroundColor3}
+        BorderSizePixel={0}
+        ZIndex={2}
+        AnchorPoint={new Vector2(0, top ? 0 : 1)}
+        Position={UDim2.fromScale(0, top ? 0 : 1)}
+        Size={(top ? start : endSize).map((h) => new UDim2(1, 0, 0, h))}
+      >
+        <uigradient
+          Rotation={top ? 90 : -90}
+          Transparency={new NumberSequence(0, 1)}
+        />
+      </frame>
+    );
+  }
   return (
-    <scrollingframe
-      key="Panel"
+    <frame
+      key="ScrollArea"
       LayoutOrder={order}
       BackgroundTransparency={1}
-      BorderSizePixel={0}
       Size={new UDim2(1, 0, 0, 0)}
-      CanvasSize={new UDim2()}
-      AutomaticCanvasSize={Enum.AutomaticSize.Y}
-      ScrollingDirection={Enum.ScrollingDirection.Y}
-      ScrollBarThickness={4}
     >
       <uiflexitem FlexMode={Enum.UIFlexMode.Grow} />
-      {children}
-    </scrollingframe>
+      <scrollingframe
+        key="Panel"
+        Change={{
+          AbsoluteWindowSize: measure,
+          AbsoluteCanvasSize: measure,
+          CanvasPosition: measure,
+        }}
+        BackgroundTransparency={1}
+        BorderSizePixel={0}
+        Size={UDim2.fromScale(1, 1)}
+        CanvasSize={new UDim2()}
+        AutomaticCanvasSize={Enum.AutomaticSize.Y}
+        ScrollingDirection={Enum.ScrollingDirection.Y}
+        ScrollBarThickness={4}
+      >
+        {children}
+      </scrollingframe>
+      {fade(true)}
+      {fade(false)}
+    </frame>
+  );
+}
+
+export function Block({ s, name }: ElementProps) {
+  return (
+    <frame
+      key={name}
+      LayoutOrder={s.order}
+      {...s.surface}
+      Size={new UDim2(1, 0, 0, s.height)}
+    >
+      <Edges style={s} />
+    </frame>
+  );
+}
+
+function DrawerHandle({ s, top }: { s: Rule; top: number }) {
+  const line = s.handle!;
+  return (
+    <frame
+      key="Handle"
+      Position={UDim2.fromOffset(0, top)}
+      Size={new UDim2(1, 0, 0, s.height)}
+      BackgroundTransparency={1}
+    >
+      <frame
+        BackgroundColor3={line.color}
+        BackgroundTransparency={line.fade}
+        BorderSizePixel={0}
+        Size={line.size}
+        AnchorPoint={new Vector2(0.5, 0.5)}
+        Position={UDim2.fromScale(0.5, 0.5)}
+      >
+        <uicorner CornerRadius={line.radius} />
+      </frame>
+    </frame>
   );
 }
 
 interface ModalProps extends ElementProps {
+  handle?: Rule;
   dismissOutside?: boolean;
   floating?: (dismiss: () => void) => React.ReactNode;
   hover: Rule;
@@ -440,9 +524,12 @@ function Surface({
   render,
   floating,
   dismissOutside,
-  dismiss,
+  handle,
+  dismiss: close,
 }: ModalProps & { dismiss: () => void }) {
-  const enter = useMotion(1, popup, 0);
+  const { progress: enter, dismiss, begin } = useOverlayMotion(popup, close);
+  const slide = popup.slide;
+  const corners = popup.corners;
   const y = viewport.anchor;
   const x = viewport.anchorX;
   React.useEffect(() => {
@@ -479,14 +566,31 @@ function Surface({
       />
       <frame key="Viewport" Size={full} BackgroundTransparency={1} ZIndex={2}>
         <uipadding {...viewport.padding} />
-        <frame
+        {/* Sink clicks on non-interactive content before the backdrop. */}
+        <textbutton
           key="Surface"
+          AutoButtonColor={false}
+          Text=""
+          Selectable={false}
           {...popup.surface}
           Active
-          AnchorPoint={new Vector2(x, y)}
+          Event={slide ? { InputBegan: begin } : undefined}
+          AnchorPoint={
+            slide
+              ? enter.map(
+                  (t) =>
+                    new Vector2(x - slide[0] * (1 - t), y - slide[1] * (1 - t)),
+                )
+              : new Vector2(x, y)
+          }
           Position={enter.map(
             (t) =>
-              new UDim2(x, popup.startX * (1 - t), y, popup.startY * (1 - t)),
+              new UDim2(
+                x,
+                (slide?.[2] ?? popup.startX) * (1 - t),
+                y,
+                (slide?.[3] ?? popup.startY) * (1 - t),
+              ),
           )}
           Size={new UDim2(1, -popup.gutter, popup.fillHeight ? 1 : 0, 0)}
           AutomaticSize={
@@ -505,7 +609,16 @@ function Surface({
               )}
             />
           )}
-          <Edges style={popup} />
+          {corners && popup.edge ? (
+            <uicorner
+              TopLeftRadius={new UDim(0, corners[0])}
+              TopRightRadius={new UDim(0, corners[1])}
+              BottomRightRadius={new UDim(0, corners[2])}
+              BottomLeftRadius={new UDim(0, corners[3])}
+            />
+          ) : (
+            <Edges style={popup} />
+          )}
           <BorderRule s={popup} />
           <frame
             key="Body"
@@ -519,8 +632,11 @@ function Surface({
             <uilistlayout {...popup.layout} />
             {render(dismiss)}
           </frame>
+          {handle && (
+            <DrawerHandle s={handle} top={popup.edge?.size.Y.Offset ?? 0} />
+          )}
           {floating?.(dismiss)}
-        </frame>
+        </textbutton>
       </frame>
     </screengui>,
     game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),

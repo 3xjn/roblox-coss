@@ -58,13 +58,38 @@ impl Template<'_> {
         }
         write!(
             self.styles,
-            "startX:{},anchorX:{},gutter:{},fillHeight:{},",
+            "scrollFade:{},startX:{},anchorX:{},gutter:{},fillHeight:{},",
+            s["scrollFade"].as_f64().unwrap_or(0.),
             s["enter"]["dx"].as_f64().unwrap_or(0.),
             s["anchorX"].as_f64().unwrap_or(0.5),
             s["gutter"].as_f64().unwrap_or(0.),
             s["fillHeight"] == true
         )
         .unwrap();
+        if let Some(slide) = s["enter"].get("slide") {
+            write!(
+                self.styles,
+                "slide:{slide} as number[],corners:{} as number[],",
+                s["corners"]
+            )
+            .unwrap();
+        } else {
+            self.styles.push_str("slide:undefined,corners:undefined,");
+        }
+        if let Some(h) = s.get("handle") {
+            write!(
+                self.styles,
+                "handle:{{size:UDim2.fromOffset({},{}),color:{},fade:{},radius:new UDim(0,{})}},",
+                h["width"],
+                h["height"],
+                super::color(&h["bg"]),
+                super::alpha(&h["bg"]),
+                h["radius"]
+            )
+            .unwrap();
+        } else {
+            self.styles.push_str("handle:undefined,");
+        }
         if let Some(rows) = s.get("breaks") {
             let key = rows.to_string();
             let index = self
@@ -140,9 +165,14 @@ impl Template<'_> {
         let text = &n["text"];
         let children = n["children"].as_array().unwrap();
         match n["tag"].as_str().unwrap() {
+            "div" if children.is_empty() && st["display"] == "block" => {
+                writeln!(self.jsx, "<Block name={slot:?} s={{p[{id}]}}/>").unwrap();
+            }
             "div" => {
                 assert!(
-                    st["display"] == "flex" || (slot == "sheet-panel" && st["display"] == "block"),
+                    st["display"] == "flex"
+                        || (matches!(slot, "sheet-panel" | "drawer-panel")
+                            && st["display"] == "block"),
                     "unhandled {slot}"
                 );
                 let reverse = st["direction"].as_str().unwrap().ends_with("-reverse");
@@ -232,7 +262,7 @@ pub(super) fn form_panel<'a>(id: &str, example: &'a Value) -> Option<(String, &'
 
 pub fn compile(examples: &Value, styles: &mut String) -> String {
     styles.push_str("particles:[\n");
-    let mut t=Template{styles,id:0,breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph} from '../Compiled';\n")};
+    let mut t=Template{styles,id:0,breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph,Block} from '../Compiled';\n")};
     let mut rows = String::new();
     for (name, example) in examples.as_object().expect("missing reference theme") {
         if let Some(node) = example.get("control") {
@@ -290,24 +320,42 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             let panel = form_panel(name, example);
             if let Some((panel, _)) = &panel {
                 writeln!(t.jsx, "import {{{panel}}} from './fields';").unwrap();
-                let close = popup["children"].as_array().unwrap().last().unwrap();
-                assert!(close["style"]["closeOffset"].is_array() && close["submit"] == false);
+            }
+            if let Some(close) = popup["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["style"]["closeOffset"].is_array())
+            {
+                assert!(close["submit"] != true);
                 let btn = t.emit_style(&close["style"], 0, false);
                 let hover = t.emit_style(&close["hot"], 0, false);
                 write!(extras," dismissOutside floating={{dismiss=><Action name=\"Close\" text=\"\" s={{p[{btn}]}} hover={{p[{hover}]}} dismiss={{dismiss}}>").unwrap();
                 t.inline_children(close, close, &mut extras);
                 extras.push_str("</Action>}");
-            } else if name.starts_with("p-sheet-") {
+            } else if name.starts_with("p-sheet-") || name.starts_with("p-drawer-") {
                 extras.push_str(" dismissOutside");
+            }
+            if let Some(bar) = popup["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|n| n["slot"] == "drawer-bar")
+            {
+                let rule = t.emit_style(&bar["style"], 0, false);
+                write!(extras, " handle={{p[{rule}]}}").unwrap();
             }
             writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn <Modal{extras} name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
             for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
+                if ch["slot"] == "drawer-bar" {
+                    continue;
+                }
                 if ch["tag"] == "form" {
                     let (panel, _) = panel.as_ref().unwrap();
                     if popup["style"]["fillHeight"] == true {
                         writeln!(
                             t.jsx,
-                            "<ScrollPanel order={{{i}}}><{panel} order={{0}}/></ScrollPanel>"
+                            "<ScrollPanel popup={{p[{surface}]}} order={{{i}}}><{panel} order={{0}}/></ScrollPanel>"
                         )
                         .unwrap();
                     } else {
@@ -316,9 +364,13 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                     t.node(&ch["children"][1], i + 1, true);
                 } else if ch["children"][0]["slot"] == "scroll-area-viewport" {
                     let body = &ch["children"][0]["children"][0]["children"][0];
-                    assert_eq!(body["slot"], "sheet-panel");
+                    assert!(matches!(
+                        body["slot"].as_str(),
+                        Some("sheet-panel" | "drawer-panel")
+                    ));
                     if popup["style"]["fillHeight"] == true {
-                        writeln!(t.jsx, "<ScrollPanel order={{{i}}}>").unwrap();
+                        writeln!(t.jsx, "<ScrollPanel popup={{p[{surface}]}} order={{{i}}}>")
+                            .unwrap();
                         t.node(body, 0, true);
                         t.jsx.push_str("</ScrollPanel>");
                     } else {

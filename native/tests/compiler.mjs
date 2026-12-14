@@ -85,6 +85,68 @@ test("tooltip probes retain popup content, provider timing and placement", () =>
   }
 });
 
+test("calendar compiler captures day modifiers, initial values, geometry and navigation", () => {
+  const data = JSON.parse(readFileSync("dist/calendars.json"));
+  const expected = {
+    1: [0],
+    2: [0],
+    3: [0, 7],
+    7: [],
+    8: [-17, 2, 6, 8],
+    9: [0],
+    10: [0, 3],
+    11: [0],
+    12: [0],
+    22: [0, 25],
+    23: [0, 48],
+  };
+  for (const [mode, entries] of Object.entries(data)) {
+    const compact = mode.endsWith("compact");
+    assert.equal(Object.keys(entries).length, 11);
+    for (const [number, days] of Object.entries(expected)) {
+      const calendar = entries["p-calendar-" + number];
+      assert.deepEqual(calendar.initial, days);
+      assert.equal(calendar.geometry.outside, +number < 22);
+      assert.equal(
+        calendar.geometry.dx,
+        (compact ? 40 : 36) + (+number === 2 ? 4 : 0),
+      );
+      assert.equal(
+        calendar.geometry.origins.length,
+        +number >= 22 ? +number - 20 : 1,
+      );
+      assert.equal(calendar.samples.length, 14);
+      assert.deepEqual(
+        calendar.heads.map((n) => n.text),
+        ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
+      );
+      assert.ok(
+        calendar.arrows.every((n) => n.children[0].runs.length && n.hot),
+      );
+      assert.equal(calendar.samples[6].decoration.strike, true);
+      assert.ok(
+        calendar.samples.every(({ decoration }) => decoration.size === 3),
+      );
+      assert.equal(calendar.samples[0].n.style.bg[3], 0);
+      assert.equal(calendar.samples[1].n.style.bg[3], 255);
+      assert.ok(calendar.samples[0].n.hot.style.bg[3] > 0);
+      assert.equal(!!calendar.number, +number === 12);
+    }
+    assert.deepEqual(entries["p-calendar-7"].excluded, {
+      weekdays: [0, 6],
+      intervals: [
+        [14, 16],
+        [23, 24],
+      ],
+    });
+    if (!compact) {
+      const layout = entries["p-calendar-23"].medium;
+      assert.equal(layout.outside, false);
+      assert.ok(layout.origins[2][1] > 0);
+      assert.equal(layout.dx, 36);
+    }
+  }
+});
 test("avatars preserve source textures, fallback geometry, overlap and hints", () => {
   const data = JSON.parse(readFileSync("dist/actions.json"));
   const pins = JSON.parse(readFileSync("tools/avatar-assets.json"));
@@ -1997,6 +2059,7 @@ test("gallery includes every upstream component family", () => {
     visit(source);
   }
   // ToastStack renders one Toast per notification.
+  if (examples.has("Calendar1")) examples.add("Calendar");
   if (examples.has("ToastStack")) examples.add("Toast");
   for (const file of readdirSync("../upstream").filter((file) =>
     file.endsWith(".tsx"),

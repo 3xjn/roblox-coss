@@ -8,6 +8,23 @@ handwritten controls while migration is in progress.
 The game loads React Roblox, the generated style tables and the native controls.
 It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
+## Calendars
+
+The Calendars section compiles upstream examples 1–3, 7–12 and 22–23.
+Chromium navigates the original DayPicker to collect the initial selection,
+including dates outside the visible month. It measures the day grid,
+week headers, navigation and per-state CSS for each breakpoint. The native
+adapter uses civil day numbers, supports single, multiple and range selection,
+and excludes disabled dates. The three-month example stacks below 768px.
+The gallery uses local today. The comparison harness fixes the date to
+December 14, 2026 in both runtimes for reproducible screenshots and checks.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 150s tests/calendars.luau`
+for selection and navigation. Use `node tools/tab-grid.mjs darkwide calendars`
+and `node tools/tab-grid.mjs darkwide calendar-pages` for browser comparisons.
+Keyboard traversal, focus paint, strike widths and transition timing still
+need parity checks.
+
 ## Avatars
 
 The Avatars section uses the 21 upstream examples. On the first uncached

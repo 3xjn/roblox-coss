@@ -1,0 +1,144 @@
+-- Run in a fresh Play session. Each mode starts with a fresh component tree.
+local r = game.ReplicatedStorage
+local libs = r.rbxts_include.node_modules["@rbxts"].ReactLua
+local e = require(libs.React).createElement
+local Coss = require(r.Coss)
+local demos = require(r.Coss.generated.calendars).calendarExamples
+local today = require(r.Coss.DateGrid).CalendarToday
+local gui = Instance.new("ScreenGui")
+gui.ScreenInsets = Enum.ScreenInsets.None
+gui.DisplayOrder = 80
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = game.Players.LocalPlayer.PlayerGui
+local root = require(libs.ReactRoblox).createRoot(gui)
+local mouse = game:GetService("UserInputService"):CreateVirtualInput()
+local frame = game:GetService("RunService").PreRender
+local inset = game:GetService("GuiService"):GetGuiInset()
+local function center(n)
+	return n.AbsolutePosition + n.AbsoluteSize / 2 + inset
+end
+local function click(n)
+	local p = center(n)
+	mouse:SendMousePosition(p)
+	frame:Wait()
+	mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, true, 0)
+	frame:Wait()
+	mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, false, 0)
+	task.wait(0.1)
+end
+local function find(n, name)
+	return assert(n:FindFirstChild(name, true), n.Name .. " missing " .. name)
+end
+local checks, clicks = 0, 0
+local timing = {}
+local function benchmark(month)
+	for _, hover in { false, true } do
+		local t, sum = {}, 0
+		for i = 1, 180 do
+			local pos = center(find(month, "Cell" .. (i % 28 + 3)))
+			mouse:SendMousePosition(if hover then pos else Vector2.new(110, pos.Y))
+			local dt = frame:Wait() * 1000
+			t[i] = dt
+			sum += dt
+		end
+		table.sort(t)
+		timing[if hover then "hover" else "outside"] = { fps = math.round(180000 / sum), p95 = t[171], max = t[180] }
+	end
+end
+local function tap(n)
+	click(n)
+	mouse:SendMousePosition(Vector2.new(100, 140))
+	task.wait(0.055)
+	clicks += 1
+end
+assert(#demos == 11)
+for _, viewport in { 1024, 390, 700 } do
+	for _, dark in { true, false } do
+		for _, pair in demos do
+			local id = pair[1]
+			local no = tonumber(id:match("%d+$"))
+			if viewport == 700 and no ~= 23 then
+				continue
+			end
+			root:render(e(Coss.Provider, { dark = dark, viewport = viewport }, {
+				Host = e(
+					"Frame",
+					{ Position = UDim2.fromOffset(210, 96), Size = UDim2.fromOffset(900, 500), BackgroundTransparency = 1 },
+					{
+						[id .. viewport .. tostring(dark)] = e(
+							today.Provider,
+							{ value = DateTime.fromUniversalTime(2026, 12, 14) },
+							{ e(pair[2]) }
+						),
+					}
+				),
+			}))
+			task.wait(0.19)
+			local host = gui:WaitForChild("Host", 3)
+			local month = find(host, "Month1")
+			local title = find(month, "Heading")
+			assert(title.Text == "December 2026", id .. " caption " .. title.Text)
+			local function day(d)
+				return assert(month:FindFirstChild("Cell" .. (d + 2), true), id .. " " .. viewport .. " missing day " .. d)
+			end
+			local function marked(d)
+				return day(d).BackgroundTransparency < 0.01
+			end
+			assert(day(14).Text == "14" and find(day(14), "Today"), id .. " today")
+			if no == 1 and viewport == 1024 and dark then
+				benchmark(month)
+			end
+			if no == 7 then
+				assert(
+					not day(14).Interactable and not day(19).Interactable and not day(29).Interactable,
+					id .. " exclusions"
+				)
+				tap(day(18))
+				assert(marked(18), id .. " start")
+				tap(day(21))
+				assert(not marked(18) and marked(21), id .. " exclude weekend")
+			elseif no == 8 then
+				assert(marked(16) and marked(20) and marked(22), id .. " initial set")
+				tap(day(16))
+				tap(day(14))
+				assert(not marked(16) and marked(14) and marked(20), id .. " multi")
+			elseif no == 3 or no == 10 or no >= 22 then
+				assert(marked(14) and day(15).BackgroundTransparency < 1, id .. " range")
+				tap(day(16))
+				assert(marked(14) and marked(16) and not marked(17), id .. " change range")
+				tap(day(16))
+				assert(not marked(14) and marked(16), id .. " collapse")
+				tap(day(16))
+				assert(not marked(16), id .. " clear")
+				if no >= 22 then
+					assert(not month:FindFirstChild("Cell1", true), id .. " outside")
+					local second = find(host, "Month2")
+					assert(find(second, "Heading").Text == "January 2027")
+					assert(
+						(second.AbsolutePosition.Y > month.AbsolutePosition.Y)
+							== (viewport < 640 or no == 23 and viewport < 768),
+						id .. " orientation"
+					)
+				end
+			else
+				assert(marked(14), id .. " initial")
+				tap(day(18))
+				assert(marked(18) and not marked(14), id .. " change")
+				tap(day(18))
+				assert(not marked(18), id .. " clear")
+				if no == 12 then
+					assert(find(month, "Week0").Text == "49" and find(month, "Week4").Text == "1", id .. " weeks")
+				end
+			end
+			tap(find(host, "Next"))
+			local nextTitle = if no == 23 then "March 2027" elseif no == 22 then "February 2027" else "January 2027"
+			assert(title.Text == nextTitle, id .. " navigation " .. title.Text)
+			tap(find(host, "Previous"))
+			assert(title.Text == "December 2026")
+			checks += 1
+		end
+	end
+end
+root:unmount()
+gui:Destroy()
+return { checks = checks, clicks = clicks, timing = timing }

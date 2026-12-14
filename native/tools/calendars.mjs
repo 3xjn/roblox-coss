@@ -1,0 +1,309 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { registry } from "./registry.mjs";
+import { browserBundle, documentHTML, settle } from "./browser.mjs";
+import { geometry } from "./tabs.mjs";
+
+const epoch = "2026-12-14";
+const offset = (date) => (Date.parse(date) - Date.parse(epoch)) / 86400000;
+const flat = (n) => [n, ...n.children.flatMap(flat)];
+function relative(n, root) {
+  const [x, y, w] = n.bounds;
+  n.x = [0, x - root.bounds[0]];
+  n.y = y - root.bounds[1];
+  n.w = [0, w];
+  return n;
+}
+function disabledRules(source) {
+  if (!source.includes("disabled=")) return;
+  if (
+    !source.includes("excludeDisabled") ||
+    !source.includes("before: new Date()")
+  )
+    throw Error("Unsupported calendar exclusions");
+  const weekdays = JSON.parse(source.match(/dayOfWeek: (\[[^\]]+\])/)[1]);
+  const intervals = [
+    ...source.matchAll(
+      /from: addDays\(today, (\d+)\),\s+to: addDays\(today, (\d+)\)/g,
+    ),
+  ].map(([, a, b]) => [Number(a), Number(b)]);
+  return { weekdays, intervals };
+}
+// Exercise the actual upstream calendar with a deterministic civil day.
+// Navigation reveals selected dates that are outside the initial page.
+async function defaults(page, source) {
+  const mode = source.match(/mode="(single|multiple|range)"/)[1];
+  const excluded = disabledRules(source);
+  const dates = new Set();
+  const nav = page.locator("nav button");
+  for (const move of [null, 0, 1, 1, 0]) {
+    if (move !== null) {
+      await nav.nth(move).evaluate((n) => n.click());
+      await settle(page);
+    }
+    const days = await page.locator("td[data-day]").evaluateAll((ns) =>
+      ns.map((n) => ({
+        day: n.dataset.day,
+        selected: n.dataset.selected !== undefined,
+        disabled: n.dataset.disabled !== undefined,
+      })),
+    );
+    for (const { day, selected, disabled } of days) {
+      const i = offset(day);
+      if (selected) dates.add(i);
+      const blocked =
+        !!excluded &&
+        (i <= 0 ||
+          excluded.weekdays.includes(new Date(day).getUTCDay()) ||
+          excluded.intervals.some(([a, b]) => i >= a && i <= b));
+      if (disabled !== blocked) throw Error("Unexpected disabled day " + day);
+    }
+  }
+  const selected = [...dates].sort((a, b) => a - b);
+  return {
+    mode,
+    excluded,
+    initial:
+      mode === "range" && selected.length
+        ? [selected[0], selected.at(-1)]
+        : selected,
+  };
+}
+// Expand the captured DayPicker modifier vocabulary on real grid cells.
+// CSS still resolves the combinations, including state-specific hover paint.
+function states(table) {
+  const cells = [...table.querySelectorAll("td[data-day]")].filter((n) =>
+    n.querySelector("button"),
+  );
+  const today = cells.find((n) => n.hasAttribute("data-today"));
+  const outside = cells.find((n) => n.hasAttribute("data-outside"));
+  const plain = cells.find(
+    (n) => !n.hasAttribute("data-today") && !n.hasAttribute("data-outside"),
+  );
+  const modifiers = [
+    "",
+    "rdp-selected",
+    "rdp-selected range-start",
+    "rdp-selected range-middle",
+    "rdp-selected range-end",
+    "rdp-selected range-start range-end",
+    "rdp-disabled",
+  ];
+  const shape = (n) =>
+    n.className
+      .split(" ")
+      .filter(
+        (c) =>
+          ![
+            "rdp-selected",
+            "rdp-disabled",
+            "range-start",
+            "range-middle",
+            "range-end",
+          ].includes(c),
+      );
+  const base = shape(plain);
+  const extra = outside ? shape(outside).filter((c) => !base.includes(c)) : [];
+  const dot = shape(today).filter((c) => !base.includes(c));
+  return modifiers.concat(modifiers).map((variant, i) => {
+    const cell = cells[i],
+      button = cell.querySelector("button");
+    cell.className = [...base, ...dot, ...(i >= 7 ? extra : []), variant].join(
+      " ",
+    );
+    for (const [key, enabled] of Object.entries({
+      today: true,
+      selected: variant.includes("selected"),
+      disabled: variant.includes("disabled"),
+      outside: i >= 7,
+    })) {
+      if (enabled) cell.dataset[key] = "true";
+      else delete cell.dataset[key];
+    }
+    button.disabled = variant.includes("disabled");
+    button.dataset.sample = i;
+    return cell.dataset.day;
+  });
+}
+function decorations(button) {
+  const canvas = document.createElement("canvas"),
+    ctx = canvas.getContext("2d");
+  function color(c) {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data];
+  }
+  const dot = getComputedStyle(button, "::after"),
+    fill = getComputedStyle(button.parentElement, "::before");
+  return {
+    size: parseFloat(dot.width),
+    bottom: parseFloat(dot.bottom),
+    color: color(dot.backgroundColor),
+    half: fill.backgroundImage.includes("gradient"),
+    strike:
+      getComputedStyle(button).textDecorationLine.includes("line-through"),
+  };
+}
+async function measure(page, id, inspect, attachIcons) {
+  const cal = page.locator("[data-slot=calendar]");
+  const view = await cal.evaluate(inspect);
+  geometry(view, view, view.bounds, view.bounds);
+  await attachIcons(cal, view);
+  const nav = flat(view).find((n) => n.tag === "nav");
+  const arrows = flat(nav).filter((n) => n.tag === "button");
+  for (const [i, n] of arrows.entries()) {
+    relative(n, view);
+    const el = page.locator("nav button").nth(i);
+    await el.hover();
+    await settle(page);
+    n.hot = await el.evaluate(inspect);
+  }
+  await page.mouse.move(1, 750);
+  const months = view.children[0].children.filter((n) => n.tag !== "nav");
+  const week = flat(months[0]).filter((n) => n.tag === "tr");
+  const heads = week[0].children.filter((n) => n.text);
+  if (week.length !== 7 || heads.length !== 7 || arrows.length !== 2)
+    throw Error("Unsupported calendar structure");
+  const origin = relative(
+    week[1].children.find((n) => n.tag === "td"),
+    months[0],
+  );
+  const number = week[1].children.find((n) => n.tag === "th")?.children[0];
+  if (number) relative(number, months[0]);
+  heads.forEach((n) => relative(n, months[0]));
+  const caption = months[0].children[0];
+  const title = caption.children[0];
+  const inset = title.bounds[0] - caption.bounds[0];
+  const left = caption.style.justify === "flex-start" || inset < 8;
+  title.w = [0, caption.bounds[2] - (left ? inset : 0)];
+  title.x = [0, caption.bounds[0] - months[0].bounds[0] + (left ? inset : 0)];
+  title.y = caption.bounds[1] - months[0].bounds[1];
+  if (left) title.style.inlineText = true;
+  let divider;
+  if (months.length > 1) {
+    divider = await cal
+      .locator("table")
+      .nth(1)
+      .evaluate((t) => {
+        const s = getComputedStyle(t.parentElement, "::before"),
+          ctx = document.createElement("canvas").getContext("2d");
+        ctx.fillStyle = s.backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return {
+          box: [s.left, s.top, s.width, s.height].map(parseFloat),
+          color: [...ctx.getImageData(0, 0, 1, 1).data],
+        };
+      });
+  }
+  const outside = (await cal.locator("td[data-outside] button").count()) > 0;
+  const geometrySpec = {
+    divider,
+    width: view.bounds[2],
+    height: view.bounds[3],
+    origins: months.map((n) => [
+      n.bounds[0] - view.bounds[0],
+      n.bounds[1] - view.bounds[1],
+    ]),
+    first: [origin.x[1], origin.y],
+    dx: origin.bounds[2],
+    dy: origin.bounds[3],
+    outside,
+  };
+  const table = cal.locator("table").first();
+  await table.evaluate(states);
+  await settle(page);
+  const samples = [];
+  const first = await table.evaluate(inspect);
+  const cells = flat(first).filter(
+    (n) => n.tag === "td" && n.children[0]?.tag === "button",
+  );
+  for (const el of await table.locator("[data-sample]").all()) {
+    const cell = cells[samples.length],
+      n = cell.children[0];
+    relative(n, cell);
+    const decoration = await el.evaluate(decorations);
+    if (!decoration.size) throw Error("Missing today indicator");
+    if (!decoration.strike) {
+      await el.hover({ force: true });
+      await settle(page);
+      n.hot = await el.evaluate(inspect);
+    }
+    samples.push({ n, decoration });
+  }
+  return { geometry: geometrySpec, arrows, heads, number, title, samples };
+}
+
+export async function captureCalendars(
+  browser,
+  faces,
+  inventory,
+  inspect,
+  attachIcons,
+) {
+  const ids = Object.keys(inventory.examples).filter((id) =>
+    /^p-calendar-(1|2|3|7|8|9|10|11|12|22|23)$/.test(id),
+  );
+  const { code, css } = await browserBundle(
+    ids,
+    'import {flushSync} from "react-dom";const root=createRoot(document.querySelector("main"));window.show=(id,key=id)=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={key}/>))}',
+  );
+  const result = {};
+  async function mode(theme, width) {
+    const rows = (result[theme + (width === 390 ? "compact" : "wide")] = {});
+    const page = await browser.newPage({
+      viewport: { width, height: 1240 },
+      timezoneId: "UTC",
+    });
+    try {
+      page.setDefaultTimeout(4000);
+      await page.clock.setFixedTime(new Date(epoch + "T12:00:00Z"));
+      await page.setContent(
+        documentHTML(
+          theme,
+          faces,
+          css +
+            "main{display:flex;align-items:flex-start;flex-direction:column}",
+        ),
+      );
+      await page.addScriptTag({ content: code });
+      for (const id of ids)
+        try {
+          await page.mouse.move(width - 1, 1220);
+          await page.evaluate(async (id) => {
+            window.show(id);
+            await document.fonts.ready;
+          }, id);
+          await settle(page);
+          const source = readFileSync(
+            registry + "/particles/" + id + ".tsx",
+            "utf8",
+          );
+          const spec = await defaults(page, source);
+          const row = (rows[id] = {
+            ...spec,
+            ...(await measure(page, id, inspect, attachIcons)),
+          });
+          if (source.includes("md:") && width === 1024) {
+            await page.setViewportSize({ width: 700, height: 1240 });
+            await page.evaluate((id) => window.show(id, id + "-medium"), id);
+            await settle(page);
+            const medium = await measure(page, id, inspect, attachIcons);
+            row.medium = medium.geometry;
+            row.medium.arrows = medium.arrows.map((n) => [n.x[1], n.y]);
+            await page.setViewportSize({ width, height: 1240 });
+          }
+        } catch (e) {
+          throw Error(id + " " + theme + width + " " + e.stack);
+        }
+    } finally {
+      await page.close();
+    }
+  }
+  await Promise.all(
+    ["dark", "light"].flatMap((theme) =>
+      [390, 1024].map((w) => mode(theme, w)),
+    ),
+  );
+  writeFileSync("dist/calendars.json", JSON.stringify(result));
+  return result;
+}

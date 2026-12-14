@@ -1,6 +1,7 @@
 mod actions;
 mod autocomplete;
 mod binary;
+mod calendars;
 mod cards;
 mod commands;
 mod flights;
@@ -1155,6 +1156,11 @@ pub fn compile(particles: &Value) {
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {TableViewport,TableBand,TableCheck} from '../TableParts';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let calendars: Value =
+        serde_json::from_str(&fs::read_to_string("dist/calendars.json").unwrap()).unwrap();
+    let mut calendar_plans = serde_json::Map::new();
+    let mut calendar_common = None;
+    let mut calendar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {DateGrid,CalendarPlan} from '../DateGrid';\n");
     let mut avatar_common = None;
     let mut avatar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Hint} from '../Selection';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {ActionExample,ActionButton} from '../ActionExample';\n");
     let mut action_common = None;
@@ -1279,6 +1285,15 @@ pub fn compile(particles: &Value) {
         sheet.sliders(&sliders[mode]);
         sheet.gauges(&gauges[mode]);
         sheet.content(&content[mode]);
+        let mut calendar = Sheet::default();
+        calendar_plans.insert(mode.clone(), calendar.calendars(&calendars[mode]));
+        emit_sheet(
+            "calendar",
+            mode,
+            calendar,
+            &mut calendar_common,
+            &mut calendar_imports,
+        );
         let mut avatars = Sheet::default();
         avatars.actions(&actions[mode], true);
         emit_sheet(
@@ -1358,7 +1373,14 @@ pub fn compile(particles: &Value) {
         list.join(",")
     )
     .unwrap();
+    writeln!(
+        calendar_imports,
+        "const plans:Record<string,Record<string,CalendarPlan>>={};",
+        Value::Object(calendar_plans)
+    )
+    .unwrap();
     for (file, mut header, body) in [
+        ("calendars", calendar_imports, calendar_common),
         ("joined", joined_imports, joined_common),
         ("selections", imports, common),
         ("avatars", avatar_imports, avatar_common),

@@ -14,7 +14,7 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if avatars then require(r.Coss.generated.avatars).avatarExamples elseif actions
+local examples = if calendars then require(r.Coss.generated.calendars).calendarExamples elseif avatars then require(r.Coss.generated.avatars).avatarExamples elseif actions
 	then require(r.Coss.generated.actions).actionExamples
 	elseif cards then require(r.Coss.generated.fields).cardExamples
 	elseif content then selections.contentExamples
@@ -61,13 +61,13 @@ for i, cell in cells do
 		Size = UDim2.fromOffset(w - (if sliders or gauges or content then 40 elseif fields then 24 else 0), h),
 		Position = UDim2.fromOffset(
 			left + (if sliders or gauges or content then 20 elseif fields then 12 else 0) + ((i - 1) % columns) * w,
-			top
+			top - sliceY
 				+ (if sliders or gauges or content then 20 elseif fields then 4 else 0)
 				+ math.floor((i - 1) / columns) * h
 		),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-	}, { e(byName[cell.name]) })
+	}, { if calendars then e(require(r.Coss.DateGrid).CalendarToday.Provider,{value=DateTime.fromUniversalTime(2026,12,14)},{e(byName[cell.name])}) else e(byName[cell.name]) })
 end
 root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = viewport }, {
 	Canvas = e(
@@ -81,7 +81,7 @@ mouse:SendMousePosition(Vector2.new(48, 180))
 task.wait(if gauges then 0.3 else 0.9)
 local canvas = gui:WaitForChild("Canvas", 3)
 assert(
-	canvas.AbsoluteSize.X >= left + w * columns and canvas.AbsoluteSize.Y >= top + h * rows,
+	canvas.AbsoluteSize.X >= left + w * columns and canvas.AbsoluteSize.Y >= top + sliceHeight,
 	tostring(canvas.AbsoluteSize)
 )
 if cells[1].expanded ~= nil then
@@ -176,6 +176,8 @@ for name in items do
 		assert(canvas[name]:FindFirstChild("Hit", true), name)
 	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
+	elseif calendars then
+		assert(canvas[name]:FindFirstChild("Today",true),name)
 	elseif avatars then
 		assert(canvas[name]:FindFirstChild("avatar-image",true) or canvas[name]:FindFirstChild("avatar-fallback",true),name)
 	elseif actions then

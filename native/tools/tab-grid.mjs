@@ -7,6 +7,7 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
+const calendars = ["calendars", "calendar-pages"].includes(process.argv[3]);
 const folds = process.argv[3] === "folds";
 const tableIds = new Map([
   ["tables", [1, 5]],
@@ -68,7 +69,10 @@ const fields =
     "field-states",
   ].includes(process.argv[3]);
 const names = Object.keys(
-  (cards ? JSON.parse(readFileSync("dist/cards.json"))[mode] : undefined) ??
+  (calendars
+    ? JSON.parse(readFileSync("dist/calendars.json"))[mode]
+    : undefined) ??
+    (cards ? JSON.parse(readFileSync("dist/cards.json"))[mode] : undefined) ??
     actions ??
     (wrappers ? source().examples : undefined) ??
     content ??
@@ -96,60 +100,62 @@ const names = Object.keys(
           : source().examples),
 )
   .filter((n) =>
-    content
-      ? folds
-        ? content[n][0].fold
-        : content[n][0].fold
-          ? false
-          : process.argv[3] === "alerts"
-            ? n.startsWith("p-alert-")
-            : process.argv[3] === "frames"
-              ? n.startsWith("p-frame-")
-              : process.argv[3] === "scroll"
-                ? n.startsWith("p-scroll-area-")
-                : tableIds
-                  ? tableIds.some((i) => n === "p-table-" + i)
-                  : !/^p-(frame|alert|scroll-area|table)-/.test(n)
-      : gauges
-        ? /^p-(meter|progress)-\d+$/.test(n)
-        : sliders
-          ? /^p-slider-\d+$/.test(n) &&
-            Number(n.split("-").at(-1)) <= 16 ===
-              (process.argv[3] === "sliders")
-          : fields
-            ? {
-                actions: /^p-(?!avatar-)/,
-                avatars: /^p-avatar-([1-9]|1[0-2])$/,
-                "avatar-groups": /^p-avatar-(1[3-9]|2[01])$/,
-                cards: /^p-card-(1|4|5)$/,
-                "card-frames": /^p-card-[678]$/,
-                "card-panels": /^p-card-(9|10|11)$/,
-                "field-controls": /^p-field-(7|8|9|1[1-7])$/,
-                fields: /^p-field(set)?-/,
-                otp: /^p-otp-field-/,
-                flights: /^p-table-4$/,
-                "flight-card": /^p-table-8$/,
-                routes: /^p-(navigation|pagination)-/,
-                joined: /^p-group-(?!(14|15|18|19)$)/,
-                "picker-groups": /^p-group-(14|15|18|19)$/,
-                breadcrumbs: /^p-breadcrumb-/,
-                "breadcrumb-wrap": /^p-breadcrumb-/,
-                menus: /^p-(context-)?menu-/,
-                numbers: /^p-number-field-/,
-                inputs: /^p-input-\d/,
-                textareas: /^p-textarea-/,
-                "input-groups": /^p-input-group-/,
-                "field-states":
-                  /^p-(field-[46]|input-group-(19|23)|textarea-12|group-12)$/,
-              }[process.argv[3]].test(n)
-            : checks || radios || binary
-              ? !n.startsWith("p-field-")
-              : (groups
-                  ? /^p-toggle-group-\d+$/
-                  : accordion
-                    ? /^p-accordion-\d+$/
-                    : /^p-tabs-\d+$/
-                ).test(n),
+    calendars
+      ? (process.argv[3] === "calendar-pages") === /^p-calendar-2[23]$/.test(n)
+      : content
+        ? folds
+          ? content[n][0].fold
+          : content[n][0].fold
+            ? false
+            : process.argv[3] === "alerts"
+              ? n.startsWith("p-alert-")
+              : process.argv[3] === "frames"
+                ? n.startsWith("p-frame-")
+                : process.argv[3] === "scroll"
+                  ? n.startsWith("p-scroll-area-")
+                  : tableIds
+                    ? tableIds.some((i) => n === "p-table-" + i)
+                    : !/^p-(frame|alert|scroll-area|table)-/.test(n)
+        : gauges
+          ? /^p-(meter|progress)-\d+$/.test(n)
+          : sliders
+            ? /^p-slider-\d+$/.test(n) &&
+              Number(n.split("-").at(-1)) <= 16 ===
+                (process.argv[3] === "sliders")
+            : fields
+              ? {
+                  actions: /^p-(?!avatar-)/,
+                  avatars: /^p-avatar-([1-9]|1[0-2])$/,
+                  "avatar-groups": /^p-avatar-(1[3-9]|2[01])$/,
+                  cards: /^p-card-(1|4|5)$/,
+                  "card-frames": /^p-card-[678]$/,
+                  "card-panels": /^p-card-(9|10|11)$/,
+                  "field-controls": /^p-field-(7|8|9|1[1-7])$/,
+                  fields: /^p-field(set)?-/,
+                  otp: /^p-otp-field-/,
+                  flights: /^p-table-4$/,
+                  "flight-card": /^p-table-8$/,
+                  routes: /^p-(navigation|pagination)-/,
+                  joined: /^p-group-(?!(14|15|18|19)$)/,
+                  "picker-groups": /^p-group-(14|15|18|19)$/,
+                  breadcrumbs: /^p-breadcrumb-/,
+                  "breadcrumb-wrap": /^p-breadcrumb-/,
+                  menus: /^p-(context-)?menu-/,
+                  numbers: /^p-number-field-/,
+                  inputs: /^p-input-\d/,
+                  textareas: /^p-textarea-/,
+                  "input-groups": /^p-input-group-/,
+                  "field-states":
+                    /^p-(field-[46]|input-group-(19|23)|textarea-12|group-12)$/,
+                }[process.argv[3]].test(n)
+              : checks || radios || binary
+                ? !n.startsWith("p-field-")
+                : (groups
+                    ? /^p-toggle-group-\d+$/
+                    : accordion
+                      ? /^p-accordion-\d+$/
+                      : /^p-tabs-\d+$/
+                  ).test(n),
   )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 const captures = replay
@@ -200,6 +206,10 @@ const cells = folds
 const ids = cells.map((c) => c.key);
 // Width, height, columns and output directory for each Studio capture.
 const grids = {
+  calendars: [336, 376, 3, "calendar-grid"],
+  "calendar-pages": mode.endsWith("compact")
+    ? [328, 1080, 2, "calendar-pages-grid"]
+    : [840, 318, 1, "calendar-pages-grid"],
   avatars: [280, 180, 4, "avatars-grid"],
   "avatar-groups": [280, 180, 4, "avatar-groups-grid"],
   actions: [240, 156, 5, "actions-grid"],
@@ -267,25 +277,45 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal cards=${cards}\nlocal avatars=${avatars}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal calendars=${calendars}\nlocal cards=${cards}\nlocal avatars=${avatars}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
-console.log(
-  execFileSync(
-    "stud",
-    [
-      "exec",
-      "-p",
-      "dist/native.rbxlx",
-      "--play",
-      "--timeout",
-      "75s",
-      "--snap",
-      out + "/native.png",
-      "-",
-    ],
-    { input: test, encoding: "utf8", timeout: 90000 },
-  ),
-);
+// Some Studio builds keep the native window height even when a larger
+// viewport is requested. Capture tall calendars in unscaled vertical slices.
+const sliceHeight = calendars ? Math.min(640, rows * height) : rows * height;
+const slices = [];
+for (let y = 0; y < height * rows; y += sliceHeight) {
+  const path =
+    out +
+    (sliceHeight === rows * height ? "/native.png" : "/native-" + y + ".png");
+  slices.push(path);
+  console.log(
+    execFileSync(
+      "stud",
+      [
+        "exec",
+        "-p",
+        "dist/native.rbxlx",
+        "--play",
+        "--timeout",
+        "75s",
+        "--snap",
+        path,
+        "-",
+      ],
+      {
+        input:
+          "local sliceY,sliceHeight=" +
+          y +
+          "," +
+          Math.min(sliceHeight, rows * height - y) +
+          "\n" +
+          test,
+        encoding: "utf8",
+        timeout: 90000,
+      },
+    ),
+  );
+}
 const { code, css } = await browserBundle(
   names,
   `
@@ -299,6 +329,8 @@ try {
   const page = await browser.newPage({
     viewport: { width: viewport, height: 800 },
   });
+  if (calendars)
+    await page.clock.setFixedTime(new Date("2026-12-14T12:00:00Z"));
   if (actions && !avatars)
     await page.route("https://images.unsplash.com/**", (r) => r.abort());
   const grid = `main{display:grid;grid-template-columns:repeat(${columns},${width}px);grid-auto-rows:${height}px;width:${width * columns}px}`;
@@ -325,7 +357,7 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      content || checks || sliders || gauges
+      calendars || content || checks || sliders || gauges
         ? "main>div"
         : radios
           ? "main [role=radiogroup]"
@@ -411,6 +443,46 @@ try {
     fullPage: true,
     path: out + "/browser.png",
   });
+  if (slices.length > 1) {
+    const png = await page.evaluate(
+      async ({ images, left, top, width, height, step }) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = left + width;
+        canvas.height = top + height;
+        const ctx = canvas.getContext("2d");
+        for (const [i, data] of images.entries()) {
+          const image = new Image();
+          image.src = "data:image/png;base64," + data;
+          await image.decode();
+          const dy = i * step,
+            h = Math.min(step, height - dy);
+          if (image.width < canvas.width || image.height < top + h)
+            throw Error("Truncated native slice");
+          ctx.drawImage(
+            image,
+            0,
+            top,
+            canvas.width,
+            h,
+            0,
+            top + dy,
+            canvas.width,
+            h,
+          );
+        }
+        return canvas.toDataURL().split(",")[1];
+      },
+      {
+        images: slices.map((path) => readFileSync(path).toString("base64")),
+        left,
+        top,
+        width: width * columns,
+        height: height * rows,
+        step: sliceHeight,
+      },
+    );
+    writeFileSync(out + "/native.png", Buffer.from(png, "base64"));
+  }
   const result = await page.evaluate(
     async ({ images, ids, width, height, left, top, columns, rows }) => {
       const canvas = document.createElement("canvas");

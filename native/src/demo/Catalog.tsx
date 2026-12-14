@@ -28,6 +28,7 @@ import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill, useTextWidth } from "../components/shared";
 import { LinkHandler } from "../components/Joined";
+import { Calendar1, calendarExamples } from "../components/generated/calendars";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
@@ -120,6 +121,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
     ...otpExamples,
   ],
   Accordion: accordionExamples,
+  Calendars: calendarExamples,
   Avatars: avatarExamples,
   Toggles: [
     ...binaryExamples,
@@ -138,6 +140,7 @@ const exampleSections = [
   "Breadcrumbs",
   "Navigation",
   "Accordion",
+  "Calendars",
   "Avatars",
   "Toggles",
   "Tooltips",
@@ -301,11 +304,11 @@ function examples(page: string, report: Report): Example[][] {
           ["Command", <Command />],
           [
             "Calendar",
-            <C.Calendar
-              onChange={(d) =>
+            <Calendar1
+              onSelect={(d) =>
                 report(
                   "Date selected",
-                  d.FormatLocalTime("D MMMM YYYY", "en-us"),
+                  d.FormatUniversalTime("D MMMM YYYY", "en-us"),
                 )
               }
             />,
@@ -479,9 +482,10 @@ export function Catalog({
   report: Report;
 }) {
   const t = React.useContext(Context);
-  const width = small ? fill : new UDim(0.5, -16);
   const columns = examples(page, report);
   const [section, change] = React.useState(initialSection);
+  const calendarPage = page === "Examples" && section === "Calendars";
+  const width = small || calendarPage ? fill : new UDim(0.5, -16);
   const scroll = React.useRef<ScrollingFrame>();
   function openSection(value: string) {
     if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
@@ -516,7 +520,7 @@ export function Catalog({
         );
     } else if (demos) {
       demos.forEach(([name, Demo], i) =>
-        columns[i % 2].push([
+        columns[calendarPage ? 0 : i % 2].push([
           name,
           <FormResult.Provider value={report}>
             <Demo />
@@ -597,7 +601,7 @@ export function Catalog({
           Padding={new UDim(0, 32)}
           SortOrder={Enum.SortOrder.LayoutOrder}
         />
-        {columns.map((column, i) => (
+        {(calendarPage ? [columns[0]] : columns).map((column, i) => (
           <Stack key={tostring(i)} gap={26} order={i} width={width}>
             {column.map(([name, component], j) => (
               <Stack key={name} gap={10} order={j}>

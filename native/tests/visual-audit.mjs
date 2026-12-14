@@ -24,8 +24,8 @@ test("visual audit counts every state but groups limitations once per example", 
     mode,
     grid: "fixture",
   }));
-  const exact = { changed: 0, over10: 0, peak: 0 },
-    delta = { changed: 10, over10: 1, peak: 11 };
+  const exact = { changed: 0, over10: 0, peak: 0, absoluteRgb: 0 },
+    delta = { changed: 10, over10: 1, peak: 11, absoluteRgb: 25 };
   writeFileSync(
     join(dir, "cases.json"),
     JSON.stringify({ a0: "a", a1: "a", b: "b" }),

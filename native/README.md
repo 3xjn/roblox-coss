@@ -529,10 +529,12 @@ glyph shapes, weight, wrapping and clipping can differ. The compiler maps
 small text sizes to measured native integer sizes at build time.
 Run `node tools/font-grid.mjs` and `node tools/font-grid.mjs --light` after
 building the place. Each run starts a disposable Studio session. It compares
-two strings at four weights against adjacent native sizes, including the
+two strings at four CSS weights against each native weight and size, including the
 label padding used by the selection renderer. `dist/font-grid` contains the
 screenshots and per-size pixel error, width error, ink ratio and vertical
-center offset. The console shows the unadjusted line-height conversion.
+center offset. The compiler uses semibold BuilderSans for Cal Sans medium
+at 14–16 px. In the initial action comparisons this reduced total RGB error
+across each grid but increased it on some labels, including the Link example. The console shows the unadjusted line-height conversion.
 Use `--reuse-native` only for local analysis with an unchanged fixture.
 
 Check `dist/coverage.json` for captured modes and detected CSS gaps. An empty
@@ -703,7 +705,8 @@ are `lightwide`, `darkcompact`, and `lightcompact`. The grid uses 390 px
 containers independently of the simulated breakpoint. Studio needs a viewport
 at least 1354 × 674. Under `dist/tab-grid/<mode>`, compare `browser.png`
 with `native.png` and `diff.png`. The report counts changed pixels and pixels
-where any RGB channel differs by more than 10. It doesn't treat a tolerance
+where any RGB channel differs by more than 10. Each cell also reports the sum
+of absolute differences over every RGB channel in `absoluteRgb`. It doesn't treat a tolerance
 as proof of exact parity. The Luau fixture expects this runner to inject its
 dimensions. Run it only in the disposable session.
 

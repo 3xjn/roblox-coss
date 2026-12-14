@@ -73,13 +73,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     };
     let border = &s["edge"][edge];
     let size = super::text_size(s);
-    let weight = match s["weight"].as_u64().unwrap() {
-        400 => "Regular",
-        500 => "Medium",
-        600 => "SemiBold",
-        700 => "Bold",
-        other => panic!("Unknown weight {other}"),
-    };
+    let weight = super::text_weight(s);
     let x = &n["x"];
     let w = &n["w"];
     let px = |v: &Value| v.as_f64().unwrap_or(0.).round();

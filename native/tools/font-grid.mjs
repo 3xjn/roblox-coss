@@ -138,28 +138,31 @@ try {
           const xs = texts.map((_, i) => (k * texts.length + i) * width);
           const target = xs.map((x) => measure(browser, x, row * height));
           const candidates = [];
-          for (let px = min; px <= max; px++) {
-            const samples = xs.map((x) =>
-              measure(native, left + x, top + (px - min) * height),
-            );
-            const mean = (f) =>
-              samples.reduce((sum, s, i) => sum + f(s, target[i]), 0) /
-              samples.length;
-            const error = mean((s, t) => {
-              let total = 0;
-              for (let i = 0; i < s.data.length; i += 4)
-                for (let k = 0; k < 3; k++)
-                  total += Math.abs(s.data[i + k] - t.data[i + k]) / 765;
-              return total;
-            });
-            candidates.push({
-              px,
-              error,
-              widthError: mean((s, t) => Math.abs(s.width - t.width)),
-              inkRatio: mean((s, t) => s.ink / t.ink),
-              baselineDelta: mean((s, t) => s.center - t.center),
-            });
-          }
+          for (const [column, nativeWeight] of weights.entries())
+            for (let px = min; px <= max; px++) {
+              const samples = texts.map((_, i) => {
+                const x = (column * texts.length + i) * width;
+                return measure(native, left + x, top + (px - min) * height);
+              });
+              const mean = (f) =>
+                samples.reduce((sum, s, i) => sum + f(s, target[i]), 0) /
+                samples.length;
+              const error = mean((s, t) => {
+                let total = 0;
+                for (let i = 0; i < s.data.length; i += 4)
+                  for (let k = 0; k < 3; k++)
+                    total += Math.abs(s.data[i + k] - t.data[i + k]) / 765;
+                return total;
+              });
+              candidates.push({
+                nativeWeight,
+                px,
+                error,
+                widthError: mean((s, t) => Math.abs(s.width - t.width)),
+                inkRatio: mean((s, t) => s.ink / t.ink),
+                baselineDelta: mean((s, t) => s.center - t.center),
+              });
+            }
           return {
             css,
             weight,
@@ -179,7 +182,10 @@ try {
   writeFileSync(dir + "/report.json", JSON.stringify(report, null, 2));
   console.log("css weight native error widthError inkRatio baselineDelta");
   for (const r of report.filter((r) => [12, 14, 16].includes(r.css))) {
-    const c = r.candidates.find((n) => n.px === Math.round(r.css * 1.26 - 1));
+    const c = r.candidates.find(
+      (n) =>
+        n.nativeWeight === r.weight && n.px === Math.round(r.css * 1.26 - 1),
+    );
     console.log(
       r.css,
       r.weight,

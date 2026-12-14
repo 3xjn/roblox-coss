@@ -172,17 +172,34 @@ fn text_size(s: &Value) -> f64 {
     }
 }
 
-fn style(code: &mut String, s: &Value, name: &str, slot: &str) {
-    let bg = &s["bg"];
-    let text = &s["text"];
-    let stroke = &s["stroke"];
-    let font = match s["weight"].as_u64().unwrap() {
+// Compare BuilderSans weights at the selected pixel size via font-grid.mjs.
+// Cal Sans has different metrics at the same numeric weight. Only substitute
+// body sizes supported by the font probes and real action/composer grids.
+// Keep the monospace mapping independent.
+fn text_weight(s: &Value) -> &'static str {
+    let weight = s["weight"].as_u64().unwrap();
+    if s["monospace"] != true {
+        match (s["size"].as_f64().unwrap(), weight) {
+            (15. | 16., 400) => return "Medium",
+            (14. | 15. | 16., 500) => return "SemiBold",
+            (14. | 15. | 16., 600) => return "Bold",
+            _ => (),
+        }
+    }
+    match weight {
         400 => "Regular",
         500 => "Medium",
         600 => "SemiBold",
         700 => "Bold",
         n => panic!("Unsupported weight {n}"),
-    };
+    }
+}
+
+fn style(code: &mut String, s: &Value, name: &str, slot: &str) {
+    let bg = &s["bg"];
+    let text = &s["text"];
+    let stroke = &s["stroke"];
+    let font = text_weight(s);
     let radius = s["radius"].as_f64().unwrap();
     let corner = if radius > 1_000_000. {
         "new UDim(0.5,0)".to_string()

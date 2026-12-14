@@ -70,11 +70,13 @@ export function summarize(coverage, runs) {
         !Object.hasOwn(coverage.examples, id) ||
         !entry.modes.includes(mode) ||
         !stats ||
-        ![stats.changed, stats.over10, stats.peak].every(
+        ![stats.changed, stats.over10, stats.peak, stats.absoluteRgb].every(
           (n) => Number.isInteger(n) && n >= 0,
         ) ||
         stats.over10 > stats.changed ||
-        stats.peak > 255
+        stats.peak > 255 ||
+        stats.absoluteRgb < stats.changed ||
+        stats.absoluteRgb > stats.changed * stats.peak * 3
       )
         throw Error("Invalid comparison " + dir + " " + key);
       cases.push({ grid, mode, key, id, ...stats });

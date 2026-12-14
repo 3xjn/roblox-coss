@@ -494,7 +494,7 @@ try {
       }
       const diff = ctx.createImageData(canvas.width, canvas.height);
       const report = Object.fromEntries(
-        ids.map((n) => [n, { changed: 0, over10: 0, peak: 0 }]),
+        ids.map((n) => [n, { changed: 0, over10: 0, peak: 0, absoluteRgb: 0 }]),
       );
       for (let y = 0; y < canvas.height; y++)
         for (let x = 0; x < canvas.width; x++) {
@@ -503,13 +503,13 @@ try {
             report[
               ids[Math.floor(y / height) * columns + Math.floor(x / width)]
             ];
-          let delta = 0;
-          for (let k = 0; k < 3; k++)
-            delta = Math.max(
-              delta,
-              Math.abs(data[0][offset + k] - data[1][offset + k]),
-            );
           if (!stats) continue;
+          let delta = 0;
+          for (let k = 0; k < 3; k++) {
+            const channel = Math.abs(data[0][offset + k] - data[1][offset + k]);
+            stats.absoluteRgb += channel;
+            delta = Math.max(delta, channel);
+          }
           if (delta) stats.changed++;
           if (delta > 10) stats.over10++;
           stats.peak = Math.max(stats.peak, delta);

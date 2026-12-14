@@ -23,10 +23,13 @@ export async function captureSelects(
   inventory,
   inspect,
   attachIcons,
+  embedded,
 ) {
-  const ids = Object.keys(inventory.examples)
-    .filter((n) => /^p-select-\d+$/.test(n))
-    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const ids =
+    embedded ??
+    Object.keys(inventory.examples)
+      .filter((n) => /^p-select-\d+$/.test(n))
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const source = readFileSync(registry + "/particles/p-select-7.tsx", "utf8");
   const multi = source.slice(
     source.indexOf("const languages"),
@@ -278,6 +281,6 @@ export async function captureSelects(
   await Promise.all(
     ["dark", "light"].flatMap((t) => [390, 1024].map((w) => mode(t, w))),
   );
-  writeFileSync("dist/selects.json", JSON.stringify(out));
+  if (!embedded) writeFileSync("dist/selects.json", JSON.stringify(out));
   return out;
 }

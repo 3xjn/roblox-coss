@@ -11,6 +11,7 @@ use std::{collections::HashMap, fmt::Write, fs};
 // props for a given value. Identical entries share one instance within a theme.
 #[derive(Default)]
 struct Sheet {
+    select_arrows: Value,
     ids: HashMap<String, usize>,
     masks: Vec<String>,
     rules: String,
@@ -205,6 +206,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         )
         .unwrap();
     }
+    if let Some(trail) = n.get("trail") {
+        write!(out, "trail:{trail},").unwrap();
+    }
     if let Some(branch) = n.get("branch") {
         write!(out, "branch:{branch},").unwrap();
     }
@@ -268,6 +272,19 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some(embedded) = n.get("embedded") {
+            self.select_body(embedded, "undefined");
+            return;
+        }
+        if n.get("trail").is_some() {
+            self.slot(&nodes, &[]);
+            self.jsx.push_str("<>");
+            for item in n["children"][0]["children"].as_array().unwrap() {
+                self.node(vec![item], vec![], &[], false);
+            }
+            self.jsx.push_str("</>");
+            return;
+        }
         if let Some((kind, index)) = [
             ("QuantityGroup", "quantityGroup"),
             ("QuantityInput", "quantityInput"),
@@ -450,7 +467,9 @@ impl Sheet {
             hover
         };
         let id = self.slot(&nodes, &hot);
-        let kind = if n["joinLine"] == true {
+        let kind = if n.get("crumb").is_some() {
+            "Crumb"
+        } else if n["joinLine"] == true {
             "JoinedLine"
         } else if n.get("joinButton").is_some() {
             "JoinedButton"
@@ -479,7 +498,10 @@ impl Sheet {
         };
         let mut name = n["slot"].as_str().unwrap().to_owned();
         let mut extra = String::new();
-        for key in ["joinItem", "joinButton", "joinNumber"] {
+        if let Some(href) = n["href"].as_str() {
+            write!(extra, " href={href:?}").unwrap();
+        }
+        for key in ["joinItem", "joinButton", "joinNumber", "crumb"] {
             if let Some(index) = n[key].as_u64() {
                 write!(extra, " index={{{index}}}").unwrap();
                 if n["disabled"] == true {
@@ -914,7 +936,7 @@ pub fn compile() {
     let joined: Value =
         serde_json::from_str(&fs::read_to_string("dist/joined.json").unwrap()).unwrap();
     let mut joined_common = None;
-    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
+    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
@@ -1020,6 +1042,7 @@ pub fn compile() {
         emit_sheet("selection", mode, sheet, &mut common, &mut imports);
         let mut sheet = Sheet::default();
         sheet.commands(&commands[mode]);
+        sheet.select_arrows = selects[mode]["p-select-13"].clone();
         sheet.selects(&selects[mode]);
         sheet.autocomplete(&completions[mode], "Autocomplete");
         sheet.autocomplete(&combos[mode], "Combobox");
@@ -1031,6 +1054,7 @@ pub fn compile() {
             &mut picker_imports,
         );
         let mut sheet = Sheet::default();
+        sheet.select_arrows = selects[mode]["p-select-13"].clone();
         sheet.joined(&joined[mode]);
         emit_sheet(
             "cluster",

@@ -43,8 +43,10 @@ function Gallery({ toggle }: { toggle: () => void }) {
   const t = React.useContext(Context);
   const notifications = useToasts();
   const [page, setPage] = React.useState("Controls");
+  const initialSection = React.useRef("Buttons & badges");
   const [current, show] = React.useBinding("Controls");
-  const navigate = (destination: string) => {
+  const navigate = (destination: string, section?: string) => {
+    initialSection.current = section ?? "Buttons & badges";
     show(destination);
     setPage(destination);
   };
@@ -62,6 +64,8 @@ function Gallery({ toggle }: { toggle: () => void }) {
             <Catalog
               key={name}
               page={name}
+              initialSection={() => initialSection.current}
+              route={navigate}
               visible={current.map((value) => value === name)}
               small={small}
               report={(title, description) => push({ title, description })}

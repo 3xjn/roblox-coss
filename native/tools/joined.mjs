@@ -3,11 +3,12 @@ import ts from "typescript";
 import { registry } from "./registry.mjs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
+import { captureSelects } from "./selects.mjs";
 import { defaults } from "./numbers.mjs";
 
 // Reject custom event handlers until their behavior can be lowered.
 function plan(id) {
-  if (!/^p-(group|menu|context-menu)-\d+$/.test(id)) return;
+  if (!/^p-(group|menu|context-menu|breadcrumb)-\d+$/.test(id)) return;
   const source = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
   const ast = ts.createSourceFile(
     id + ".tsx",
@@ -16,14 +17,24 @@ function plan(id) {
     true,
   );
   let hover = false,
-    nested = false;
+    nested = false,
+    select = false;
+  const trail = id.startsWith("p-breadcrumb-");
   const unsupported = ts.forEachChild(ast, function visit(node) {
-    if (ts.isCallExpression(node)) return true;
+    if (
+      ts.isCallExpression(node) &&
+      !(trail && node.expression.getText(ast) === "items.map")
+    )
+      return true;
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(ast);
+      if (trail && /^Select(Trigger|Item|Popup|Value)?$/.test(tag)) {
+        select = true;
+        return ts.forEachChild(node, visit);
+      }
       if (tag === "MenuSubTrigger") nested = true;
       if (
-        !/^(div|Group(Text|Separator)?|Input|Label|NumberField(Input|Group)?|Button|\w+Icon|(Context)?Menu(Trigger|Popup|Item|Group|GroupLabel|Separator|Shortcut|CheckboxItem|RadioGroup|RadioItem|Sub|SubTrigger|SubPopup)?)$/.test(
+        !/^(div|Link|Breadcrumb(Item|Page|List|Link|Separator|Ellipsis)?|Group(Text|Separator)?|Input|Label|NumberField(Input|Group)?|Button|\w+Icon|(Context)?Menu(Trigger|Popup|Item|LinkItem|Group|GroupLabel|Separator|Shortcut|CheckboxItem|RadioGroup|RadioItem|Sub|SubTrigger|SubPopup)?)$/.test(
           tag,
         )
       )
@@ -36,18 +47,23 @@ function plan(id) {
     }
     return ts.forEachChild(node, visit);
   });
-  if (!unsupported) return { hover, nested };
+  if (!unsupported) return { hover, nested, select, trail };
 }
 const flat = (n) => [n, ...n.children.flatMap(flat)];
 const targets = (n) =>
   flat(n).filter(
-    (c) => c.tag === "button" || c.slot === "context-menu-trigger",
+    (c) =>
+      (c.tag === "button" && c.slot !== "select-trigger") ||
+      c.tag === "a" ||
+      c.slot === "context-menu-trigger",
   );
 const lines = (n) => flat(n).filter((c) => c.slot === "separator");
 function prepare(n, opacity = 1) {
   // A synthetic text fragment already shares its parent's opacity.
   n.style.opacity = n.tag === "#text" ? opacity : n.style.opacity * opacity;
-  n.children = n.children.filter((c) => c.tag !== "input" || c.bounds[2] > 1);
+  n.children = n.children.filter(
+    (c) => !c.screenReaderOnly && (c.tag !== "input" || c.bounds[2] > 1),
+  );
   if (n.style.sides.some((side) => side !== n.style.sides[0])) n.partial = true;
   if (
     [
@@ -55,6 +71,8 @@ function prepare(n, opacity = 1) {
       "context-menu-sub-trigger",
       "menu-label",
       "context-menu-label",
+      "menu-link-item",
+      "context-menu-link-item",
       "menu-item",
       "context-menu-item",
       "label",
@@ -84,6 +102,17 @@ export async function captureJoined(
     if (p) plans.set(id, p);
   }
   const ids = [...plans.keys()];
+  const embedded = ids.filter((id) => plans.get(id).select);
+  const selects = embedded.length
+    ? await captureSelects(
+        browser,
+        faces,
+        inventory,
+        inspect,
+        attachIcons,
+        embedded,
+      )
+    : {};
   const { code, css } = await browserBundle(
     ids,
     `
@@ -114,6 +143,16 @@ export async function captureJoined(
       page.setDefaultTimeout(3500);
       await page.setContent(documentHTML(theme, faces, css));
       await page.addScriptTag({ content: code });
+      // Inspect the resulting href without leaving the isolated fixture.
+      await page.evaluate(() =>
+        document.addEventListener(
+          "click",
+          (e) => {
+            if (e.target.closest("a")) e.preventDefault();
+          },
+          true,
+        ),
+      );
       const main = page.locator("main"),
         root = page.locator("main > *"),
         inputs = main.locator("input:not([type=number])");
@@ -132,9 +171,13 @@ export async function captureJoined(
           await settle(page);
           const wide = await read(1024);
           const row = flat(wide).find((n) => n.slot === "group");
-          const cap = (row ?? wide).bounds[2];
+          const { trail, select } = plans.get(id);
+          const end = wide.children[0]?.children.at(-1)?.bounds;
+          const cap = trail
+            ? Math.ceil(end[0] + end[2] - wide.bounds[0])
+            : (row ?? wide).bounds[2];
           const g = (result[id] = { views: [], cap });
-          const count = await inputs.count();
+          const count = trail ? 0 : await inputs.count();
           const nums = await main
             .locator("input[type=number]")
             .evaluateAll((ns) =>
@@ -165,11 +208,52 @@ export async function captureJoined(
           for (let state = 0; state <= count; state++) {
             if (state) await inputs.nth(state - 1).focus();
             await settle(page);
-            const min = Math.min(180, cap);
+            const min = trail ? cap : Math.min(180, cap);
             const other = await read(min),
               view = await read(cap);
             geometry(view, other, [0, 0, cap, 800], [0, 0, min, 800]);
             await attachIcons(root, view);
+            if (trail) {
+              const list = view.children[0];
+              if (
+                list.slot !== "breadcrumb-list" ||
+                list.style.display !== "flex"
+              )
+                throw Error("Unexpected breadcrumb structure");
+              // Measure the actual CSS flex lines, storing only widths at
+              // which alignment, wrapping or the block height changes.
+              view.trail = await root.evaluate((nav, cap) => {
+                const items = Array.from(nav.querySelector("ol").children);
+                const parent = nav.parentElement;
+                const states = [];
+                const minimum = Math.ceil(
+                  Math.max(
+                    ...items.map((n) => n.getBoundingClientRect().width),
+                  ),
+                );
+                let previous;
+                for (let width = minimum; width <= cap; width++) {
+                  parent.style.width = width + "px";
+                  const { x, y, height } = nav.getBoundingClientRect();
+                  const points = items.map((n) => {
+                    const box = n.getBoundingClientRect();
+                    return [Math.round(box.x - x), Math.round(box.y - y)];
+                  });
+                  const key = JSON.stringify([height, points]);
+                  if (previous !== key) states.push({ width, height, points });
+                  previous = key;
+                }
+                return states.reverse();
+              }, cap);
+              list.children.forEach((c, i) => (c.crumb = i));
+              if (select) {
+                const trigger = flat(view).find(
+                  (n) => n.slot === "select-trigger",
+                );
+                trigger.embedded =
+                  selects[theme + (width === 390 ? "compact" : "wide")][id];
+              }
+            }
             let index = 0;
             for (const n of flat(view)) {
               if (n.style.editor) {
@@ -196,7 +280,7 @@ export async function captureJoined(
           if (!plans.get(id).nested)
             await main.evaluate((n) => (n.style.marginInline = "auto"));
           const buttons = main.locator(
-            "button,[data-slot=context-menu-trigger]",
+            "button:not([data-slot=select-trigger]),a,[data-slot=context-menu-trigger]",
           );
           const base = targets(g.views[0]);
           if (base.length !== (await buttons.count()))
@@ -212,6 +296,8 @@ export async function captureJoined(
             for (const view of g.views) {
               const node = targets(view)[i];
               node.joinButton = i;
+              if (node.tag === "a")
+                node.href = await button.getAttribute("href");
               node.hover =
                 targets(hot)[i] === node
                   ? structuredClone(node)
@@ -282,7 +368,11 @@ export async function captureJoined(
                 items.filter((n) => n.slot.endsWith("-sub-trigger")).length > 1
               )
                 throw Error("Multiple submenu branches");
+              const hrefs = await nodes.evaluateAll((ns) =>
+                ns.map((n) => n.getAttribute("href") ?? ""),
+              );
               const spec = {
+                hrefs: hrefs.some(Boolean) ? hrefs : undefined,
                 labels,
                 initial,
                 radio: initial ? radios.every(Boolean) : undefined,

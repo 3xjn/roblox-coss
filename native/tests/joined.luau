@@ -54,7 +54,16 @@ local function send(node, button)
 	mouse:SendMouseButton(p, button, false, 0)
 	task.wait(0.09)
 end
-assert(#examples == 29)
+assert(#examples == 38)
+local follow = require(r.Coss.Joined).LinkHandler
+local href
+local function hasText(root, label)
+	for _, child in root:GetDescendants() do
+		if (child:IsA("TextLabel") or child:IsA("TextButton")) and child.Text == label then
+			return child
+		end
+	end
+end
 local choices = {
 	["p-menu-3"] = "check",
 	["p-context-menu-4"] = "check",
@@ -95,7 +104,17 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			{ [mode] = e(pair[2]) }
 		)
 	end
-	root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = if compact then 390 else 1024 }, hosts))
+	root:render(
+		e(
+			Coss.Provider,
+			{ dark = mode:find("dark") ~= nil, viewport = if compact then 390 else 1024 },
+			e(follow.Provider, {
+				value = function(path)
+					href = path
+				end,
+			}, hosts)
+		)
+	)
 	task.wait(0.5)
 	for _, pair in examples do
 		local id = pair[1]
@@ -110,7 +129,36 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		end
 		local trigger = find("Trigger")
 		local box = host:FindFirstChildWhichIsA("TextBox", true)
-		if trigger then
+		href = nil
+		if id:match("^p%-breadcrumb") then
+			local trail = assert(find("Trail"), id)
+			local tall = trail.AbsoluteSize.Y
+			assert(tall > 0 and tall <= 32, id .. " height " .. tall)
+			host.Size = UDim2.fromOffset(180, 180)
+			task.wait(0.09)
+			assert(trail.AbsoluteSize.Y > tall, id .. " wrap")
+			host.Size = UDim2.fromOffset(380, 180)
+			task.wait(0.09)
+			assert(trail.AbsoluteSize.Y == tall, id .. " restore")
+			click(find("Button1"))
+			assert(href == "/", id .. " home")
+			if id == "p-breadcrumb-7" then
+				assert(hasText(trail, "Orion"), id)
+				click(trigger)
+				local overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id)
+				click(assert(hasText(overlay, "Dorado"), id .. " option"))
+				assert(hasText(trail, "Dorado") and not overlay.Parent, id .. " selection")
+			else
+				click(find("Button3") or find("Button2"))
+				assert(href == "/docs", id .. " docs")
+				if trigger then
+					click(trigger)
+					local overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id)
+					click(overlay:FindFirstChild("Item2", true))
+					assert(href == "/particles" and not overlay.Parent, id .. " menu")
+				end
+			end
+		elseif trigger then
 			local context = id:find("context") ~= nil
 			local hover = id == "p-menu-2"
 			if id == "p-group-5" then
@@ -237,6 +285,9 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				click(second)
 			end
 			assert(not playerGui:FindFirstChild("CossOverlay"), id .. " dismiss")
+			if id == "p-menu-5" or id == "p-context-menu-2" then
+				assert(href == "/particles", id .. " href")
+			end
 			if id == "p-menu-7" then
 				host.Position = UDim2.new(1, -110, 0, 100)
 				task.wait(0.09)

@@ -55,8 +55,8 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/numbers.luau`
 for the interaction suite and `node tools/tab-grid.mjs darkwide numbers`
 for the browser comparison.
 
-The Groups section contains 14 Group examples, eight standalone Menu examples
-and seven Context Menu examples. The compiler measures each button's effect
+The Groups section contains 14 Group examples, nine standalone Menu examples
+and eight Context Menu examples. The compiler measures each button's effect
 on the adjacent separators and each editor's focus state. It opens action
 menus in Chromium to record their placement, row styles and icons. For selection menus, it
 clicks each item to capture both indicator states, checks radio exclusivity
@@ -65,13 +65,28 @@ shares one activation path for keyboard and pointer input. Nested branches
 use the measured trigger bounds and offsets at each level. Only open panels
 mount, and the deepest one owns keyboard navigation. The playback example
 mixes actions, disabled rows, checkboxes, a radio group and a switch.
-Link items, diagonal pointer grace and scrolling oversized menus remain open.
+Diagonal pointer grace and scrolling oversized menus remain open.
 The native context trigger uses a solid border and supports right-click.
 Touch long-press and browser popup transitions remain open.
 
-Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/joined.luau`
-for the interaction suite. Use `node tools/tab-grid.mjs darkwide joined` and
-`node tools/tab-grid.mjs lightcompact menus` for the closed-state comparisons.
+All seven Breadcrumb examples use the upstream links, icons, separators,
+ellipsis menus and embedded database Select. The compiler measures each
+integer width from the widest item to the full line and stores only distinct
+layouts. At runtime a size binding picks the matching layout. Below the
+widest item, the smallest layout can overflow.
+
+The gallery handles upstream links locally. Home opens Controls, Docs opens
+the Components index, and Particles opens the examples gallery. To handle
+routes in another app, wrap the generated examples in `LinkHandler.Provider`
+from `src/components/Joined.tsx` and pass a function accepting the path.
+The gallery does not open external sites or implement browser history.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 180s tests/joined.luau`
+for the interaction suite. Use `node tools/tab-grid.mjs darkwide joined`,
+`node tools/tab-grid.mjs lightcompact menus` or
+`node tools/tab-grid.mjs darkwide breadcrumbs` for the closed-state comparisons.
+Use `node tools/tab-grid.mjs lightcompact breadcrumb-wrap` to check the
+same trails at a 180 px content width.
 
 ## Customize the theme
 

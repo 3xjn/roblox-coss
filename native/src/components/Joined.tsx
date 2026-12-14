@@ -9,6 +9,7 @@ type MenuSpec = {
   gap: number;
   align: string;
   labels: string[];
+  hrefs?: string[];
   initial?: boolean[];
   radio?: boolean;
   disabled: boolean[];
@@ -32,7 +33,59 @@ type Props = {
   numbers?: Spec[];
   timing?: Timing;
 };
-type Cell = { s: Rule; name: string; index: number; disabled?: boolean };
+export const LinkHandler = React.createContext<(href: string) => void>((href) =>
+  warn("No navigation handler for " + href),
+);
+type TrailLayout = NonNullable<Rule["trail"]>[number];
+const Line = React.createContext<React.Binding<TrailLayout>>(undefined!);
+function Trail({
+  layouts,
+  children,
+}: React.PropsWithChildren<{ layouts: TrailLayout[] }>) {
+  const [width, resize] = React.useBinding(layouts[0].width);
+  const line = width.map(
+    (w) => layouts.find((v) => v.width <= w) ?? layouts[layouts.size() - 1],
+  );
+  return (
+    <frame
+      key="Trail"
+      BackgroundTransparency={1}
+      Size={line.map((v) => new UDim2(1, 0, 0, v.height))}
+      ref={(node) => {
+        if (node) resize(node.AbsoluteSize.X);
+      }}
+      Change={{
+        AbsoluteSize: (n) => {
+          if (width.getValue() !== n.AbsoluteSize.X) resize(n.AbsoluteSize.X);
+        },
+      }}
+    >
+      <Line.Provider value={line}>{children}</Line.Provider>
+    </frame>
+  );
+}
+export function Crumb({ s, index, children }: React.PropsWithChildren<Cell>) {
+  const line = React.useContext(Line);
+  const position = line.map((v) => {
+    const [x, y] = v.points[index];
+    return UDim2.fromOffset(x, y);
+  });
+  const box = { ...colors(s), Size: s.size, Position: position };
+  return s.text !== "" ? (
+    <textlabel key={"Crumb" + (index + 1)} {...box} {...label(s)} />
+  ) : (
+    <frame key={"Crumb" + (index + 1)} {...box}>
+      {children}
+    </frame>
+  );
+}
+type Cell = {
+  href?: string;
+  s: Rule;
+  name: string;
+  index: number;
+  disabled?: boolean;
+};
 const Group = React.createContext<{
   hovered: React.Binding<number>;
   hover: (index: number) => void;
@@ -78,7 +131,10 @@ export function Joined({
     <frame
       LayoutOrder={order}
       BackgroundTransparency={1}
-      Size={new UDim2(1, 0, 0, height)}
+      AutomaticSize={
+        root.trail ? Enum.AutomaticSize.Y : Enum.AutomaticSize.None
+      }
+      Size={new UDim2(1, 0, 0, root.trail ? 0 : height)}
     >
       <uisizeconstraint
         MaxSize={new Vector2(math.round(root.capWidth!), math.huge)}
@@ -86,7 +142,9 @@ export function Joined({
       <Group.Provider
         value={{ hovered, hover, open: show, delay: spec?.hover }}
       >
-        {numbers ? (
+        {root.trail ? (
+          <Trail layouts={root.trail}>{body}</Trail>
+        ) : numbers ? (
           <QuantityScope height={height} specs={numbers} timing={timing!}>
             {body}
           </QuantityScope>
@@ -134,12 +192,14 @@ export function JoinedLine({ s, name }: { s: Rule; name: string }) {
   );
 }
 export function JoinedButton({
+  href,
   s,
   name,
   index,
   disabled,
   children,
 }: React.PropsWithChildren<Cell>) {
+  const follow = React.useContext(LinkHandler);
   const { hovered, hover, open, delay } = React.useContext(Group);
   const active = React.useContext(PageActive);
   const timer = React.useRef<thread>();
@@ -178,12 +238,14 @@ export function JoinedButton({
           cancel();
           if (hovered.getValue() === index) hover(-1);
         },
-        Activated: trigger
-          ? (n) => {
-              cancel();
-              open({ node: n });
-            }
-          : undefined,
+        Activated: href
+          ? () => follow(href)
+          : trigger
+            ? (n) => {
+                cancel();
+                open({ node: n });
+              }
+            : undefined,
         MouseButton2Click: context
           ? (n) => open({ node: n, point: input.GetMouseLocation() })
           : undefined,
@@ -277,6 +339,7 @@ function Surface({
   // undefined means closed. A pointer opens without preselecting a row.
   const [child, expand] = React.useState<boolean>();
   const timer = React.useRef<thread>();
+  const follow = React.useContext(LinkHandler);
   const branch = panel.branch;
   const childPanel = submenus?.[depth];
   const cancel = () => {
@@ -307,7 +370,12 @@ function Surface({
       return;
     }
     const initial = spec.initial;
-    if (!initial || !spec.selectable![index]) return close();
+    if (!initial || !spec.selectable![index]) {
+      close();
+      const href = spec.hrefs?.[index];
+      if (href !== undefined && href !== "") follow(href);
+      return;
+    }
     const prev = changed.getValue();
     setChanged(
       initial.map((checked, i) =>

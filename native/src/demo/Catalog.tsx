@@ -1,5 +1,6 @@
 import {
   joinedExamples,
+  Breadcrumb1 as Breadcrumb,
   Group1 as Group,
   Menu6 as Menu,
   ContextMenu1 as ContextMenu,
@@ -18,6 +19,7 @@ import React from "@rbxts/react";
 import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill, useTextWidth } from "../components/shared";
+import { LinkHandler } from "../components/Joined";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
@@ -74,7 +76,10 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Combobox: comboboxExamples,
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
-  Groups: joinedExamples,
+  Groups: joinedExamples.filter(([name]) => !name.match("^p%-breadcrumb%-")[0]),
+  Breadcrumbs: joinedExamples.filter(
+    ([name]) => name.match("^p%-breadcrumb%-")[0] !== undefined,
+  ),
   Fields: [...fieldExamples, ...quantityExamples, ...otpExamples],
   Accordion: accordionExamples,
   Toggles: [...binaryExamples, ...groupExamples],
@@ -84,6 +89,7 @@ const exampleSections = [
   "Tabs",
   "Fields",
   "Groups",
+  "Breadcrumbs",
   "Accordion",
   "Toggles",
   "Radios",
@@ -95,10 +101,10 @@ const exampleSections = [
   "Selects",
   "Combobox",
   "Autocomplete",
+  "Components",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const names = ["Avery", "Kai", "Mia", "Roman"];
-const paths = ["Home", "…", "Components", "Breadcrumb"];
 type Example = [string, React.ReactElement];
 type Report = (title: string, description?: string) => void;
 
@@ -126,25 +132,6 @@ function Signup({ report }: { report: Report }) {
       </C.Field>
       {status !== "" && <Copy key="Status" order={2} text={status} />}
     </C.Form>
-  );
-}
-function Trails() {
-  const [depth, go] = React.useState(paths.size());
-  return (
-    <Stack>
-      <C.Breadcrumb
-        items={paths.filter((_, i) => i < depth)}
-        onNavigate={(i) => go(i + 1)}
-      />
-      {depth < paths.size() && (
-        <C.Button
-          order={1}
-          text="Open Breadcrumb"
-          variant="outline"
-          onClick={() => go(paths.size())}
-        />
-      )}
-    </Stack>
   );
 }
 function Status({ value }: { value: string }) {
@@ -429,7 +416,7 @@ function examples(page: string, report: Report): Example[][] {
     case "Data":
       return [
         [
-          ["Breadcrumb", <Trails />],
+          ["Breadcrumb", <Breadcrumb />],
           ["Pagination", <C.Pagination pages={12} defaultValue={2} />],
           ["Sidebar", <C.Sidebar items={["Projects", "Inbox", "Settings"]} />],
         ],
@@ -520,11 +507,15 @@ function ExampleNav({
   );
 }
 export function Catalog({
+  route,
+  initialSection,
   visible,
   page,
   small,
   report,
 }: {
+  route: (page: string, section?: string) => void;
+  initialSection: () => string;
   visible: React.Binding<boolean>;
   page: string;
   small: boolean;
@@ -533,11 +524,40 @@ export function Catalog({
   const t = React.useContext(Context);
   const width = small ? fill : new UDim(0.5, -16);
   const columns = examples(page, report);
-  const [section, change] = React.useState("Buttons & badges");
+  const [section, change] = React.useState(initialSection);
   const scroll = React.useRef<ScrollingFrame>();
+  function openSection(value: string) {
+    if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
+    change(value);
+  }
+  function follow(href: string) {
+    if (href === "/") return route("Controls");
+    const destination =
+      href === "/docs"
+        ? "Components"
+        : href === "/particles"
+          ? "Buttons & badges"
+          : undefined;
+    if (!destination) return report("Unsupported route", href);
+    if (page === "Examples") openSection(destination);
+    else route("Examples", destination);
+  }
   if (page === "Examples") {
     const demos = compiled[section];
-    if (demos) {
+    if (section === "Components") {
+      exampleSections
+        .filter((name) => name !== "Components")
+        .forEach((name, i) =>
+          columns[i % 2].push([
+            name,
+            <C.Button
+              variant="outline"
+              text={"View " + name}
+              onClick={() => openSection(name)}
+            />,
+          ]),
+        );
+    } else if (demos) {
       demos.forEach(([name, Demo], i) =>
         columns[i % 2].push([
           name,
@@ -587,15 +607,9 @@ export function Catalog({
         ? 1184
         : 1080;
   return (
-    <>
+    <LinkHandler.Provider value={follow}>
       {page === "Examples" && (
-        <ExampleNav
-          value={section}
-          onChange={(value) => {
-            if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
-            change(value);
-          }}
-        />
+        <ExampleNav value={section} onChange={openSection} />
       )}
       <scrollingframe
         ref={scroll}
@@ -646,6 +660,6 @@ export function Catalog({
           </Stack>
         ))}
       </scrollingframe>
-    </>
+    </LinkHandler.Provider>
   );
 }

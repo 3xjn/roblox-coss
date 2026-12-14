@@ -742,8 +742,9 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");
   const ids = {
     group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 16, 17, 20, 22],
-    menu: [1, 2, 3, 4, 6, 7, 8, 9],
-    "context-menu": [1, 3, 4, 5, 6, 7, 8],
+    breadcrumb: [1, 2, 3, 4, 5, 6, 7],
+    menu: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "context-menu": [1, 2, 3, 4, 5, 6, 7, 8],
   };
   const expected = Object.entries(ids)
     .flatMap(([group, ns]) => ns.map((n) => "p-" + group + "-" + n))
@@ -772,6 +773,40 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
           nodes.find((n) => n.joinLine).x[1];
         assert.equal(Math.abs(dx), 1);
       }
+      if (id.startsWith("p-breadcrumb-")) {
+        const states = views[0].trail;
+        assert.equal(states[0].width, cap);
+        assert.ok(states.at(-1).height > states[0].height);
+        for (const [i, s] of states.entries()) {
+          assert.equal(
+            s.points.length,
+            nodes.filter((n) => n.crumb !== undefined).length,
+          );
+          if (i) assert.ok(s.width < states[i - 1].width);
+        }
+        assert.deepEqual(
+          nodes.filter((n) => n.href).map((n) => n.href),
+          id === "p-breadcrumb-7" ? ["/"] : ["/", "/docs"],
+        );
+        assert.ok(!nodes.some((n) => n.text === "More"));
+        if (id === "p-breadcrumb-7") {
+          const select = nodes.find((n) => n.embedded).embedded;
+          assert.deepEqual(
+            select.rows.map((n) => n.label),
+            ["Orion", "Sigma", "Dorado"],
+          );
+          assert.deepEqual(select.initial, [0]);
+        }
+      }
+      if (
+        [
+          "p-menu-5",
+          "p-context-menu-2",
+          "p-breadcrumb-1",
+          "p-breadcrumb-4",
+        ].includes(id)
+      )
+        assert.deepEqual(menu.spec.hrefs, ["/docs", "/particles"]);
       const trigger = buttons.find((n) => n.slot.endsWith("menu-trigger"));
       assert.equal(!!menu, !!trigger);
       if (!menu) continue;

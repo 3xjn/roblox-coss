@@ -213,6 +213,7 @@ export function inspect(el) {
     if (c.letterSpacing !== "normal" && px("letterSpacing"))
       unsupported.push("letter-spacing");
     return {
+      ...(node.classList.contains("sr-only") ? { screenReaderOnly: true } : {}),
       disabled: node.matches(":disabled,[aria-disabled=true]"),
       role: node.getAttribute("role"),
       slot,
@@ -642,6 +643,13 @@ export async function particles(browser, faces, inventory) {
     );
     const gaps = new Set();
     function visit(node) {
+      if (node.embedded) {
+        for (const part of Object.values(node.embedded).flat())
+          if (part?.style) visit(part);
+        gaps.add(
+          "select / embedded focus ring and viewport collision handling",
+        );
+      }
       for (const prop of node.unsupported) gaps.add(node.slot + " / " + prop);
       node.children.forEach(visit);
     }
@@ -748,6 +756,12 @@ export async function particles(browser, faces, inventory) {
       } else if (joined[key][name]) {
         const g = joined[key][name];
         g.views.forEach(visit);
+        if (g.views[0].trail)
+          gaps.add(
+            "breadcrumb / native route destinations, screen reader text and widths below the widest item",
+          );
+        if (g.menu?.spec.hrefs)
+          gaps.add("menu / native navigation replaces website routes");
         gaps.add(
           "group / native font rasterization and interaction transitions",
         );

@@ -33,6 +33,7 @@ export interface Rule {
     height: number;
     delay: number;
   };
+  trail?: { width: number; height: number; points: [number, number][] }[];
   capWidth?: number;
   railInsets?: number[];
   dragScale?: number;

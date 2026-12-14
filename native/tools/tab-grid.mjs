@@ -23,12 +23,16 @@ const groups = replay || process.argv[3] === "groups";
 const radios = process.argv[3] === "radios";
 const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
-const joined = ["joined", "menus"].includes(process.argv[3]);
+const joined = ["joined", "menus", "breadcrumbs", "breadcrumb-wrap"].includes(
+  process.argv[3],
+);
 const numbers = process.argv[3] === "numbers";
 const otp = process.argv[3] === "otp";
 const fields = [
   "joined",
   "menus",
+  "breadcrumbs",
+  "breadcrumb-wrap",
   "numbers",
   "otp",
   "fields",
@@ -79,6 +83,8 @@ const names = Object.keys(
                 fields: /^p-field(set)?-/,
                 otp: /^p-otp-field-/,
                 joined: /^p-group-/,
+                breadcrumbs: /^p-breadcrumb-/,
+                "breadcrumb-wrap": /^p-breadcrumb-/,
                 menus: /^p-(context-)?menu-/,
                 numbers: /^p-number-field-/,
                 inputs: /^p-input-\d/,
@@ -161,7 +167,9 @@ const grids = {
   fields: [280, 300, 4, "field-grid"],
   otp: [360, 154, 3, "otp-grid"],
   joined: [310, 144, 4, "joined-grid"],
-  menus: [320, 152, 4, "menu-grid"],
+  breadcrumbs: [360, 120, 3, "breadcrumb-grid"],
+  "breadcrumb-wrap": [204, 152, 4, "breadcrumb-wrap-grid"],
+  menus: [260, 152, 5, "menu-grid"],
   numbers: [280, 182, 4, "number-grid"],
   inputs: [280, 130, 4, "input-grid"],
   textareas: [280, 130, 4, "textarea-grid"],

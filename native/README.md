@@ -683,6 +683,20 @@ empty results and whether suggestions move the surrounding layout.
 
 ## Visual comparisons
 
+Run `npm run visual -- actions composers` after building the place to compare
+multiple grids across all four modes in serial disposable Studio sessions.
+Available names are in `tools/visual-grids.mjs`. The command prints a short
+summary and writes all cases and any failures to `dist/visual-audit.json`.
+A failed capture exits nonzero. Differences are ranked by pixels over 10.
+The grouped limitations come from the compiler and can overlap. They are
+leads for investigation, not a diagnosis or a parity gate.
+
+Use `npm run visual -- --resume actions composers` to reuse intact results
+from the same place, capture inputs and scripts. Each reused run keeps its
+original time. Run fresh after changing Studio, Chrome, drivers or display
+settings. The audit compares the built place on disk, so rebuild after source
+edits. A matching cell covers only that recorded state and viewport.
+
 After `npm run place`, use `node tools/tab-grid.mjs darkwide` to render the
 15 initial tab states in Chromium and a disposable Studio session. Other modes
 are `lightwide`, `darkcompact`, and `lightcompact`. The grid uses 390 px

@@ -1,3 +1,4 @@
+import { visualGrids } from "./visual-grids.mjs";
 import { createHash } from "node:crypto";
 import { chromium } from "playwright-core";
 import { execFileSync } from "node:child_process";
@@ -239,69 +240,9 @@ const cells = folds
           : [{ name, key: name }],
       );
 const ids = cells.map((c) => c.key);
-// Width, height, columns and output directory for each Studio capture.
-const grids = {
-  calendars: [336, 376, 3, "calendar-grid"],
-  "calendar-pages": mode.endsWith("compact")
-    ? [328, 1080, 2, "calendar-pages-grid"]
-    : [840, 318, 1, "calendar-pages-grid"],
-  avatars: [280, 180, 4, "avatars-grid"],
-  "avatar-groups": [280, 180, 4, "avatar-groups-grid"],
-  actions: [240, 156, 5, "actions-grid"],
-  "field-controls": [280, 160, 3, "field-controls-grid"],
-  flights: [984, 600, 1, "flight-grid"],
-  "flight-card": [984, 600, 1, "flight-card-grid"],
-  folds: [360, 200, 2, "fold-grid"],
-  alerts: [320, 180, 4, "alert-grid"],
-  frames: [400, 310, 3, "frame-grid"],
-  content: [400, 400, 3, "content-grid"],
-  scroll: [400, 334, 3, "scroll-grid"],
-  tables: [630, 400, 2, "table-grid"],
-  "table-frames": [630, 400, 2, "table-frame-grid"],
-  "table-selection": [630, 400, 2, "table-selection-grid"],
-  gauges: [320, 96, 3, "gauge-grid"],
-  sliders: [310, 122, 4, "slider-grid"],
-  "slider-extra": [310, 290, 4, "slider-extra-grid"],
-  tabs: [390, 134, 3, "tab-grid"],
-  checks: [250, 260, 5, "check-grid"],
-  radios: [320, 198, 4, "radio-grid"],
-  "group-states": [160, 120, 8, "group-states"],
-  groups: [160, 134, 3, "group-grid"],
-  binary: [320, 134, 4, "binary-grid"],
-  accordion: [390, 330, 2, "accordion-grid"],
-  cards: [mode.endsWith("compact") ? 280 : 344, 450, 3, "card-grid"],
-  "card-frames": [
-    mode.endsWith("compact") ? 280 : 344,
-    450,
-    3,
-    "card-frame-grid",
-  ],
-  "card-panels": [
-    mode.endsWith("compact") ? 280 : 344,
-    450,
-    3,
-    "card-panel-grid",
-  ],
-  fields: [280, 300, 4, "field-grid"],
-  otp: [360, 154, 3, "otp-grid"],
-  routes: [536, 130, 2, "route-grid"],
-  "picker-groups": [
-    mode.endsWith("compact") ? 344 : 536,
-    130,
-    2,
-    "picker-group-grid",
-  ],
-  joined: [310, 144, 4, "joined-grid"],
-  breadcrumbs: [360, 120, 3, "breadcrumb-grid"],
-  "breadcrumb-wrap": [204, 152, 4, "breadcrumb-wrap-grid"],
-  menus: [260, 152, 5, "menu-grid"],
-  numbers: [280, 182, 4, "number-grid"],
-  inputs: [280, 130, 4, "input-grid"],
-  textareas: [280, 130, 4, "textarea-grid"],
-  composers: [384, 180, 3, "composer-grid"],
-  "field-states": [344, 165, 3, "field-state-grid"],
-  "input-groups": [280, 130, 4, "input-group-grid"],
-};
+if (!ids.length || new Set(ids).size !== ids.length)
+  throw Error("Expected a non-empty grid of unique cases");
+const grids = visualGrids(mode);
 const gridName = process.argv[3] ?? "tabs";
 if (!Object.hasOwn(grids, gridName)) throw Error("Unknown grid " + gridName);
 const [width, height, columns, folder] = grids[gridName];
@@ -328,7 +269,10 @@ const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
 );
 // Some Studio builds keep the native window height even when a larger
 // viewport is requested. Capture tall calendars in unscaled vertical slices.
-const sliceHeight = calendars ? Math.min(640, rows * height) : rows * height;
+// Interactive replay needs the clicked controls in the viewport. Static
+// grids can exceed the Studio window, including the full actions matrix.
+const sliceHeight =
+  replay || checks || folds ? rows * height : Math.min(640, rows * height);
 const slices = [];
 for (let y = 0; y < height * rows; y += sliceHeight) {
   const path =
@@ -590,6 +534,10 @@ try {
   );
   writeFileSync(out + "/diff.png", Buffer.from(result.png, "base64"));
   writeFileSync(out + "/report.json", JSON.stringify(result.report, null, 2));
+  writeFileSync(
+    out + "/cases.json",
+    JSON.stringify(Object.fromEntries(cells.map((c) => [c.key, c.name]))),
+  );
   const diffs = Object.entries(result.report).sort(
     (a, b) => b[1].over10 - a[1].over10,
   );

@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
-    "test": "npm run build && lune run tests/generated.luau && node --test tests/compiler.mjs tests/capture-cache.mjs",
+    "test": "npm run build && lune run tests/generated.luau && node --test tests/compiler.mjs tests/capture-cache.mjs tests/visual-audit.mjs",
+    "visual": "node tools/visual-audit.mjs",
     "styles:cached": "node tools/resolve.mjs --reuse-captures && cargo run --quiet --manifest-path tools/Cargo.toml",
     "styles": "node tools/resolve.mjs && cargo run --quiet --manifest-path tools/Cargo.toml",
     "compile": "rbxtsc --type game --luau",

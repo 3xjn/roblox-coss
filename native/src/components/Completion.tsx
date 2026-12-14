@@ -62,6 +62,7 @@ export interface Props {
   focus?: Rule;
   filled?: Rule;
   label?: Rule;
+  description?: Rule;
   indicator?: Tool;
   toggle?: Tool;
   clear?: Tool;
@@ -129,7 +130,9 @@ export function Completion(props: Props) {
   const e = field.editor!;
   const height = button
     ? button.pos.Y.Offset + button.size.Y.Offset
-    : normal.pos.Y.Offset + normal.size.Y.Offset;
+    : props.description
+      ? props.description.pos.Y.Offset + props.description.size.Y.Offset
+      : normal.pos.Y.Offset + normal.size.Y.Offset;
   function write(target: string) {
     const box = editor.current;
     if (!box || box.Text === target) return;
@@ -366,6 +369,7 @@ export function Completion(props: Props) {
       Size={UDim2.fromOffset(normal.size.X.Offset, height)}
       BackgroundTransparency={1}
     >
+      {props.description && <Region name="Description" s={props.description} />}
       {props.label && (
         <textbutton
           key="Label"

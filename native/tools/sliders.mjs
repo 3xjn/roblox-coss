@@ -1,3 +1,4 @@
+import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -124,7 +125,9 @@ export async function captureSliders(
   attachIcons,
 ) {
   const names = Object.keys(inventory.examples)
-    .filter((n) => /^p-slider-\d+$/.test(n))
+    .filter(
+      (n) => wrapsField(inventory, n, "slider") || /^p-slider-\d+$/.test(n),
+    )
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const { code, css } = await browserBundle(
     names,

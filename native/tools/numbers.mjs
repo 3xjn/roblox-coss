@@ -1,3 +1,4 @@
+import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -37,8 +38,10 @@ export async function captureNumbers(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-number-field-\d+$/.test(id),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) =>
+      wrapsField(inventory, id, "number-field") ||
+      /^p-number-field-\d+$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,

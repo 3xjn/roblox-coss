@@ -41,7 +41,7 @@ for mode, examples in expected do
 		local name, component = entry[1], entry[2]
 		local message
 		root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = if compact then 390 else 1024 }, {
-			[name] = e("Frame", {
+			[name .. mode] = e("Frame", {
 				BackgroundTransparency = 1,
 				Size = UDim2.fromOffset(if compact then 330 else 540, 300),
 				Position = UDim2.fromOffset(280, 170),
@@ -51,7 +51,7 @@ for mode, examples in expected do
 				end,
 			}, { e(component) }) }),
 		}))
-		local host = assert(gui:WaitForChild(name, 3), name)
+		local host = assert(gui:WaitForChild(name .. mode, 3), name)
 		task.wait(0.08)
 		for i, s in examples[name] do
 			local track = assert(host:FindFirstChild("Track" .. i, true), name)

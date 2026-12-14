@@ -34,7 +34,27 @@ local byName = {}
 for _, pair in examples do
 	byName[pair[1]] = pair[2]
 end
+if wrappers then
+	local pickers = require(r.Coss.generated.pickers)
+	for _, group in
+		{
+			pickers.autocompleteExamples,
+			pickers.comboboxExamples,
+			pickers.selectExamples,
+			selections.binaryExamples,
+			selections.checkExamples,
+			selections.radioExamples,
+			selections.sliderExamples,
+			require(r.Coss.generated.fields).quantityExamples,
+		}
+	do
+		for _, pair in group do
+			byName[pair[1]] = pair[2]
+		end
+	end
+end
 for i, cell in cells do
+	assert(byName[cell.name], cell.name)
 	items[cell.key] = e("Frame", {
 		Size = UDim2.fromOffset(w - (if sliders or gauges or content then 40 elseif fields then 24 else 0), h),
 		Position = UDim2.fromOffset(
@@ -154,6 +174,8 @@ for name in items do
 		assert(canvas[name]:FindFirstChild("Hit", true), name)
 	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
+	elseif wrappers then
+		assert(#canvas[name]:GetDescendants() > 2, name)
 	elseif routes or joined then
 		assert(
 			canvas[name]:FindFirstChildWhichIsA("GuiButton", true)

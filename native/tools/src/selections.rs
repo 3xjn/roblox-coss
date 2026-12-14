@@ -22,6 +22,14 @@ struct Sheet {
     tab: usize,
 }
 
+fn example_name(id: &str) -> String {
+    id.strip_prefix("p-")
+        .unwrap()
+        .split('-')
+        .map(|s| s[..1].to_ascii_uppercase() + &s[1..])
+        .collect()
+}
+
 fn paint(s: &Value) -> String {
     let opacity = s["opacity"].as_f64().unwrap();
     let fade = |v: &Value| 1. - (1. - alpha(v)) * opacity;
@@ -183,7 +191,13 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if s["medium"] == true {
         out.push_str("medium:true,");
     }
-    if s["inlineText"] == true && s["x"].as_f64().unwrap_or(0.) > 0. {
+    let inline = s["inlineText"] == true
+        || (matches!(
+            n["slot"].as_str(),
+            Some("field-label" | "field-description" | "fieldset-legend")
+        ) && matches!(s["textAlign"].as_str(), Some("start" | "left"))
+            && n["text"] != "");
+    if inline && s["x"].as_f64().unwrap_or(0.) > 0. {
         write!(out, "textInset:{},", s["x"]).unwrap();
     }
     if n["foldArrow"] == true {
@@ -219,7 +233,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(idx) = n.get("focusIndex") {
         write!(out, "focusIndex:{idx},").unwrap();
     }
-    if s["inlineText"] == true {
+    if inline {
         write!(out, "leading:{},", s["line"]).unwrap();
     }
     if let Some(rows) = s.get("wraps") {
@@ -717,12 +731,7 @@ impl Sheet {
     fn routes(&mut self, groups: &Value) -> Vec<(String, String, String)> {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
-            let label = id
-                .strip_prefix("p-")
-                .unwrap()
-                .split('-')
-                .map(|s| s[..1].to_ascii_uppercase() + &s[1..])
-                .collect::<String>();
+            let label = example_name(id);
             let steps: Vec<Vec<usize>> = g["steps"]
                 .as_array()
                 .unwrap()
@@ -756,12 +765,7 @@ impl Sheet {
     fn joined(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
-            let label = id
-                .strip_prefix("p-")
-                .unwrap()
-                .split('-')
-                .map(|s| s[..1].to_ascii_uppercase() + &s[1..])
-                .collect::<String>();
+            let label = example_name(id);
             let mut views = g["views"].as_array().unwrap().clone();
             views[0]["capWidth"] = g["cap"].clone();
             let root = self.slots.len();
@@ -814,7 +818,7 @@ impl Sheet {
     fn quantities(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
-            let label = format!("NumberField{}", id.strip_prefix("p-number-field-").unwrap());
+            let label = example_name(id);
             let root = self.slots.len();
             let cap = g
                 .get("cap")
@@ -1000,10 +1004,7 @@ impl Sheet {
     fn check_groups(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, group) in groups.as_object().unwrap() {
-            let label = format!(
-                "CheckboxGroup{}",
-                id.strip_prefix("p-checkbox-group-").unwrap()
-            );
+            let label = example_name(id);
             let count = group["info"].as_array().unwrap().len();
             let mut machine = String::new();
             for state in group["states"].as_array().unwrap() {
@@ -1032,11 +1033,7 @@ impl Sheet {
     fn groups(&mut self, groups: &Value, radio: bool) {
         let mut list = vec![];
         for (id, group) in groups.as_object().unwrap() {
-            let label = if radio {
-                format!("RadioGroup{}", id.strip_prefix("p-radio-group-").unwrap())
-            } else {
-                format!("ToggleGroup{}", id.strip_prefix("p-toggle-group-").unwrap())
-            };
+            let label = example_name(id);
             let states = group["states"].as_array().unwrap();
             let transitions: Vec<_> = states.iter().map(|s| &s["next"]).collect();
             let count = group["navigation"].as_array().unwrap().len();

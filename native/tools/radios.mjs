@@ -1,3 +1,4 @@
+import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { svgLayers } from "./svg-layers.mjs";
@@ -93,8 +94,10 @@ export async function captureRadios(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    id.startsWith("p-radio-group-"),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) =>
+      wrapsField(inventory, id, "radio-group") ||
+      id.startsWith("p-radio-group-"),
   );
   const { code, css } = await browserBundle(
     ids,

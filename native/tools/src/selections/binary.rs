@@ -1,6 +1,12 @@
-use super::{Sheet, Value};
+use super::{example_name, Sheet, Value};
 use std::fmt::Write;
 
+fn contains_switch(n: &Value) -> bool {
+    n["slot"] == "switch"
+        || n["children"]
+            .as_array()
+            .is_some_and(|children| children.iter().any(contains_switch))
+}
 impl Sheet {
     fn binary_node(&mut self, nodes: Vec<&Value>, hot: Vec<&Value>, labelled: bool, root: bool) {
         let n = nodes[0];
@@ -71,16 +77,7 @@ impl Sheet {
     pub(super) fn binaries(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, group) in groups.as_object().unwrap() {
-            let (family, num) = id.rsplit_once('-').unwrap();
-            let label = format!(
-                "{}{num}",
-                match family {
-                    "p-checkbox" => "Checkbox",
-                    "p-toggle" => "Toggle",
-                    "p-switch" => "Switch",
-                    _ => unreachable!(),
-                }
-            );
+            let label = example_name(id);
             let states = group["states"].as_array().unwrap();
             let info = group["info"].as_array().unwrap();
             let multi = info.len() > 1;
@@ -103,7 +100,7 @@ impl Sheet {
                         hot.push(&s["hover"][j]);
                     }
                 }
-                writeln!(self.jsx,"<Binary key='Control{j}' order={{order}} stretch={{{}}} initial={{{}}} disabled={{{}}} rules={{p[{}]}} render={{(i,checked,changed)=>",family=="p-switch",control["checked"],control["disabled"],self.slots.len()).unwrap();
+                writeln!(self.jsx,"<Binary key='Control{j}' order={{order}} stretch={{{}}} initial={{{}}} disabled={{{}}} rules={{p[{}]}} render={{(i,checked,changed)=>",contains_switch(nodes[0]),control["checked"],control["disabled"],self.slots.len()).unwrap();
                 self.binary_node(nodes, hot, false, !multi);
                 self.jsx.push_str("}/>\n");
             }

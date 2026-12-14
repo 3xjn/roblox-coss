@@ -36,7 +36,9 @@ const numbers = process.argv[3] === "numbers";
 const otp = process.argv[3] === "otp";
 const flights = ["flights", "flight-card"].includes(process.argv[3]);
 const routes = flights || process.argv[3] === "routes";
+const wrappers = process.argv[3] === "field-controls";
 const fields =
+  wrappers ||
   flights ||
   [
     "routes",
@@ -52,7 +54,8 @@ const fields =
     "input-groups",
   ].includes(process.argv[3]);
 const names = Object.keys(
-  content ??
+  (wrappers ? source().examples : undefined) ??
+    content ??
     checks ??
     (radios
       ? JSON.parse(readFileSync("dist/radios.json"))[mode]
@@ -99,6 +102,7 @@ const names = Object.keys(
               (process.argv[3] === "sliders")
           : fields
             ? {
+                "field-controls": /^p-field-(7|8|9|1[1-7])$/,
                 fields: /^p-field(set)?-/,
                 otp: /^p-otp-field-/,
                 flights: /^p-table-4$/,
@@ -113,15 +117,14 @@ const names = Object.keys(
                 textareas: /^p-textarea-/,
                 "input-groups": /^p-input-group-/,
               }[process.argv[3]].test(n)
-            : checks ||
-              radios ||
-              binary ||
-              (groups
-                ? /^p-toggle-group-\d+$/
-                : accordion
-                  ? /^p-accordion-\d+$/
-                  : /^p-tabs-\d+$/
-              ).test(n),
+            : checks || radios || binary
+              ? !n.startsWith("p-field-")
+              : (groups
+                  ? /^p-toggle-group-\d+$/
+                  : accordion
+                    ? /^p-accordion-\d+$/
+                    : /^p-tabs-\d+$/
+                ).test(n),
   )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 const captures = replay
@@ -172,6 +175,7 @@ const cells = folds
 const ids = cells.map((c) => c.key);
 // Width, height, columns and output directory for each Studio capture.
 const grids = {
+  "field-controls": [280, 160, 3, "field-controls-grid"],
   flights: [984, 600, 1, "flight-grid"],
   "flight-card": [984, 600, 1, "flight-card-grid"],
   folds: [360, 200, 2, "fold-grid"],
@@ -215,7 +219,7 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(

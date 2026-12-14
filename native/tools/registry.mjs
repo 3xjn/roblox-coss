@@ -3,6 +3,23 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import ts from "typescript";
 
+// Route a Field wrapper to its embedded control's compiler only when the
+// registry contains exactly that control and its structural dependencies.
+export function wrapsField(inventory, id, control) {
+  if (!/^p-field-\d+$/.test(id)) return false;
+  const components = inventory.examples[id].components;
+  return (
+    components.includes(control) &&
+    components.every(
+      (c) =>
+        c === control ||
+        c === "field" ||
+        c === "fieldset" ||
+        (control === "checkbox-group" && c === "checkbox"),
+    )
+  );
+}
+
 export const revision = "30e2d2bc4fdfa71087dd9d14cb309323023e7fd2";
 const checkout = resolve("tools/target", revision);
 export const registry = resolve(checkout, "apps/ui/registry/default");

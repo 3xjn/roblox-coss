@@ -6,6 +6,66 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("Field wrappers compile with the behavior and geometry of their controls", () => {
+  const read = (name) => JSON.parse(readFileSync("dist/" + name + ".json"));
+  const inventory = read("registry").examples;
+  const generated = ["pickers", "selections", "fields"]
+    .map((name) =>
+      readFileSync("src/components/generated/" + name + ".tsx", "utf8"),
+    )
+    .join("\n");
+  const sources = {
+    7: "autocomplete",
+    8: "combobox",
+    9: "combobox",
+    11: "selects",
+    12: "binary",
+    13: "check-groups",
+    14: "radios",
+    15: "binary",
+    16: "sliders",
+    17: "numbers",
+  };
+  for (const [index, file] of Object.entries(sources)) {
+    const id = "p-field-" + index;
+    assert.ok(inventory[id].components.includes("field"));
+    assert.equal(
+      generated.split('["' + id + '",Field' + index + "]").length,
+      2,
+      id,
+    );
+    const data = read(file);
+    for (const mode of [
+      "darkwide",
+      "lightwide",
+      "darkcompact",
+      "lightcompact",
+    ]) {
+      const group = data[mode][id];
+      assert.ok(group, mode + " " + id);
+      if (+index <= 9) {
+        assert.equal(group.label.text, "Fruits");
+        assert.equal(
+          group.description.text,
+          index === "9" ? "Select multiple items." : "Select a item.",
+        );
+        assert.ok(
+          group.description.y >= group.normal.y + group.normal.style.height,
+        );
+        if (index === "9")
+          assert.deepEqual(group.spec.defaults, ["Apple", "Strawberry"]);
+      }
+      if (index === "11")
+        assert.deepEqual(
+          group.decor.map((n) => n.text),
+          ["Country", "This is an optional field"],
+        );
+      if (index === "16") assert.deepEqual(group.specs[0].initial, [50]);
+      if (index === "17") assert.equal(group.specs[0].initial, 1);
+    }
+  }
+});
+
 test("flight tables preserve all pages and both orders of each column", () => {
   const data = JSON.parse(readFileSync("dist/flights.json"));
   for (const mode of ["lightcompact", "darkcompact", "lightwide", "darkwide"]) {
@@ -72,7 +132,11 @@ test("all upstream combobox examples compile with ordered selections and measure
   const jsx = readFileSync("src/components/generated/pickers.tsx", "utf8");
   assert.equal(ids.length, 20);
   for (const [mode, examples] of Object.entries(data)) {
-    assert.deepEqual(Object.keys(examples).sort(), ids);
+    assert.deepEqual(Object.keys(examples).sort(), [
+      ...ids,
+      "p-field-8",
+      "p-field-9",
+    ]);
     for (const id of ids) assert.ok(jsx.includes('["' + id + '",Combobox'));
     for (const i of [9, 12, 14, 19, 20]) {
       const g = examples["p-combobox-" + i],
@@ -185,7 +249,7 @@ test("autocomplete compiles all upstream examples across themes and breakpoints"
   assert.equal(ids.length, 16);
   assert.equal(Object.keys(data).length, 4);
   for (const examples of Object.values(data)) {
-    assert.deepEqual(Object.keys(examples).sort(), ids);
+    assert.deepEqual(Object.keys(examples).sort(), [...ids, "p-field-7"]);
     const at = (i) => examples["p-autocomplete-" + i];
     for (const id of ids) {
       assert.ok(jsx.includes('["' + id + '",Autocomplete'));
@@ -220,9 +284,13 @@ test("select captures all upstream variants, option states, templates and form r
   assert.equal(ids.length, 24);
   assert.equal(Object.keys(data).length, 4);
   for (const [mode, examples] of Object.entries(data)) {
-    assert.deepEqual(Object.keys(examples).sort(), ids);
+    assert.deepEqual(Object.keys(examples).sort(), ["p-field-11", ...ids]);
     for (const [id, g] of Object.entries(examples)) {
-      assert.ok(jsx.includes('["' + id + '",Select'));
+      assert.ok(
+        jsx.includes(
+          '["' + id + (id === "p-field-11" ? '",Field11]' : '",Select'),
+        ),
+      );
       if (g.base.disabled) {
         assert.equal(id, "p-select-4");
         continue;
@@ -505,7 +573,7 @@ test("slider controls compile browser-measured ranges, collision rules and live 
     return [n, ...n.children.flatMap(flat)];
   }
   for (const groups of Object.values(data)) {
-    assert.deepEqual(Object.keys(groups).sort(), ids);
+    assert.deepEqual(Object.keys(groups).sort(), ["p-field-16", ...ids]);
     for (const id of ids) {
       assert.ok(source.includes('["' + id + '",Slider'));
       const { view, specs } = groups[id];
@@ -565,10 +633,10 @@ test("checkbox groups preserve partial selections and nested parent memory", () 
   ).filter((id) => id.startsWith("p-checkbox-group-"));
   assert.equal(Object.keys(data).length, 4);
   for (const groups of Object.values(data)) {
-    assert.deepEqual(Object.keys(groups), ids);
+    assert.deepEqual(Object.keys(groups), [...ids, "p-field-13"]);
     assert.deepEqual(
       Object.values(groups).map((g) => g.views.length),
-      [8, 4, 8, 64, 8],
+      [8, 4, 8, 64, 8, 8],
     );
     for (const g of Object.values(groups)) {
       assert.equal(new Set(g.marks.map((m) => m.join())).size, g.views.length);
@@ -625,7 +693,7 @@ test("radio selection follows the browser across labels, disabled items and segm
   assert.equal(Object.keys(modes).length, 4);
   const flatten = (n) => [n, ...n.children.flatMap(flatten)];
   for (const [mode, groups] of Object.entries(modes)) {
-    assert.equal(Object.keys(groups).length, 10);
+    assert.equal(Object.keys(groups).length, 11);
     const submissions = groups["p-radio-group-5"].views.map(
       (v) => flatten(v).find((n) => n.submit).submit,
     );
@@ -753,7 +821,7 @@ test("binary controls retain independent states and measured breakpoints", () =>
   const groups = JSON.parse(readFileSync("dist/binary.json"));
   assert.equal(Object.keys(groups).length, 4);
   for (const mode of Object.values(groups)) {
-    assert.equal(Object.keys(mode).length, 16);
+    assert.equal(Object.keys(mode).length, 18);
     for (const [id, { states, widths, info }] of Object.entries(mode)) {
       assert.equal(states.length, info[0].disabled ? 1 : 2);
       assert.equal(info.length, id === "p-toggle-7" ? 3 : 1);
@@ -1123,7 +1191,7 @@ test("Number Field measures all slots, steps, paints and form actions", () => {
   assert.equal(Object.keys(result).length, 4);
   const flat = (n) => [n, ...n.children.flatMap(flat)];
   for (const [mode, items] of Object.entries(result)) {
-    assert.deepEqual(Object.keys(items), ids);
+    assert.deepEqual(Object.keys(items), ["p-field-17", ...ids]);
     for (const id of ids) {
       assert.ok(source.includes(JSON.stringify(id)));
       const { specs, view, timing } = items[id];

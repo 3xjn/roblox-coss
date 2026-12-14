@@ -1,3 +1,4 @@
+import { wrapsField } from "./registry.mjs";
 import ts from "typescript";
 import { readFileSync, writeFileSync } from "node:fs";
 import { registry } from "./registry.mjs";
@@ -37,8 +38,10 @@ export async function captureAutocomplete(
   const combo = family === "combobox";
   const role = (slot) => family + "-" + slot;
   const ids = Object.keys(inventory.examples)
-    .filter((n) =>
-      combo ? /^p-combobox-\d+$/.test(n) : /^p-autocomplete-\d+$/.test(n),
+    .filter(
+      (n) =>
+        wrapsField(inventory, n, family) ||
+        (combo ? /^p-combobox-\d+$/.test(n) : /^p-autocomplete-\d+$/.test(n)),
     )
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const { code, css } = await browserBundle(
@@ -103,7 +106,9 @@ export async function captureAutocomplete(
       }
       for (const id of ids)
         try {
-          const num = Number(id.split("-").at(-1));
+          const num = id.startsWith(`p-${family}-`)
+            ? Number(id.split("-").at(-1))
+            : undefined;
           const g = (groups[id] = { spec: {}, groups: [] }),
             spec = g.spec;
           await page.mouse.move(1, 800);
@@ -130,6 +135,7 @@ export async function captureAutocomplete(
             await settle(page);
           }
           const root = await read(main);
+          g.description = find(root, "field-description");
           const detached = combo && [10, 17, 18].includes(num);
           const trigger = slot("trigger");
           let base = find(root, role("input-group"));

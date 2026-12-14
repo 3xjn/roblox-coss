@@ -1,3 +1,4 @@
+import { wrapsField } from "./registry.mjs";
 import { writeFileSync, readFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -71,8 +72,10 @@ export async function captureChecks(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-checkbox-group-\d+$/.test(id),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) =>
+      wrapsField(inventory, id, "checkbox-group") ||
+      /^p-checkbox-group-\d+$/.test(id),
   );
   const machines = {};
   for (const id of ids) machines[id] = await checkMachine(id);

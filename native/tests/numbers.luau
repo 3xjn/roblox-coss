@@ -45,7 +45,7 @@ local function drag(node, dx, delay)
 	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, false, 0)
 	task.wait(0.09)
 end
-assert(#examples == 11)
+assert(#examples == 12)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local compact = mode:find("compact") ~= nil
 	local result
@@ -107,7 +107,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				then "6"
 				elseif key == 8 then "$1.00"
 				elseif key == 9 then "10"
-				elseif key == 10 then "2"
+				elseif key == 10 or id == "p-field-17" then "2"
 				else "1"
 			assert(box.Text == expected, id .. " plus " .. box.Text)
 			assert(box:IsFocused() and find("FocusRing"), id .. " focus")

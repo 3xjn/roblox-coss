@@ -36,6 +36,7 @@ interface Props {
   onValueChange?: (index: number) => void;
   disabled: boolean;
   decor: React.Element;
+  description?: Rule;
   panel?: Rule;
   align?: boolean;
   rows?: Row[];
@@ -76,7 +77,7 @@ export function NativeSelect(props: Props) {
   const first = selected[0] ?? -1;
   const s = invalid ? form!.invalid : trigger;
   const button = invalid ? form!.invalidSubmit : form?.submit;
-  const bottom = button ?? s;
+  const bottom = button ?? props.description ?? s;
   const dynamic = summaries
     ? selected.isEmpty()
       ? summaries[0]

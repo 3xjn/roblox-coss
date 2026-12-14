@@ -384,6 +384,46 @@ email.Text="test@example.org"
 email:ReleaseFocus()
 assert(input("p-textarea-13").MultiLine)
 assert(not input("p-input-4").TextEditable)
+section("Field controls")
+for _, id in {7,8,9} do
+ local demo=sample("p-field-"..id)
+ local editor=find(demo,"Editor")
+ local description=find(demo,"Description")
+ click(find(demo,"Label"))
+ assert(editor:IsFocused(),"Field label "..id)
+ editor.Text="Ban"
+ task.wait(.18)
+ click(text(overlay(),"Banana"))
+ if id==9 then
+  assert(find(demo,"Banana") and find(demo,"Apple") and find(demo,"Strawberry"))
+  local chips=find(demo,"Control")
+  assert(description.AbsolutePosition.Y>=chips.AbsolutePosition.Y+chips.AbsoluteSize.Y,"overlapping chip description")
+ else
+  assert(editor.Text=="Banana","selection "..id.." "..editor.Text)
+ end
+ close()
+end
+local country=sample("p-field-11")
+click(find(country,"Trigger"))
+click(text(overlay(),"United States"))
+text(country,"United States")
+local terms=sample("p-field-12")
+click(find(terms,"Hit"))
+assert(find(terms,"Check"))
+for _, id in {13,14} do
+ local demo=sample("p-field-"..id)
+ click(find(demo,"Item2"))
+end
+local notifications=sample("p-field-15")
+click(find(notifications,"Hit"))
+task.wait(.18)
+assert(find(notifications,"Thumb").Position.X.Offset>1)
+local slider=find(sample("p-field-16"),"Track1")
+assert(slider.Thumb.AbsoluteSize.X>0)
+local quantity=sample("p-field-17")
+click(find(quantity,"Plus"))
+assert(find(quantity,"Number").Text=="2")
+find(quantity,"Number"):ReleaseFocus()
 section("Groups")
 click(find(sample("p-group-1"),"Trigger"))
 click(text(overlay(),"Archive"))

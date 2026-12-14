@@ -151,7 +151,11 @@ export function MultiChoice(props: MultiProps) {
     ? submit.pos.Y.Offset + growth + submit.size.Y.Offset
     : team && selected
       ? team.pos.Y.Offset + listHeight
-      : normal.pos.Y.Offset + height;
+      : props.description
+        ? props.description.pos.Y.Offset +
+          props.description.size.Y.Offset +
+          growth
+        : normal.pos.Y.Offset + height;
   function close() {
     show(false);
     search("");
@@ -223,6 +227,15 @@ export function MultiChoice(props: MultiProps) {
       Size={UDim2.fromOffset(width, bottom)}
       BackgroundTransparency={1}
     >
+      {props.description && (
+        <frame
+          BackgroundTransparency={1}
+          Size={full}
+          Position={UDim2.fromOffset(0, growth)}
+        >
+          <Region name="Description" s={props.description} />
+        </frame>
+      )}
       {props.label && (
         <textbutton
           key="Label"

@@ -2,12 +2,11 @@ use super::*;
 
 impl Sheet {
     pub(super) fn autocomplete(&mut self, groups: &Value, family: &str) {
-        let prefix = format!("p-{}-", family.to_lowercase());
         let mut entries = groups.as_object().unwrap().iter().collect::<Vec<_>>();
         entries.sort_by_key(|(id, _)| id.rsplit_once('-').unwrap().1.parse::<usize>().unwrap());
         let mut list = vec![];
         for (id, g) in entries {
-            let name = format!("{family}{}", id.strip_prefix(&prefix).unwrap());
+            let name = example_name(id);
             let component = if g["pieces"].is_array() {
                 "MultiChoice"
             } else {
@@ -27,6 +26,7 @@ impl Sheet {
                 "filled",
                 "focus",
                 "label",
+                "description",
                 "panel",
                 "status",
                 "empty",

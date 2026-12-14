@@ -1,10 +1,10 @@
-use super::{text_literal, Sheet, Value};
+use super::{example_name, text_literal, Sheet, Value};
 use std::fmt::Write;
 impl Sheet {
     pub(super) fn sliders(&mut self, groups: &Value) {
         let mut list = Vec::new();
         for (id, g) in groups.as_object().unwrap() {
-            let label = format!("Slider{}", id.strip_prefix("p-slider-").unwrap());
+            let label = example_name(id);
             let view = &g["view"];
             let root = self.slots.len();
             writeln!(self.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();const i=0;return <RangeScope order={{order}} width={{width}} height={{p[{root}][0].size.Y.Offset}} specs={{{}}}>",g["specs"]).unwrap();

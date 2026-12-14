@@ -16,7 +16,7 @@ impl Sheet {
         entries.sort_by_key(|(id, _)| id.rsplit_once('-').unwrap().1.parse::<usize>().unwrap());
         let mut list = vec![];
         for (id, g) in entries {
-            let name = format!("Select{}", id.strip_prefix("p-select-").unwrap());
+            let name = example_name(id);
             write!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const i=0;return ").unwrap();
             self.select_body(g, "order", None);
             self.jsx.push_str(";}\n");
@@ -34,6 +34,15 @@ impl Sheet {
         writeln!(self.jsx,"<NativeSelect order={{{order}}} initial={{{initial}}} trigger={{p[{s}][{index}]}} disabled={{{}}}",base["disabled"]).unwrap();
         if controlled.is_some() {
             self.jsx.push_str(" value={page} onValueChange={update} ");
+        }
+        if let Some(description) = g["decor"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["slot"] == "field-description")
+        {
+            let slot = self.slot(&[description], &[]);
+            write!(self.jsx, " description={{p[{slot}][0]}} ").unwrap();
         }
         self.jsx.push_str("caption={");
         self.select_children(base, zones || many);

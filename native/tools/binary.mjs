@@ -1,3 +1,4 @@
+import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -83,10 +84,12 @@ export async function captureBinary(
 ) {
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
-      /^p-(toggle|switch|checkbox)-\d+$/.test(id) &&
-      inventory.examples[id].components.every((c) =>
-        ["toggle", "switch", "checkbox", "label"].includes(c),
-      ),
+      wrapsField(inventory, id, "switch") ||
+      wrapsField(inventory, id, "checkbox") ||
+      (/^p-(toggle|switch|checkbox)-\d+$/.test(id) &&
+        inventory.examples[id].components.every((c) =>
+          ["toggle", "switch", "checkbox", "label"].includes(c),
+        )),
   );
   const { code, css } = await browserBundle(
     ids,

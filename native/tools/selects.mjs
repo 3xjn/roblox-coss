@@ -1,3 +1,4 @@
+import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { registry } from "./registry.mjs";
 import { browserBundle, documentHTML } from "./browser.mjs";
@@ -29,7 +30,9 @@ export async function captureSelects(
   const ids =
     embedded ??
     Object.keys(inventory.examples)
-      .filter((n) => /^p-select-\d+$/.test(n))
+      .filter(
+        (n) => wrapsField(inventory, n, "select") || /^p-select-\d+$/.test(n),
+      )
       .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const source = readFileSync(registry + "/particles/p-select-7.tsx", "utf8");
   const multi = source.slice(

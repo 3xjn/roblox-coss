@@ -39,6 +39,15 @@ Use `inputs`, `textareas` or `input-groups` in place of `fields` for the other g
 Native text rendering, read-only selection, shadows, multiline auto-growth
 and manual resizing remain fidelity gaps.
 
+Examples → Field controls contains ten upstream Field compositions
+(`p-field-7` through `9` and `11` through `17`). The compiler uses the
+registry imports to route each wrapper to the control that owns its behavior.
+Descriptions below chip inputs move when the chips wrap. The picker examples
+use the 256px browser capture width. Narrower layouts, native font metrics
+and focus feedback remain comparison gaps. Run
+`node tools/tab-grid.mjs darkwide field-controls` for a browser/Studio grid.
+The catalog test exercises all ten controls, including label focus and selection.
+
 Fields also includes all nine upstream OTP examples. Run
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/otp.luau`
 for editing, focus, masking and validation tests, and

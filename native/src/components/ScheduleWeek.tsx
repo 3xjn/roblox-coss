@@ -1,4 +1,5 @@
 import React from "@rbxts/react";
+import { PopupRules, Request, SchedulePopup } from "./SchedulePopup";
 import { Region, Rule } from "./Selection";
 import {
   Day,
@@ -16,19 +17,9 @@ type Action = Pick | "remove";
 type Activate = (action: Action, node: TextButton) => void;
 export interface WeekProps {
   order?: number;
-  pickTime: (
-    anchor: TextButton,
-    options: string[],
-    value: string,
-    apply: (choice: string) => void,
-  ) => void;
-  copyTimes: (
-    anchor: TextButton,
-    source: Day,
-    apply: (targets: Day[]) => void,
-  ) => void;
 }
 type Week = WeekProps & {
+  popup: PopupRules;
   rows: Rule[][];
   tracks: Rule[][];
   buttons: Rule[][];
@@ -74,9 +65,25 @@ export function ScheduleWeek({
   unavailable,
   renderRange,
   order,
-  pickTime,
-  copyTimes,
+  popup,
 }: Week) {
+  const [request, open] = React.useState<Request>();
+  const dismiss = React.useCallback(() => open(undefined), []);
+  function pickTime(
+    anchor: TextButton,
+    options: string[],
+    value: string,
+    apply: (choice: string) => void,
+  ) {
+    open({ kind: "time", anchor, options, value, apply });
+  }
+  function copyTimes(
+    anchor: TextButton,
+    source: Day,
+    apply: (targets: Day[]) => void,
+  ) {
+    open({ kind: "copy", anchor, source, apply });
+  }
   const [state, setState] = React.useState(defaultAvailability);
   const actions = scheduleActions(state, setState);
   const stride = second.pos.Y.Offset;
@@ -177,13 +184,18 @@ export function ScheduleWeek({
     );
   });
   return (
-    <frame
-      key="Week"
-      LayoutOrder={order}
-      BackgroundTransparency={1}
-      Size={new UDim2(1, 0, 0, height)}
-    >
-      {content}
-    </frame>
+    <>
+      <frame
+        key="Week"
+        LayoutOrder={order}
+        BackgroundTransparency={1}
+        Size={new UDim2(1, 0, 0, height)}
+      >
+        {content}
+      </frame>
+      {request && (
+        <SchedulePopup request={request} p={popup} dismiss={dismiss} />
+      )}
+    </>
   );
 }

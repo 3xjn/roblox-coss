@@ -946,7 +946,7 @@ export async function particles(browser, faces, inventory) {
   const cards = await run("cards", captureCards);
   const fields = await run("fields", captureFields);
   const toasts = await run("toasts", captureToasts);
-  await run("schedules", captureSchedules);
+  const schedules = await run("schedules", captureSchedules);
   const calendars = await run("calendars", captureCalendars);
   const selections = await run("tabs", captureTabs);
   for (const mode of Object.keys(completions))
@@ -957,6 +957,7 @@ export async function particles(browser, faces, inventory) {
     const modes = Object.keys(result).filter(
       (key) =>
         toasts[key][name] ||
+        schedules.views[key][name] ||
         calendars[key][name] ||
         actions[key][name] ||
         result[key][name] ||
@@ -1011,6 +1012,13 @@ export async function particles(browser, faces, inventory) {
         }
         gaps.add(
           "toast / native text, shadows, narrow wrapping, swipe, focus and replay transitions",
+        );
+      } else if (schedules.views[key][name]) {
+        const week = schedules.views[key][name];
+        visit(week);
+        Object.values(week.popups).forEach(visit);
+        gaps.add(
+          "schedule / tooltips, switch motion, focus, grouped borders, popup shadows and native text metrics",
         );
       } else if (calendars[key][name]) {
         const g = calendars[key][name];

@@ -62,6 +62,37 @@ impl Sheet {
     }
 
     fn week(&mut self, id: &str, view: &Value) {
+        let popup = view["popups"].as_object().unwrap();
+        let mut rules = Vec::new();
+        for (key, node) in popup {
+            // CSS opacity composites the entire button over the popup once.
+            // Native text and strokes otherwise blend over an already faded fill.
+            let mut rule = node.clone();
+            if key == "applyDisabled" {
+                let s = &mut rule["style"];
+                let opacity = s["opacity"].as_f64().unwrap();
+                let bg = &popup["copy"]["style"]["bg"];
+                let flatten = |color: &mut Value| {
+                    assert_eq!(color[3], 255);
+                    for i in 0..3 {
+                        let a = color[i].as_f64().unwrap();
+                        let b = bg[i].as_f64().unwrap();
+                        color[i] = ((a - b) * opacity + b).round().into();
+                    }
+                };
+                flatten(&mut s["bg"]);
+                flatten(&mut s["text"]);
+                for edge in s["edge"].as_array_mut().unwrap() {
+                    flatten(edge);
+                }
+                s["opacity"] = 1.into();
+            }
+            rules.push(format!("{key}:{}", self.schedule_rule(&rule)));
+            if let Some(gap) = node.get("gap") {
+                rules.push(format!("{key}Gap:{gap}"));
+            }
+        }
+        let popup = rules.join(",");
         let days = children(view);
         let label = example_name(id);
         let mut rows = Vec::new();
@@ -106,7 +137,7 @@ impl Sheet {
         let column = self.schedule_rule(list);
         let blank = self.schedule_rule(empty);
         let second = self.schedule_rule(&children(list)[1]);
-        writeln!(self.jsx,"export function {label}(props:WeekProps){{const p=useTable();return <ScheduleWeek {{...props}} rows={{[{}]}} tracks={{[{}]}} buttons={{[{}]}} unavailable={{{unavailable}}} column={{{column}}} blank={{{blank}}} second={{{second}}} renderRange={{(range,activate)=>",rows.join(","),tracks.join(","),buttons.join(",")).unwrap();
+        writeln!(self.jsx,"export function {label}(props:WeekProps){{const p=useTable();return <ScheduleWeek {{...props}} popup={{{{{popup}}}}} rows={{[{}]}} tracks={{[{}]}} buttons={{[{}]}} unavailable={{{unavailable}}} column={{{column}}} blank={{{blank}}} second={{{second}}} renderRange={{(range,activate)=>",rows.join(","),tracks.join(","),buttons.join(",")).unwrap();
         let mut count = 0;
         self.range_node(&children(list)[0], None, &mut count);
         assert_eq!(count, 2);

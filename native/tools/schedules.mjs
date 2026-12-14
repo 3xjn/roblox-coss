@@ -216,6 +216,98 @@ async function exercise(page, id) {
   return steps;
 }
 
+// Measure the portal content against its own surface, independent of the
+// browser's current scroll position and collision adjustments.
+async function popupRules(page, inspect, attachIcons) {
+  const rules = {};
+  const row = page.locator("main > div > div").first();
+  async function read(el) {
+    const n = await el.evaluate(inspect);
+    await attachIcons(el, n);
+    return n;
+  }
+  function part(key, node, origin = node) {
+    const [x, y, w] = node.bounds;
+    const { children, ...rest } = node;
+    rules[key] = {
+      ...rest,
+      children: [],
+      x: [0, x - origin.bounds[0]],
+      y: y - origin.bounds[1],
+      w: [0, w],
+    };
+    if (["value", "caption", "day"].includes(key))
+      rules[key].style.inlineText = true;
+  }
+  const open = row.locator('[data-slot="combobox-trigger"]').first();
+  await open.click();
+  await settle(page);
+  const combo = page.locator('[data-slot="combobox-popup"]');
+  const surface = await read(combo.locator(".."));
+  part("time", surface);
+  const anchor = await open.boundingBox();
+  rules.time.gap = surface.bounds[1] - anchor.y - anchor.height;
+  const body = surface.children.find((n) => n.slot === "combobox-popup");
+  const [head, , area] = body.children;
+  part("header", head, surface);
+  const input = head.children[0];
+  part("search", input.children[1], surface);
+  part("glass", input.children[0].children[0], surface);
+  part("editor", input.children[1].children[0], surface);
+  const viewport = area.children[0];
+  part("viewport", viewport, surface);
+  part("thumb", area.children[1].children[0]);
+  const list = viewport.children[0].children[0];
+  part("list", list);
+  const first = list.children[0];
+  part("item", first, list);
+  const value = first.children[0].children[0];
+  part("value", value, first);
+  const selected = await read(combo.locator("[aria-selected=true]").first());
+  part("mark", selected.children[0].children[0], selected);
+  const hovered = combo.getByRole("option").nth(36 + 1);
+  await hovered.hover();
+  await settle(page);
+  part("hot", await read(hovered));
+  await combo.locator("input").fill("no-such-time");
+  await settle(page);
+  part(
+    "empty",
+    await read(combo.locator('[data-slot="combobox-empty"]')),
+    surface,
+  );
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await row.locator('[data-slot="popover-trigger"]').click();
+  await settle(page);
+  const pop = page.locator('[data-slot="popover-popup"]');
+  const copy = await read(pop);
+  part("copy", copy);
+  const trigger = await row
+    .locator('[data-slot="popover-trigger"]')
+    .boundingBox();
+  rules.copy.gap = copy.bounds[1] - trigger.y - trigger.height;
+  const [title, group, button] =
+    copy.children[0].children[0].children[0].children;
+  part("caption", title, copy);
+  part("applyDisabled", button, copy);
+  const [label, next] = group.children;
+  part("target", label, copy);
+  part("second", next, copy);
+  part("off", label.children[0], label);
+  part("day", label.children.at(-1), label);
+  const choice = pop.locator("label").first();
+  await choice.click();
+  await settle(page);
+  const on = (await read(choice)).children[0];
+  part("on", on);
+  part("tick", on.children[0].children[0], on);
+  part("apply", await read(pop.getByText("Apply", { exact: true })), copy);
+  await page.keyboard.press("Escape");
+  await settle(page);
+  return rules;
+}
+
 // Sample the original responsive tree at two container widths in each
 // viewport interval. Keep the two-range day and empty weekend in the tree.
 async function captureViews(browser, faces, css, code, inspect, attachIcons) {
@@ -248,6 +340,7 @@ async function captureViews(browser, faces, css, code, inspect, attachIcons) {
             throw Error("Unexpected day count " + id);
           geometry(view, other, [0, 0, large, 1100], [0, 0, small, 1100]);
           await attachIcons(root, view);
+          view.popups = await popupRules(page, inspect, attachIcons);
           rows[id] = view;
         }
       }

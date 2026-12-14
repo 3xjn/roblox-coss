@@ -33,6 +33,7 @@ import {
   Toggle8,
   toastExamples,
 } from "../components/generated/toasts";
+import { scheduleExamples } from "../components/generated/scheduleViews";
 import { Calendar1, calendarExamples } from "../components/generated/calendars";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
@@ -133,6 +134,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Accordion: accordionExamples,
   Toasts: toastExamples,
   Calendars: calendarExamples,
+  Schedules: scheduleExamples,
   Avatars: avatarExamples,
   Toggles: [
     ...binaryExamples,
@@ -154,6 +156,7 @@ const exampleSections = [
   "Accordion",
   "Toasts",
   "Calendars",
+  "Schedules",
   "Avatars",
   "Toggles",
   "Tooltips",
@@ -481,8 +484,9 @@ export function Catalog({
   const t = React.useContext(Context);
   const columns = examples(page, report);
   const [section, change] = React.useState(initialSection);
-  const calendarPage = page === "Examples" && section === "Calendars";
-  const width = small || calendarPage ? fill : new UDim(0.5, -16);
+  const fullWidth =
+    page === "Examples" && (section === "Calendars" || section === "Schedules");
+  const width = small || fullWidth ? fill : new UDim(0.5, -16);
   const scroll = React.useRef<ScrollingFrame>();
   function openSection(value: string) {
     if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
@@ -517,7 +521,7 @@ export function Catalog({
         );
     } else if (demos) {
       demos.forEach(([name, Demo], i) =>
-        columns[calendarPage ? 0 : i % 2].push([
+        columns[fullWidth ? 0 : i % 2].push([
           name,
           <FormResult.Provider value={report}>
             <Demo />
@@ -599,7 +603,7 @@ export function Catalog({
           Padding={new UDim(0, 32)}
           SortOrder={Enum.SortOrder.LayoutOrder}
         />
-        {(calendarPage ? [columns[0]] : columns).map((column, i) => (
+        {(fullWidth ? [columns[0]] : columns).map((column, i) => (
           <Stack key={tostring(i)} gap={26} order={i} width={width}>
             {column.map(([name, component], j) => (
               <Stack key={name} gap={10} order={j}>

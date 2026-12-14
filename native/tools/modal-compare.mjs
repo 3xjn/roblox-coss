@@ -6,6 +6,7 @@ import { browserBundle, documentHTML, fonts } from "./browser.mjs";
 // Compare only the popup. The two apps behind the backdrop are different.
 const [mode, family, variant] = process.argv.slice(2);
 const samples = {
+  switch: { time: 7, copy: 7 },
   dialog: { default: 1, bare: 6 },
   drawer: {
     default: 1,
@@ -33,10 +34,11 @@ if (
 const id = "p-" + family + "-" + samples[family][variant];
 const out = "dist/modal/" + mode + "/" + family + "-" + variant;
 mkdirSync(out, { recursive: true });
-const input = readFileSync("tests/" + family + "s.luau", "utf8").replace(
-  "local snapshot = nil",
-  `local snapshot = "${mode}/${variant}"`,
-);
+const schedule = family === "switch";
+const input = readFileSync(
+  schedule ? "tests/schedule-views.luau" : "tests/" + family + "s.luau",
+  "utf8",
+).replace("local snapshot = nil", `local snapshot = "${mode}/${variant}"`);
 const output = execFileSync(
   "stud",
   [
@@ -75,7 +77,12 @@ try {
     ),
   );
   await page.addScriptTag({ content: code });
-  const trigger = page.locator("[data-slot=" + family + "-trigger]");
+  const slot = schedule
+    ? variant === "time"
+      ? "combobox"
+      : "popover"
+    : family;
+  const trigger = page.locator("[data-slot=" + slot + "-trigger]");
   if (family === "drawer" && variant.includes("-"))
     await page
       .getByRole("button", { name: variant.split("-")[1], exact: true })
@@ -84,8 +91,10 @@ try {
     await page
       .getByRole("button", { name: "Open " + variant, exact: true })
       .click();
+  else if (schedule) await trigger.first().click();
   else await trigger.click();
-  const popup = page.locator("[data-slot=" + family + "-popup]");
+  const panel = page.locator("[data-slot=" + slot + "-popup]");
+  const popup = schedule && variant === "time" ? panel.locator("..") : panel;
   await popup.waitFor();
   await page.mouse.move(width - 1, 1);
   await page.evaluate(() => document.fonts.ready);

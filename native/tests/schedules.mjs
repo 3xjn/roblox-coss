@@ -12,6 +12,8 @@ for (const [mode, groups] of Object.entries(views)) {
   for (const [id, view] of Object.entries(groups)) {
     rows[id] = {
       width: view.bounds[2],
+      time: view.popups.time.bounds,
+      copy: view.popups.copy.bounds,
       days: view.children.map((row) => {
         const [label, body] = row.children;
         const [add, copy] = body.children[1].children;

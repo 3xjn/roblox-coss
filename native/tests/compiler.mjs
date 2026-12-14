@@ -276,7 +276,26 @@ test("weekly availability shares handlers but retains each responsive structure"
         ["medium", 44],
         ["compact", 48],
       ]) {
-        const days = views[theme + mode][id].children;
+        const { children: days, popups } = views[theme + mode][id];
+        const compact = mode === "compact";
+        assert.equal(popups.time.gap, 4);
+        assert.equal(popups.copy.gap, 4);
+        assert.equal(popups.time.w[1], compact ? 252 : 228);
+        assert.equal(popups.copy.w[1], 176);
+        assert.equal(popups.search.style.ring.width, 3);
+        assert.equal(popups.thumb.w[1], 6);
+        assert.equal(popups.editor.style.editor.placeholder, "Search time");
+        assert.equal(popups.empty.text, "No times found.");
+        assert.equal(popups.item.style.height, compact ? 32 : 28);
+        assert.ok(popups.hot.style.bg[3] > popups.item.style.bg[3]);
+        assert.ok(
+          popups.applyDisabled.style.opacity < popups.apply.style.opacity,
+        );
+        assert.ok(
+          popups.glass.runs.length &&
+            popups.mark.runs.length &&
+            popups.tick.runs.length,
+        );
         assert.equal(days.length, 7);
         assert.equal(days[0].children[1].y, y);
         assert.equal(days[0].children[0].children[0].slot, "switch");

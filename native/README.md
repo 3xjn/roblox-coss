@@ -42,14 +42,18 @@ examples 7, 8 and 9. The TypeScript transformer lowers JavaScript array
 lengths and Math calls and renames Luau keywords. Time labels come from
 the original quarter-hour generator. Browser capture also measures the
 three range subtrees at two container widths for each of six combinations
-of theme and viewport. These are internal components pending time and
-copy popup integration. They do not count toward gallery coverage.
+of theme and viewport. Open Examples → Schedules to try all three layouts.
+The time picker and copy popover use the measured popup surfaces, search field,
+icons, options, checkbox states, spacing and disabled styles. The native
+list renders only visible times plus a small scrolling buffer.
 
 After building the place, run `node tests/schedules.mjs`. The first Studio
 session replays browser transitions against the compiled model. The second
-checks native control bounds and clicks the rendered schedule with test
-callbacks for picking a time and choosing copy targets. This does not test
-the popups, tooltip behavior or full visual parity.
+checks native control bounds, filters start and end times, selects an option
+and copies the edited range through the popup. Compare the popup screenshots
+with `node tools/modal-compare.mjs darkwide switch time` and
+`node tools/modal-compare.mjs lightcompact switch copy`. Native text, grouped
+borders, scrolling, tooltip behavior, focus, shadows and motion still differ.
 
 ## Calendars
 

@@ -33,13 +33,19 @@ function normalize(n, opacity = 1) {
 }
 // Run the example's own submit handler with each selected value. Keep its
 // exact delay and result string. Stop only the spinner clock for measurement.
-export async function captureSubmit(page, root, view, inspect, attachIcons) {
+export async function captureSubmit(
+  page,
+  root,
+  view,
+  inspect,
+  attachIcons,
+  action = all(view).find((n) => n.tag === "button"),
+) {
   const button = root.locator("button[type=submit]");
-  const action = all(view).find((n) => n.tag === "button");
   await button.hover();
   await settle(page);
   action.hover = await button.evaluate(inspect);
-  const delays = await root.evaluate((form) => {
+  const delays = await root.evaluate(async (form) => {
     const timer = window.setTimeout,
       delays = [];
     window.alert = (message) => (window.submitted = message);
@@ -50,6 +56,8 @@ export async function captureSubmit(page, root, view, inspect, attachIcons) {
     };
     try {
       form.requestSubmit();
+      // Some examples await validation before scheduling the loading delay.
+      await Promise.resolve();
     } finally {
       window.setTimeout = timer;
     }

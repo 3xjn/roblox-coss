@@ -737,6 +737,64 @@ test("accordion replay captures every reachable state and action in all four mod
   }
 });
 
+test("Number Field measures all slots, steps, paints and form actions", () => {
+  const read = (name) => JSON.parse(readFileSync("dist/" + name + ".json"));
+  const ids = Object.keys(read("registry").examples).filter((k) =>
+    k.startsWith("p-number-field-"),
+  );
+  const result = read("numbers");
+  const source = readFileSync("src/components/generated/fields.tsx", "utf8");
+  assert.equal(ids.length, 11);
+  assert.equal(Object.keys(result).length, 4);
+  const flat = (n) => [n, ...n.children.flatMap(flat)];
+  for (const [mode, items] of Object.entries(result)) {
+    assert.deepEqual(Object.keys(items), ids);
+    for (const id of ids) {
+      assert.ok(source.includes(JSON.stringify(id)));
+      const { specs, view, timing } = items[id];
+      assert.deepEqual(timing, { delay: 0.4, interval: 0.06, sensitivity: 2 });
+      const nodes = flat(view);
+      assert.equal(specs.length, id === "p-number-field-9" ? 2 : 1);
+      assert.equal(nodes.filter((n) => n.tag === "input").length, specs.length);
+      for (const [index, spec] of specs.entries()) {
+        const group = nodes.find((n) => n.quantityGroup === index);
+        assert.equal(
+          group.style.height,
+          (mode.endsWith("compact") ? 36 : 32) +
+            (id === "p-number-field-2"
+              ? -4
+              : id === "p-number-field-3"
+                ? 4
+                : 0),
+        );
+        const controls = group.children.filter((n) => n.quantityStep === index);
+        assert.deepEqual(
+          controls.map((n) => n.delta),
+          [-1, 1],
+        );
+        assert.ok(controls.every((n) => n.children[0].runs.length));
+        assert.equal(spec.disabled, id === "p-number-field-4");
+        if (!spec.disabled) {
+          assert.equal(spec.small, 0.1);
+          assert.equal(spec.large, 10);
+          assert.ok(group.focused.style.ring);
+          assert.ok(controls.every((n) => n.hover));
+        }
+      }
+    }
+    assert.deepEqual(
+      items["p-number-field-9"].specs.map((s) => s.step),
+      [10, 0.1],
+    );
+    assert.equal(items["p-number-field-8"].specs[0].sample, "$1.57");
+    const form = items["p-number-field-10"];
+    assert.equal(form.cap, 256);
+    const action = flat(form.view).find((n) => n.submit);
+    assert.equal(action.submit.result, "Quantity: 1");
+    assert.equal(action.submit.delay, 0.8);
+  }
+});
+
 test("OTP layouts, filtering and validation come from all pinned upstream examples", () => {
   const read = (name) => JSON.parse(readFileSync("dist/" + name + ".json"));
   const ids = Object.keys(read("registry").examples).filter((n) =>

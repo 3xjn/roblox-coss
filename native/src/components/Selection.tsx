@@ -487,7 +487,7 @@ export function Submit({
   spinner: Rule;
   delay: number;
   period: number;
-  message: string | (() => string);
+  message: string | (() => string | undefined);
 }) {
   const report = React.useContext(FormResult);
   const timer = React.useRef<thread>();
@@ -524,7 +524,7 @@ export function Submit({
           timer.current = task.delay(delay, () => {
             timer.current = undefined;
             setLoading(false);
-            report(result);
+            if (result !== undefined) report(result);
           });
         },
       }}

@@ -112,6 +112,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
             .unwrap();
         }
     }
+    if n.get("quantityStep").is_some() {
+        write!(out, "corners:{},", s["corners"]).unwrap();
+    }
     if let Some(scale) = s.get("dragScale") {
         write!(out, "dragScale:{scale},").unwrap();
     }
@@ -249,6 +252,39 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some((kind, index)) = [
+            ("QuantityGroup", "quantityGroup"),
+            ("QuantityInput", "quantityInput"),
+            ("QuantityButton", "quantityStep"),
+            ("QuantityLabel", "quantityLabel"),
+            ("QuantityLabel", "quantityScrub"),
+        ]
+        .iter()
+        .find_map(|(kind, key)| n[*key].as_u64().map(|index| (*kind, index)))
+        {
+            let id = self.slot(&nodes, &[&n["hover"]]);
+            let mut extra = String::new();
+            if let Some(focus) = n.get("focused") {
+                let slot = self.slot(&[focus], &[]);
+                write!(extra, " focus={{p[{slot}][0]}}").unwrap();
+            }
+            if let Some(delta) = n.get("delta") {
+                write!(extra, " delta={{{delta}}}").unwrap();
+            }
+            if n.get("quantityScrub").is_some() {
+                extra.push_str(" scrub");
+            }
+            writeln!(
+                self.jsx,
+                "<{kind} index={{{index}}} s={{p[{id}][0]}}{extra}>"
+            )
+            .unwrap();
+            for child in n["children"].as_array().unwrap() {
+                self.node(vec![child], vec![], &[], false);
+            }
+            writeln!(self.jsx, "</{kind}>").unwrap();
+            return;
+        }
         if let Some(index) = n["otp"].as_u64() {
             let id = self.slot(&nodes, &[]);
             writeln!(self.jsx, "<OtpCell index={{{index}}} s={{p[{id}][i]}}/>").unwrap();
@@ -373,6 +409,10 @@ impl Sheet {
                 .find(|v| v["tag"] == "svg")
                 .unwrap();
             let spin = self.slot(&[icon], &[]);
+            if let Some(prefix) = n.get("quantityPrefix") {
+                writeln!(self.jsx,"<QuantitySubmit idle={{p[{idle}][0]}} busy={{p[{busy}][0]}} spinner={{p[{spin}][0]}} delay={{{}}} period={{{}}} prefix={prefix}/>",submit["delay"],submit["period"]).unwrap();
+                return;
+            }
             if let Some(parts) = n.get("volume") {
                 writeln!(self.jsx,"<RangeSubmit idle={{p[{idle}][0]}} busy={{p[{busy}][0]}} spinner={{p[{spin}][0]}} delay={{{}}} period={{{}}} parts={{{parts}}}/>",submit["delay"],submit["period"]).unwrap();
                 return;
@@ -475,6 +515,22 @@ impl Sheet {
     }
 }
 impl Sheet {
+    fn quantities(&mut self, groups: &Value) {
+        let mut list = vec![];
+        for (id, g) in groups.as_object().unwrap() {
+            let label = format!("NumberField{}", id.strip_prefix("p-number-field-").unwrap());
+            let root = self.slots.len();
+            let cap = g
+                .get("cap")
+                .map(|v| format!("cap={{{v}}}"))
+                .unwrap_or_default();
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const i=0;return <QuantityScope order={{order}} {cap} height={{p[{root}][0].size.Y.Offset}} specs={{{}}} timing={{{}}}>",g["specs"],g["timing"]).unwrap();
+            self.node(vec![&g["view"]], vec![], &[], false);
+            self.jsx.push_str("</QuantityScope>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(self.jsx,"export const quantityExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
     fn codes(&mut self, groups: &Value) -> Vec<String> {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
@@ -731,12 +787,14 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/disclosures.json").unwrap()).unwrap();
     let modes: Value =
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
+    let quantities: Value =
+        serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
@@ -817,6 +875,7 @@ pub fn compile() {
                 sheet.jsx.push_str("}/>;}\n");
                 fields_list.push(format!("[{id:?},{label}]"));
             }
+            sheet.quantities(&quantities[mode]);
             let otp_list = sheet.codes(&codes[mode]);
             writeln!(sheet.jsx,"export const otpExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",otp_list.join(",")).unwrap();
             writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();

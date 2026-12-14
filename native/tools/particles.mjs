@@ -4,6 +4,7 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 import { captureAutocomplete } from "./autocomplete.mjs";
 import { captureSelects } from "./selects.mjs";
 import { captureCommands } from "./commands.mjs";
+import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
 import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
@@ -565,6 +566,13 @@ export async function particles(browser, faces, inventory) {
     inspect,
     attachIcons,
   );
+  const numbers = await captureNumbers(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const otp = await captureOTP(browser, faces, inventory, inspect);
   const fields = await captureFields(
     browser,
@@ -587,6 +595,7 @@ export async function particles(browser, faces, inventory) {
       (key) =>
         result[key][name] ||
         selections[key][name] ||
+        numbers[key][name] ||
         otp[key][name] ||
         fields[key][name] ||
         disclosures[key][name] ||
@@ -706,6 +715,19 @@ export async function particles(browser, faces, inventory) {
         disclosures[key][name].views.forEach(visit);
         gaps.add("accordion-trigger / narrow title wrapping");
         gaps.add("accordion-trigger / keyboard traversal uses native arrows");
+      } else if (numbers[key][name]) {
+        visit(numbers[key][name].view);
+        gaps.add("number-field / native text metrics and focus transitions");
+        if (numbers[key][name].view.tag === "form")
+          gaps.add("form / native result notification replaces browser alert");
+        if (
+          numbers[key][name].view.children.some(
+            (n) => n.slot === "number-field-scrub-area",
+          ) ||
+          name === "p-number-field-9" ||
+          name === "p-number-field-10"
+        )
+          gaps.add("number-field / scrub cursor and screen edge wrapping");
       } else if (otp[key][name]) {
         otp[key][name].states.flat().forEach(visit);
         gaps.add(

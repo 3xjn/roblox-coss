@@ -46,6 +46,15 @@ for editing, focus, masking and validation tests, and
 These are local demo inputs. They do not submit codes or implement authentication.
 Browser autofill, screen reader announcements and native text selection differ.
 
+All 11 Number Field examples run in Fields, including the quantity form.
+The browser capture uses the en-US locale. The native adapter implements
+decimal and USD editing, bounds, step modifiers, press-and-hold and scrubbing.
+It uses the gallery notification for submit results. Scrubbing ends at screen
+edges because the native adapter does not warp the pointer.
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/numbers.luau`
+for the interaction suite and `node tools/tab-grid.mjs darkwide numbers`
+for the browser comparison.
+
 ## Customize the theme
 
 Edit `theme.css` and run `npm run place`. The build appends this stylesheet

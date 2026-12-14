@@ -1,6 +1,8 @@
 import {
   fieldExamples,
   otpExamples,
+  quantityExamples,
+  NumberField1 as NumberField,
   OtpField1 as OtpField,
   Field1 as Field,
   Fieldset1 as Fieldset,
@@ -66,7 +68,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Combobox: comboboxExamples,
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
-  Fields: [...fieldExamples, ...otpExamples],
+  Fields: [...fieldExamples, ...quantityExamples, ...otpExamples],
   Accordion: accordionExamples,
   Toggles: [...binaryExamples, ...groupExamples],
 };
@@ -256,7 +258,7 @@ function examples(page: string, report: Report): Example[][] {
           ["CheckboxGroup", <CheckboxGroup />],
           ["RadioGroup", <RadioGroup />],
           ["InputGroup", <InputGroup />],
-          ["NumberField", <C.NumberField defaultValue={0} min={-100} />],
+          ["NumberField", <NumberField />],
           ["OtpField", <OtpField />],
         ],
       ];

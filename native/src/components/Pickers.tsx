@@ -2,6 +2,7 @@ import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
 import {
   Context,
+  PageActive,
   Edges,
   Choice,
   useChoice,
@@ -84,15 +85,18 @@ function Picker(
   const [value, choose] = useChoice(props, "");
   const [query, search] = React.useState("");
   const [anchor, setAnchor] = React.useState<GuiObject>();
-  const [index, highlight] = React.useState(0);
+  const [index, highlight] = React.useBinding(0);
   const command = props.mode === "command",
     combo = props.mode === "combo",
     auto = props.mode === "auto";
   const editable = combo || auto;
-  const filter = auto ? value : query;
-  const options = props.items.filter(
-    (v) => v.lower().find(filter.lower(), 1, true)[0] !== undefined,
-  );
+  const filter = (auto ? value : query).lower();
+  const options =
+    filter === ""
+      ? props.items
+      : props.items.filter(
+          (v) => v.lower().find(filter, 1, true)[0] !== undefined,
+        );
   function open(n: GuiObject) {
     if (anchor || props.disabled) return;
     highlight(
@@ -109,9 +113,13 @@ function Picker(
     choose(item);
   }
   const trigger = React.useRef<TextButton>();
+  const active = React.useContext(PageActive);
   const hotkey = props.config?.hotkey;
   React.useEffect(() => {
-    if (!hotkey) return;
+    if (!active && anchor) dismiss();
+  }, [active, anchor]);
+  React.useEffect(() => {
+    if (!hotkey || !active) return;
     const u = game.GetService("UserInputService");
     const connection = u.InputBegan.Connect((key) => {
       if (
@@ -129,7 +137,7 @@ function Picker(
       }
     });
     return () => connection.Disconnect();
-  }, [hotkey, anchor]);
+  }, [hotkey, anchor, active]);
   const popup =
     anchor !== undefined ? (
       <Results
@@ -173,8 +181,8 @@ function Picker(
               open(n);
           },
           FocusLost: (_, enter) => {
-            if (enter && anchor && options[index] !== undefined)
-              pick(options[index]);
+            if (enter && anchor && options[index.getValue()] !== undefined)
+              pick(options[index.getValue()]);
           },
         }}
         Change={{
@@ -275,7 +283,7 @@ interface ResultsProps {
   anchor: GuiObject;
   options: string[];
   value: string;
-  index: number;
+  index: React.Binding<number>;
   highlight: (i: number) => void;
   dismiss: () => void;
   pick: (item: string) => void;
@@ -427,21 +435,22 @@ function Results({
     input.current?.CaptureFocus();
     return () => signals.forEach((s) => s.Disconnect());
   }, [anchor, camera]);
-  React.useEffect(() => {
+  function reveal(row: number) {
     const area = scroll.current;
     if (!area) return;
-    const offset = rows[index]?.top ?? 0;
+    const offset = rows[row]?.top ?? 0;
     const low = math.max(
       0,
       offset + item.height + (command ? list.y : 0) - area.AbsoluteSize.Y,
     );
     area.CanvasPosition = new Vector2(
       0,
-      index === 0
+      row === 0
         ? 0
         : math.clamp(area.CanvasPosition.Y, low, math.max(low, offset)),
     );
-  }, [index, height, query]);
+  }
+  React.useLayoutEffect(() => reveal(index.getValue()), [height, query, value]);
   React.useEffect(() => {
     const connection = game
       .GetService("UserInputService")
@@ -456,17 +465,20 @@ function Results({
         else if (
           options.size() > 0 &&
           (code === Enum.KeyCode.Down || code === Enum.KeyCode.Up)
-        )
-          highlight(
-            (index + (code === Enum.KeyCode.Down ? 1 : -1) + options.size()) %
-              options.size(),
-          );
-        else if (
+        ) {
+          const row =
+            (index.getValue() +
+              (code === Enum.KeyCode.Down ? 1 : -1) +
+              options.size()) %
+            options.size();
+          highlight(row);
+          reveal(row);
+        } else if (
           isSelect &&
           code === Enum.KeyCode.Return &&
-          options[index] !== undefined
+          options[index.getValue()] !== undefined
         )
-          pick(options[index]);
+          pick(options[index.getValue()]);
         else if (
           !command &&
           !isSelect &&
@@ -551,8 +563,8 @@ function Results({
                 Change={{ Text: (n) => search(n.Text) }}
                 Event={{
                   FocusLost: (_, enter) => {
-                    if (enter && options[index] !== undefined)
-                      pick(options[index]);
+                    if (enter && options[index.getValue()] !== undefined)
+                      pick(options[index.getValue()]);
                   },
                 }}
               />
@@ -601,11 +613,16 @@ function Results({
               />
             ) : (
               options.map((v, i) => {
-                const s = i === index ? active : item;
+                const s = item;
                 return (
                   <textbutton
                     key={v}
-                    {...s.surface}
+                    {...active.surface}
+                    BackgroundTransparency={index.map((row) =>
+                      row === i
+                        ? active.surface.BackgroundTransparency
+                        : item.surface.BackgroundTransparency,
+                    )}
                     {...(command ? t.accordionTrigger : s).label}
                     AutoButtonColor={false}
                     Text={v}
@@ -614,7 +631,7 @@ function Results({
                     Size={new UDim2(1, 0, 0, item.height)}
                     Event={{
                       MouseMoved: () => {
-                        if (i !== index) highlight(i);
+                        if (i !== index.getValue()) highlight(i);
                       },
                       Activated: () => pick(v),
                     }}

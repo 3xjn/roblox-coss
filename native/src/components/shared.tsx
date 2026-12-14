@@ -1,6 +1,8 @@
 import React from "@rbxts/react";
 import { themes } from "./styles";
 
+// Hosts can suspend animation loops and keyboard shortcuts on retained, hidden pages.
+export const PageActive = React.createContext(true);
 export const Context = React.createContext(themes.darkwide);
 export type Style = typeof themes.darkwide.body;
 export interface Placement {
@@ -70,13 +72,54 @@ export function Provider({
   return <Context.Provider value={theme}>{children}</Context.Provider>;
 }
 
-export function Edges({ style }: { style: Style }) {
+// Bind paint directly to the native button state. Layout stays on the base style.
+export function useButtonPaint(base: Style, hot: Style) {
+  const [over, setOver] = React.useBinding(false);
+  return {
+    hot: { over, style: hot },
+    paint: {
+      Change: {
+        GuiState: (button: TextButton) =>
+          setOver(
+            button.GuiState === Enum.GuiState.Hover ||
+              button.GuiState === Enum.GuiState.Press,
+          ),
+      },
+      BackgroundColor3: over.map(
+        (on) => (on ? hot : base).surface.BackgroundColor3,
+      ),
+      BackgroundTransparency: over.map(
+        (on) => (on ? hot : base).surface.BackgroundTransparency,
+      ),
+      TextColor3: over.map((on) => (on ? hot : base).label.TextColor3),
+    },
+  };
+}
+export function Edges({
+  style,
+  hot,
+}: {
+  style: Style;
+  hot?: { over: React.Binding<boolean>; style: Style };
+}) {
   return (
     <>
       <uicorner CornerRadius={style.corner} />
       {style.stroke.Thickness > 0 && (
         <uistroke
           {...style.stroke}
+          Color={
+            hot
+              ? hot.over.map((on) => (on ? hot.style : style).stroke.Color)
+              : style.stroke.Color
+          }
+          Transparency={
+            hot
+              ? hot.over.map(
+                  (on) => (on ? hot.style : style).stroke.Transparency,
+                )
+              : style.stroke.Transparency
+          }
           ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
           BorderStrokePosition={Enum.BorderStrokePosition.Inner}
         />

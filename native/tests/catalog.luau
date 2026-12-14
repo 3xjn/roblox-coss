@@ -39,6 +39,14 @@ local function text(parent, value)
 end
 local function open(name)
 	click(gallery.Navigation.Sections[name])
+	for _, child in gallery:GetChildren() do
+		if child:IsA("ScrollingFrame") then
+			assert(
+				child.Visible == (child.Name == (if name == "Controls" then "Scroll" else name)),
+				"unexpected visibility of " .. child.Name
+			)
+		end
+	end
 	if name == "Controls" then
 		return
 	end
@@ -229,5 +237,21 @@ for name in seen do
 	total += 1
 end
 assert(total == 44, "incomplete catalog")
+open("Forms")
+assert(input("NumberField").Text == "1", "field lost when switching pages")
+rotation = spinner.Rotation
+offset = gradient.Offset
+task.wait(0.15)
+assert(spinner.Rotation == rotation and gradient.Offset == offset, "hidden animations still running")
+mouse:SendKey(true, Enum.KeyCode.LeftControl, false)
+key(Enum.KeyCode.J)
+mouse:SendKey(false, Enum.KeyCode.LeftControl, false)
+assert(not root:FindFirstChild("CossOverlay"), "hidden command shortcut fired")
 open("Controls")
+local notify = gallery.Scroll.Panels.Notify
+local resting = notify.BackgroundTransparency
+move(notify)
+assert(notify.BackgroundTransparency ~= resting, "hover paint missing")
+move(nil)
+assert(notify.BackgroundTransparency == resting, "hover paint stuck")
 return { families = total, clicks = clicks }

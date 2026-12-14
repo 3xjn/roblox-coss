@@ -18,7 +18,7 @@ import {
   SegmentedControl,
   Select,
 } from "../components";
-import { Context, full } from "../components/shared";
+import { Context, full, PageActive } from "../components/shared";
 import { Catalog, groups } from "./Catalog";
 import { Copy, Stack, Row } from "../components/Parts";
 
@@ -61,53 +61,39 @@ function Caption({ text, order }: { text: string; order: number }) {
 function Gallery({ toggle }: { toggle: () => void }) {
   const t = React.useContext(Context);
   const notifications = useToasts();
-  const [page, navigate] = React.useState("Controls");
+  const [page, setPage] = React.useState("Controls");
+  const [current, show] = React.useBinding("Controls");
+  const navigate = (destination: string) => {
+    show(destination);
+    setPage(destination);
+  };
+  const { push } = notifications;
+
   const [small, resize] = React.useState(false);
-  const width = small ? new UDim(1, 0) : new UDim(0.5, -20);
-  return (
-    <frame
-      key="Gallery"
-      Size={full}
-      {...t.body.surface}
-      Change={{ AbsoluteSize: (n) => resize(n.AbsoluteSize.X < 820) }}
-    >
-      <frame
-        key="Navigation"
-        BackgroundTransparency={1}
-        Position={new UDim2(0.5, 0, 0, 66)}
-        AnchorPoint={new Vector2(0.5, 0)}
-        Size={new UDim2(1, -48, 0, 40)}
-        ZIndex={4}
-      >
-        <uisizeconstraint MaxSize={new Vector2(1080, 40)} />
-        {small ? (
-          <Select
-            key="Sections"
-            items={groups}
-            value={page}
-            onValueChange={navigate}
-          />
-        ) : (
-          <SegmentedControl
-            key="Sections"
-            items={groups}
-            value={page}
-            onValueChange={navigate}
-          />
-        )}
-      </frame>
-      {page !== "Controls" && (
-        <Catalog
-          key={page}
-          page={page}
-          small={small}
-          report={(title, description) =>
-            notifications.push({ title, description })
-          }
-        />
-      )}
+  // Keep the element trees stable when only navigation or the toast queue changes.
+  const pages = React.useMemo(
+    () =>
+      groups
+        .filter((name) => name !== "Controls")
+        .map((name) => ({
+          name,
+          element: (
+            <Catalog
+              key={name}
+              page={name}
+              visible={current.map((value) => value === name)}
+              small={small}
+              report={(title, description) => push({ title, description })}
+            />
+          ),
+        })),
+    [small, current, push],
+  );
+  const controls = React.useMemo(() => {
+    const width = small ? new UDim(1, 0) : new UDim(0.5, -20);
+    return (
       <scrollingframe
-        Visible={page === "Controls"}
+        Visible={current.map((value) => value === "Controls")}
         key="Scroll"
         BackgroundTransparency={1}
         BorderSizePixel={0}
@@ -226,7 +212,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
             text="Default Toast"
             variant="outline"
             onClick={() =>
-              notifications.push({
+              push({
                 title: "Changes saved",
                 description: "Your preferences have been updated.",
               })
@@ -236,7 +222,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
             key="Button"
             text="Button"
             order={8}
-            onClick={() => notifications.push({ title: "Button clicked" })}
+            onClick={() => push({ title: "Button clicked" })}
           />
           <Button
             key="Theme"
@@ -247,15 +233,56 @@ function Gallery({ toggle }: { toggle: () => void }) {
           />
         </frame>
       </scrollingframe>
+    );
+  }, [small, t, current, push, toggle]);
+  return (
+    <frame
+      key="Gallery"
+      Size={full}
+      {...t.body.surface}
+      Change={{ AbsoluteSize: (n) => resize(n.AbsoluteSize.X < 820) }}
+    >
+      <frame
+        key="Navigation"
+        BackgroundTransparency={1}
+        Position={new UDim2(0.5, 0, 0, 66)}
+        AnchorPoint={new Vector2(0.5, 0)}
+        Size={new UDim2(1, -48, 0, 40)}
+        ZIndex={4}
+      >
+        <uisizeconstraint MaxSize={new Vector2(1080, 40)} />
+        {small ? (
+          <Select
+            key="Sections"
+            items={groups}
+            value={page}
+            onValueChange={navigate}
+          />
+        ) : (
+          <SegmentedControl
+            key="Sections"
+            items={groups}
+            value={page}
+            onValueChange={navigate}
+          />
+        )}
+      </frame>
+      {pages.map(({ name, element }) => (
+        <PageActive.Provider key={name} value={page === name}>
+          {element}
+        </PageActive.Provider>
+      ))}
+      {controls}
       <ToastStack key="Toasts" manager={notifications} />
     </frame>
   );
 }
 function App() {
   const [dark, setDark] = React.useState(true);
+  const toggle = React.useCallback(() => setDark((d) => !d), []);
   return (
     <Provider dark={dark}>
-      <Gallery toggle={() => setDark(!dark)} />
+      <Gallery toggle={toggle} />
     </Provider>
   );
 }

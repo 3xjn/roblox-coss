@@ -6,6 +6,7 @@ import {
   center,
   fill,
   full,
+  useButtonPaint,
   useChoice,
   useMotion,
   useTextWidth,
@@ -180,10 +181,9 @@ export function Button({
   variant,
 }: ButtonProps) {
   const t = React.useContext(Context);
-  const [hover, setHover] = React.useState(false);
-  const [pressed, setPressed] = React.useState(false);
   const pair = variants[variant ?? "default"];
-  const s = t[pair[!disabled && (hover || pressed) ? 1 : 0]];
+  const s = t[pair[0]];
+  const { paint, hot } = useButtonPaint(s, t[pair[1]]);
   const pad = new UDim(0, s.x + s.stroke.Thickness);
   const natural = useTextWidth(text, t[pair[0]]);
   const w = width ?? (natural === undefined ? undefined : new UDim(0, natural));
@@ -199,16 +199,10 @@ export function Button({
       Size={new UDim2(w ?? new UDim(), new UDim(0, s.height))}
       Event={{
         Activated: () => onClick?.(),
-        MouseEnter: () => setHover(true),
-        MouseLeave: () => {
-          setHover(false);
-          setPressed(false);
-        },
-        MouseButton1Down: () => setPressed(true),
-        MouseButton1Up: () => setPressed(false),
       }}
+      {...paint}
     >
-      <Edges style={s} />
+      <Edges style={s} hot={hot} />
       <uipadding PaddingLeft={pad} PaddingRight={pad} />
     </textbutton>
   );

@@ -285,15 +285,18 @@ export function useToasts(limit = 3) {
   );
   const serial = React.useRef(0);
   const [entries, setEntries] = React.useState<Entry[]>([]);
-  const push = (message: ToastMessage) => {
-    const entry = { ...message, id: ++serial.current, open: true };
-    setEntries((previous) => {
-      const list = [entry, ...previous];
-      while (list.size() > limit) list.pop();
-      return list;
-    });
-    return entry.id;
-  };
+  const push = React.useCallback(
+    (message: ToastMessage) => {
+      const entry = { ...message, id: ++serial.current, open: true };
+      setEntries((previous) => {
+        const list = [entry, ...previous];
+        while (list.size() > limit) list.pop();
+        return list;
+      });
+      return entry.id;
+    },
+    [limit],
+  );
   function dismiss(id: number) {
     setEntries((previous) =>
       previous.map((item) =>

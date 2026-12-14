@@ -569,10 +569,12 @@ function examples(page: string, report: Report): Example[][] {
   }
 }
 export function Catalog({
+  visible,
   page,
   small,
   report,
 }: {
+  visible: React.Binding<boolean>;
   page: string;
   small: boolean;
   report: Report;
@@ -612,6 +614,7 @@ export function Catalog({
   return (
     <scrollingframe
       key={page}
+      Visible={visible}
       BackgroundTransparency={1}
       BorderSizePixel={0}
       Position={new UDim2(0.5, 0, 0, 132)}

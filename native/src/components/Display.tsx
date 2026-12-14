@@ -1,6 +1,7 @@
 import React from "@rbxts/react";
 import {
   Context,
+  PageActive,
   Edges,
   Style,
   Placement,
@@ -284,13 +285,15 @@ export function Meter({
 }
 function useCycle(seconds: number) {
   const [phase, set] = React.useBinding(0);
+  const active = React.useContext(PageActive);
   React.useEffect(() => {
+    if (!active) return;
     const start = os.clock();
     const connection = game
       .GetService("RunService")
       .PreRender.Connect(() => set(((os.clock() - start) / seconds) % 1));
     return () => connection.Disconnect();
-  }, [seconds]);
+  }, [seconds, active]);
   return phase;
 }
 export function Skeleton({

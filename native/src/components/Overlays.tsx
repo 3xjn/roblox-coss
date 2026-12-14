@@ -2,6 +2,8 @@ import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
 import {
   Context,
+  PageActive,
+  useButtonPaint,
   Edges,
   center,
   full,
@@ -175,22 +177,22 @@ function Trigger({
 }: TriggerProps) {
   const t = React.useContext(Context);
   const [node, setNode] = React.useState<TextButton>();
-  const [over, setOver] = React.useState(false);
+  const active = React.useContext(PageActive);
+  React.useEffect(() => {
+    if (!active && node) setNode(undefined);
+  }, [active, node]);
   const dismiss = () => setNode(undefined);
-  const s =
-    kind === "alert"
-      ? over
-        ? t.destructive_outlinePressed
-        : t.destructive_outlineButton
-      : over
-        ? t.outlinePressed
-        : t.outline;
+  const s = kind === "alert" ? t.destructive_outlineButton : t.outline;
+  const { paint, hot } = useButtonPaint(
+    s,
+    kind === "alert" ? t.destructive_outlinePressed : t.outlinePressed,
+  );
   const natural = useTextWidth(label, t.outline);
   return (
     <textbutton
       {...s.surface}
       {...(context ? t.accordionPanel : s).label}
-      BackgroundTransparency={context ? 1 : s.surface.BackgroundTransparency}
+      {...(context ? { BackgroundTransparency: 1 } : paint)}
       Text={label}
       Size={
         context
@@ -200,11 +202,9 @@ function Trigger({
       AutoButtonColor={false}
       Event={{
         MouseEnter: (n) => {
-          setOver(true);
           if (hover) setNode(n);
         },
         MouseLeave: () => {
-          setOver(false);
           if (hover) dismiss();
         },
         Activated: (n, input) => {
@@ -225,7 +225,7 @@ function Trigger({
           <uistroke {...s.stroke} Transparency={0.94} />
         </frame>
       ) : (
-        <Edges style={s} />
+        <Edges style={s} hot={hot} />
       )}
       {node !== undefined && (
         <Overlay

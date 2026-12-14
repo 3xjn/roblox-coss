@@ -95,7 +95,7 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/numbers.luau`
 for the interaction suite and `node tools/tab-grid.mjs darkwide numbers`
 for the browser comparison.
 
-The Groups section contains 15 Group examples, nine standalone Menu examples
+The Groups section contains 19 Group examples, nine standalone Menu examples
 and eight Context Menu examples. The compiler measures each button's effect
 on the adjacent separators and each editor's focus state. It opens action
 menus in Chromium to record their placement, row styles and icons. For selection menus, it
@@ -120,6 +120,15 @@ the Components index, and Particles opens the examples gallery. To handle
 routes in another app, wrap the generated examples in `LinkHandler.Provider`
 from `src/components/Joined.tsx` and pass a function accepting the path.
 The gallery does not open external sites or implement browser history.
+
+For the currency, URL search, IP address and domain groups the compiler
+selects every combination in Chromium. Each combination supplies the trigger,
+menu, minimum and natural widths, and idle and focused layouts. React keeps
+the same editor mounted when the choice changes. Native popup collision,
+keyboard focus and fractional pixel rounding can differ from the browser.
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/picker-groups.luau`
+to exercise the 22 combinations in each mode. Use
+`node tools/tab-grid.mjs darkwide picker-groups` for the visual comparison.
 
 Run `stud exec -p dist/native.rbxlx --play --timeout 180s tests/joined.luau`
 for the interaction suite. Use `node tools/tab-grid.mjs darkwide joined`,

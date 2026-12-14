@@ -137,6 +137,7 @@ export function Joined({
       Size={new UDim2(1, 0, 0, root.trail ? 0 : height)}
     >
       <uisizeconstraint
+        MinSize={new Vector2(math.round(root.minWidth ?? 0), 0)}
         MaxSize={new Vector2(math.round(root.capWidth!), math.huge)}
       />
       <Group.Provider

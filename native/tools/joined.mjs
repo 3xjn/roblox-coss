@@ -3,7 +3,7 @@ import ts from "typescript";
 import { registry } from "./registry.mjs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
-import { captureSelects } from "./selects.mjs";
+import { measureOptions, captureSelects } from "./selects.mjs";
 import { defaults } from "./numbers.mjs";
 
 // Reject custom event handlers until their behavior can be lowered.
@@ -20,25 +20,32 @@ function plan(id) {
     nested = false,
     select = false;
   const trail = id.startsWith("p-breadcrumb-");
+  const group = id.startsWith("p-group-");
   const unsupported = ts.forEachChild(ast, function visit(node) {
     if (
       ts.isCallExpression(node) &&
-      !(trail && node.expression.getText(ast) === "items.map")
+      !(trail && node.expression.getText(ast) === "items.map") &&
+      !(
+        group &&
+        /^\w+\.map$/.test(node.expression.getText(ast)) &&
+        ts.isJsxExpression(node.parent) &&
+        ts.isJsxElement(node.parent.parent) &&
+        node.parent.parent.openingElement.tagName.getText(ast) === "SelectPopup"
+      )
     )
       return true;
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(ast);
-      if (trail && /^Select(Trigger|Item|Popup|Value)?$/.test(tag)) {
+      if ((trail || group) && /^Select(Trigger|Item|Popup|Value)?$/.test(tag)) {
         select = true;
-        return ts.forEachChild(node, visit);
-      }
-      if (tag === "MenuSubTrigger") nested = true;
-      if (
+      } else if (
+        !(group && select && tag === "span") &&
         !/^(div|Link|Breadcrumb(Item|Page|List|Link|Separator|Ellipsis)?|Group(Text|Separator)?|Input|Label|NumberField(Input|Group)?|Button|\w+Icon|(Context)?Menu(Trigger|Popup|Item|LinkItem|Group|GroupLabel|Separator|Shortcut|CheckboxItem|RadioGroup|RadioItem|Sub|SubTrigger|SubPopup)?)$/.test(
           tag,
         )
       )
         return true;
+      if (tag === "MenuSubTrigger") nested = true;
       for (const attr of node.attributes.properties) {
         if (!ts.isJsxAttribute(attr) || /^on[A-Z]/.test(attr.name.getText(ast)))
           return true;
@@ -47,7 +54,14 @@ function plan(id) {
     }
     return ts.forEachChild(node, visit);
   });
-  if (!unsupported) return { hover, nested, select, trail };
+  if (!unsupported)
+    return {
+      hover,
+      nested,
+      select: trail && select,
+      trail,
+      pickers: group && select,
+    };
 }
 const flat = (n) => [n, ...n.children.flatMap(flat)];
 const targets = (n) =>
@@ -169,6 +183,17 @@ export async function captureJoined(
             await document.fonts.ready;
           }, id);
           await settle(page);
+          if (plans.get(id).pickers) {
+            result[id] = await pickerGroup(
+              page,
+              main,
+              root,
+              read,
+              inspect,
+              attachIcons,
+            );
+            continue;
+          }
           const wide = await read(1024);
           const row = flat(wide).find((n) => n.slot === "group");
           const { trail, select } = plans.get(id);
@@ -523,4 +548,174 @@ export async function captureJoined(
   );
   writeFileSync("dist/joined.json", JSON.stringify(out));
   return out;
+}
+
+// Measure the complete group after each selection. Fit-content triggers and
+// the text editor share the available width, including an intrinsic minimum.
+async function pickerGroup(page, main, root, read, inspect, attachIcons) {
+  const triggers = main.locator("[data-slot=select-trigger]");
+  const input = main.locator("input[data-slot]");
+  const buttons = main.locator("button:not([data-slot=select-trigger])");
+  const list = page.locator("[data-slot=select-list]:visible");
+  const views = [],
+    pickers = [],
+    initial = [];
+  const group = { views, pickers, initial };
+  if ((await input.count()) !== 1) throw Error("Expected one joined input");
+  await main.evaluate((n) => {
+    n.style.marginTop = "300px";
+    n.style.width = "340px";
+  });
+  const number = main.locator("input[type=number]");
+  if (await number.count()) {
+    const spec = await number.evaluate((n) => ({
+      initial: Number(n.value),
+      step: Number(n.step),
+      currency: false,
+      disabled: n.disabled,
+    }));
+    for (const [key, modifier] of [
+      ["small", "Alt"],
+      ["large", "Shift"],
+    ]) {
+      await input.fill("0");
+      await input.press(modifier + "+ArrowUp");
+      await settle(page);
+      spec[key] = Number(await input.inputValue());
+    }
+    await input.fill(String(spec.initial));
+    await input.blur();
+    await settle(page);
+    group.numbers = [spec];
+    group.timing = defaults();
+  }
+  const open = async (i) => {
+    await triggers.nth(i).evaluate((n) => n.click());
+    await list.waitFor();
+    await settle(page);
+  };
+  const choose = async (j) => {
+    await list
+      .locator("[role=option]")
+      .nth(j)
+      .evaluate((n) => n.click());
+    await settle(page);
+    await list.waitFor({ state: "hidden" });
+    // Base UI returns keyboard focus to the trigger after selection.
+    // Measure the resting border before capturing input focus separately.
+    await page.evaluate(() => document.activeElement.blur());
+    await settle(page);
+  };
+  const part = async (el) => {
+    const tree = prepare(await el.evaluate(inspect));
+    await attachIcons(el, tree, "svg:visible");
+    for (const n of flat(tree))
+      if (
+        n.text &&
+        ["left", "start"].includes(n.style.textAlign) &&
+        n.style.justify !== "center"
+      )
+        n.style.inlineText = true;
+    return tree;
+  };
+  for (let i = 0; i < (await triggers.count()); i++) {
+    const variants = [];
+    await open(i);
+    const options = list.locator("[role=option]");
+    const count = await options.count();
+    const start = await options.evaluateAll((ns) =>
+      ns.findIndex((n) => n.getAttribute("aria-selected") === "true"),
+    );
+    if (start < 0) throw Error("No default selection");
+    initial.push(start);
+    for (let j = 0; j < count; j++) {
+      await choose(j);
+      const base = await part(triggers.nth(i));
+      geometry(base, base, base.bounds, base.bounds);
+      await open(i);
+      const g = { base, values: [], rows: [], decor: [], pickerIndex: i };
+      await measureOptions(
+        g,
+        base,
+        list,
+        part,
+        page.locator("[data-slot=select-positioner]:visible"),
+      );
+      if (g.initial[0] !== j || !g.mark?.children[0]?.runs)
+        throw Error("Option selection mismatch " + i + "/" + j);
+      variants.push(g);
+    }
+    await choose(start);
+    pickers.push(variants);
+  }
+  const current = initial.slice();
+  const total = pickers.reduce((n, rows) => n * rows.length, 1);
+  for (let index = 0; index < total; index++) {
+    await page.mouse.move(2, 900);
+    await input.blur();
+    await read(340);
+    let key = index;
+    for (const [i, rows] of pickers.entries()) {
+      const choice = key % rows.length;
+      key = Math.floor(key / rows.length);
+      if (current[i] !== choice) {
+        await open(i);
+        await choose(choice);
+        current[i] = choice;
+      }
+    }
+    await input.blur();
+    await settle(page);
+    const cap = (await read(1024)).bounds[2],
+      min = (await read(1)).bounds[2];
+    group.cap ??= cap;
+    if (!(cap > min)) throw Error("No flexible input width");
+    const warm = [];
+    for (let j = 0; j < (await buttons.count()); j++) {
+      await read(Math.min(cap, 340));
+      await buttons.nth(j).hover();
+      await settle(page);
+      warm.push(await read(Math.min(cap, 340)));
+    }
+    await page.mouse.move(2, 900);
+    for (const focused of [false, true]) {
+      if (focused) await input.focus();
+      await settle(page);
+      const other = await read(min),
+        view = await read(cap);
+      geometry(view, other, [0, 0, cap, 800], [0, 0, min, 800]);
+      await attachIcons(root, view, "svg:visible");
+      view.capWidth = cap;
+      view.minWidth = min;
+      let trigger = 0;
+      for (const n of flat(view)) {
+        if (n.slot === "select-trigger") {
+          n.pickerIndex = trigger;
+          const expected = pickers[trigger][current[trigger]].base;
+          if (Math.abs(expected.bounds[2] - n.bounds[2]) > 0.1)
+            throw Error("Unexpected trigger width");
+          trigger++;
+        }
+        if (n.style.editor) {
+          n.text = "";
+          if (group.numbers) n.joinNumber = 0;
+          else n.editorIndex = 0;
+        }
+        if (n.slot === "separator") {
+          n.joinLine = true;
+          n.style.overlays = [];
+        }
+      }
+      for (const [j, n] of targets(view).entries()) {
+        n.joinButton = j;
+        n.hover = targets(warm[j])[j];
+        lines(view).forEach((line, k) =>
+          line.style.overlays.push(lines(warm[j])[k].style.before),
+        );
+      }
+      views.push(view);
+    }
+  }
+  await main.evaluate((n) => (n.style.marginTop = ""));
+  return group;
 }

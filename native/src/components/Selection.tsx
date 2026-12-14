@@ -57,6 +57,7 @@ export interface Rule {
   };
   trail?: { width: number; height: number; points: [number, number][] }[];
   capWidth?: number;
+  minWidth?: number;
   railInsets?: number[];
   dragScale?: number;
   base: Paint;

@@ -39,6 +39,13 @@ impl Sheet {
         if controlled.is_some() {
             self.jsx.push_str(" value={page} onValueChange={update} ");
         }
+        if let Some(k) = g["pickerIndex"].as_u64() {
+            write!(
+                self.jsx,
+                " value={{choice{k}}} onValueChange={{setChoice{k}}} "
+            )
+            .unwrap();
+        }
         if let Some(description) = g["decor"]
             .as_array()
             .unwrap()

@@ -18,6 +18,60 @@ function align(n) {
   if (n.tag === "label") n.passive = true;
   n.children.forEach(align);
 }
+export async function measureOptions(g, base, list, read, positioner) {
+  const panel = list.locator("..");
+  const box = await read(panel);
+  geometry(box, box, box.bounds, box.bounds);
+  const [x, y] = box.bounds;
+  const side = await positioner.getAttribute("data-side");
+  const meta = await list.evaluate((el) => ({
+    scroll: el.scrollTop,
+    height: el.scrollHeight,
+    rows: [...el.querySelectorAll("[role=option]")].map((n) => ({
+      checked: n.getAttribute("aria-selected") === "true",
+      label: n.textContent.trim(),
+      hot: n.hasAttribute("data-highlighted"),
+    })),
+  }));
+  const rows = all(box).filter((n) => n.slot === "select-item");
+  const hot = meta.rows.findIndex((n) => n.hot);
+  if (hot < 0) throw Error("no highlighted option");
+  g.initial = meta.rows.flatMap((n, i) => (n.checked ? [i] : []));
+  g.hot = structuredClone(rows[hot]);
+  const cold = rows.find((n, i) => i !== hot && !n.disabled);
+  rows[hot].style.bg = cold.style.bg;
+  const body = box.children[0];
+  for (const n of all(body)) {
+    if (
+      !["select-item", "select-group-label", "select-separator"].includes(
+        n.slot,
+      )
+    )
+      continue;
+    n.x = [0, n.bounds[0] - body.bounds[0]];
+    n.y = n.bounds[1] - body.bounds[1] + meta.scroll;
+    if (n.slot === "select-item") {
+      const i = g.rows.length;
+      if (meta.rows[i].checked) g.mark = n.children.shift();
+      if (n.disabled)
+        for (const child of all(n).slice(1))
+          child.style.opacity *= n.style.opacity;
+      n.label = meta.rows[i].label;
+      g.rows.push(n);
+    } else g.decorations = (g.decorations ?? []).concat(n);
+  }
+  g.align = side === "none";
+  g.dx = x - base.bounds[0];
+  g.dy = g.align
+    ? y - base.bounds[1] + rows[hot].y - meta.scroll
+    : y - base.bounds[1] - base.bounds[3];
+  box.style.height = meta.height + box.style.border * 2;
+  box.children = [];
+  box.x = [0, g.dx];
+  box.y = g.dy;
+  g.panel = box;
+  return rows;
+}
 export async function captureSelects(
   browser,
   faces,
@@ -133,60 +187,13 @@ export async function captureSelects(
             await page.mouse.move(1, 900);
           }
           await open();
-          const panel = list.locator("..");
-          const box = await read(panel);
-          geometry(box, box, box.bounds, box.bounds);
-          const [x, y] = box.bounds;
-          const side =
-            await slot("select-positioner").getAttribute("data-side");
-          const meta = await list.evaluate((el) => ({
-            scroll: el.scrollTop,
-            height: el.scrollHeight,
-            rows: [...el.querySelectorAll("[role=option]")].map((n) => ({
-              checked: n.getAttribute("aria-selected") === "true",
-              label: n.textContent.trim(),
-              hot: n.hasAttribute("data-highlighted"),
-            })),
-          }));
-          const rows = all(box).filter((n) => n.slot === "select-item");
-          const hot = meta.rows.findIndex((n) => n.hot);
-          if (hot < 0) throw Error("no highlighted option");
-          g.initial = meta.rows.flatMap((n, i) => (n.checked ? [i] : []));
-          g.hot = structuredClone(rows[hot]);
-          const cold = rows.find((n, i) => i !== hot && !n.disabled);
-          rows[hot].style.bg = cold.style.bg;
-          const body = box.children[0];
-          for (const n of all(body)) {
-            if (
-              ![
-                "select-item",
-                "select-group-label",
-                "select-separator",
-              ].includes(n.slot)
-            )
-              continue;
-            n.x = [0, n.bounds[0] - body.bounds[0]];
-            n.y = n.bounds[1] - body.bounds[1] + meta.scroll;
-            if (n.slot === "select-item") {
-              const i = g.rows.length;
-              if (meta.rows[i].checked) g.mark = n.children.shift();
-              if (n.disabled)
-                for (const child of all(n).slice(1))
-                  child.style.opacity *= n.style.opacity;
-              n.label = meta.rows[i].label;
-              g.rows.push(n);
-            } else g.decorations = (g.decorations ?? []).concat(n);
-          }
-          g.align = side === "none";
-          g.dx = x - base.bounds[0];
-          g.dy = g.align
-            ? y - base.bounds[1] + rows[hot].y - meta.scroll
-            : y - base.bounds[1] - base.bounds[3];
-          box.style.height = meta.height + box.style.border * 2;
-          box.children = [];
-          box.x = [0, g.dx];
-          box.y = g.dy;
-          g.panel = box;
+          const rows = await measureOptions(
+            g,
+            base,
+            list,
+            read,
+            slot("select-positioner"),
+          );
           if (many) {
             g.summaries = await page.evaluate(() => window.summaries);
           } else if (zones) {

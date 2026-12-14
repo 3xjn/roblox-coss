@@ -258,13 +258,13 @@ export function Editor({ s, name, index }: Props) {
   };
   const shift = e.multi ? math.round((e.line - s.px) / 2) - 1 : -1;
   return (
-    <frame key={name} Position={s.pos} Size={s.size} BackgroundTransparency={1}>
-      <uipadding
-        PaddingLeft={new UDim(0, e.left)}
-        PaddingRight={new UDim(0, e.right)}
-        PaddingTop={new UDim(0, e.top + shift)}
-        PaddingBottom={new UDim(0, e.bottom - shift)}
-      />
+    <frame
+      key={name}
+      Position={s.pos.add(UDim2.fromOffset(e.left, e.top + shift))}
+      Size={s.size.sub(UDim2.fromOffset(e.left + e.right, e.top + e.bottom))}
+      BackgroundTransparency={1}
+      ClipsDescendants
+    >
       <textbox
         key="Editor"
         ref={box}

@@ -54,7 +54,7 @@ local function send(node, button)
 	mouse:SendMouseButton(p, button, false, 0)
 	task.wait(0.09)
 end
-assert(#examples == 38)
+assert(#examples == 42)
 local follow = require(r.Coss.Joined).LinkHandler
 local href
 local function hasText(root, label)
@@ -158,6 +158,13 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 					assert(href == "/particles" and not overlay.Parent, id .. " menu")
 				end
 			end
+		elseif find("Picker0") then
+			assert(box and trigger, id)
+			click(box)
+			assert(box:IsFocused() and find("FocusRing"), id .. " focus")
+			box:ReleaseFocus()
+			task.wait(0.08)
+			assert(not find("FocusRing"), id .. " blur")
 		elseif trigger then
 			local context = id:find("context") ~= nil
 			local hover = id == "p-menu-2"

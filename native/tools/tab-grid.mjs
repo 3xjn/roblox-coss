@@ -29,9 +29,13 @@ const groups = replay || process.argv[3] === "groups";
 const radios = process.argv[3] === "radios";
 const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
-const joined = ["joined", "menus", "breadcrumbs", "breadcrumb-wrap"].includes(
-  process.argv[3],
-);
+const joined = [
+  "joined",
+  "picker-groups",
+  "menus",
+  "breadcrumbs",
+  "breadcrumb-wrap",
+].includes(process.argv[3]);
 const numbers = process.argv[3] === "numbers";
 const otp = process.argv[3] === "otp";
 const flights = ["flights", "flight-card"].includes(process.argv[3]);
@@ -50,6 +54,7 @@ const fields =
   [
     "routes",
     "joined",
+    "picker-groups",
     "menus",
     "breadcrumbs",
     "breadcrumb-wrap",
@@ -122,7 +127,8 @@ const names = Object.keys(
                 flights: /^p-table-4$/,
                 "flight-card": /^p-table-8$/,
                 routes: /^p-(navigation|pagination)-/,
-                joined: /^p-group-/,
+                joined: /^p-group-(?!(14|15|18|19)$)/,
+                "picker-groups": /^p-group-(14|15|18|19)$/,
                 breadcrumbs: /^p-breadcrumb-/,
                 "breadcrumb-wrap": /^p-breadcrumb-/,
                 menus: /^p-(context-)?menu-/,
@@ -229,6 +235,12 @@ const grids = {
   fields: [280, 300, 4, "field-grid"],
   otp: [360, 154, 3, "otp-grid"],
   routes: [536, 130, 2, "route-grid"],
+  "picker-groups": [
+    mode.endsWith("compact") ? 344 : 536,
+    130,
+    2,
+    "picker-group-grid",
+  ],
   joined: [310, 144, 4, "joined-grid"],
   breadcrumbs: [360, 120, 3, "breadcrumb-grid"],
   "breadcrumb-wrap": [204, 152, 4, "breadcrumb-wrap-grid"],

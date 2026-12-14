@@ -1144,7 +1144,7 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const result = JSON.parse(readFileSync("dist/joined.json"));
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");
   const ids = {
-    group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 16, 17, 20, 22],
+    group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 17, 18, 19, 20, 22],
     breadcrumb: [1, 2, 3, 4, 5, 6, 7],
     menu: [1, 2, 3, 4, 5, 6, 7, 8, 9],
     "context-menu": [1, 2, 3, 4, 5, 6, 7, 8],
@@ -1156,24 +1156,49 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   assert.equal(Object.keys(result).length, 4);
   for (const mode of Object.values(result)) {
     assert.deepEqual(Object.keys(mode).sort(), expected);
-    for (const [id, { views, cap, menu }] of Object.entries(mode)) {
+    for (const [
+      id,
+      { views, cap, menu, pickers = [], initial },
+    ] of Object.entries(mode)) {
       assert.ok(source.includes(JSON.stringify(id)));
       assert.ok(cap > 0);
       const nodes = flat(views[0]);
       const buttons = nodes.filter((n) => n.joinButton !== undefined);
       assert.equal(
         views.length,
-        nodes.filter((n) => n.style.editor).length + 1,
+        (nodes.filter((n) => n.style.editor).length + 1) *
+          pickers.reduce((n, items) => n * items.length, 1),
       );
       for (const line of nodes.filter((n) => n.joinLine)) {
         assert.equal(line.style.overlays.length, buttons.length);
       }
-      for (const state of views.slice(1)) {
-        const focused = flat(state);
+      if (pickers.length) {
+        assert.deepEqual(initial, id === "p-group-15" ? [2, 0] : [0]);
+        for (const [k, variants] of pickers.entries()) {
+          for (const [j, variant] of variants.entries()) {
+            assert.deepEqual(variant.initial, [j]);
+            assert.equal(variant.rows.length, variants.length);
+            assert.ok(variant.mark.children[0].runs.length);
+            assert.equal(variant.pickerIndex, k);
+            assert.ok(!variant.base.style.ring);
+          }
+        }
+        for (const [i, v] of views.entries()) {
+          assert.ok(v.minWidth > 0 && v.capWidth > v.minWidth);
+          assert.equal(
+            flat(v).filter((n) => n.pickerIndex !== undefined).length,
+            pickers.length,
+          );
+          if (!(i % 2)) assert.ok(!flat(v).some((n) => n.style.ring));
+        }
+      }
+      for (let i = 1; i < views.length; i += pickers.length ? 2 : 1) {
+        const resting = pickers.length ? flat(views[i - 1]) : nodes;
+        const focused = flat(views[i]);
         assert.ok(focused.some((n) => n.style.ring));
         const dx =
           focused.find((n) => n.joinLine).x[1] -
-          nodes.find((n) => n.joinLine).x[1];
+          resting.find((n) => n.joinLine).x[1];
         assert.equal(Math.abs(dx), 1);
       }
       if (id.startsWith("p-breadcrumb-")) {

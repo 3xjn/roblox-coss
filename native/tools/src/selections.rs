@@ -263,6 +263,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(branch) = n.get("branch") {
         write!(out, "branch:{branch},").unwrap();
     }
+    if let Some(min) = n.get("minWidth") {
+        write!(out, "minWidth:{min},").unwrap();
+    }
     if let Some(cap) = n.get("capWidth") {
         write!(out, "capWidth:{cap},").unwrap();
     }
@@ -360,6 +363,11 @@ impl Sheet {
                 self.jsx.push('}');
             }
             self.jsx.push_str("/>");
+            return;
+        }
+        if let Some(k) = n["pickerIndex"].as_u64() {
+            let s = self.slot(&nodes, &[]);
+            write!(self.jsx,"<frame key='Picker{k}' BackgroundTransparency={{1}} Position={{p[{s}][i].pos}} Size={{p[{s}][i].size}}>{{picker{k}}}</frame>").unwrap();
             return;
         }
         if n["cardSelect"] == true {
@@ -774,18 +782,59 @@ impl Sheet {
         for (id, g) in groups.as_object().unwrap() {
             let label = example_name(id);
             let mut views = g["views"].as_array().unwrap().clone();
+            // Joined owns its own layout cell. Browser headroom for opening
+            // popups belongs to the capture page, never to the cell's content.
+            for view in &mut views {
+                view["y"] = Value::from(0);
+            }
             views[0]["capWidth"] = g["cap"].clone();
+            write!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();").unwrap();
+            let mut index = "0";
+            if let Some(pickers) = g["pickers"].as_array() {
+                self.jsx.push_str("const i=0;");
+                // Each combination owns two consecutive views (rest and focused).
+                let mut stride = 2;
+                let mut offsets = vec![];
+                for (k, choices) in pickers.iter().enumerate() {
+                    let variants = choices.as_array().unwrap();
+                    write!(
+                        self.jsx,
+                        "const [choice{k},setChoice{k}]=React.useState({});const picker{k}=",
+                        g["initial"][k]
+                    )
+                    .unwrap();
+                    for (j, variant) in variants.iter().enumerate() {
+                        if j > 0 {
+                            self.jsx.push(':');
+                        }
+                        if j + 1 < variants.len() {
+                            write!(self.jsx, "choice{k}==={j}?").unwrap();
+                        }
+                        self.select_body(variant, "undefined", None);
+                    }
+                    self.jsx.push(';');
+                    offsets.push(format!("{stride}*choice{k}"));
+                    stride *= variants.len();
+                }
+                assert_eq!(stride, views.len());
+                writeln!(self.jsx, "const layout={};", offsets.join("+")).unwrap();
+                index = "layout";
+            }
             let root = self.slots.len();
-            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Joined order={{order}} root={{p[{root}][0]}}").unwrap();
+            writeln!(
+                self.jsx,
+                "return <Joined order={{order}} root={{p[{root}][{index}]}}"
+            )
+            .unwrap();
             if let Some(numbers) = g.get("numbers") {
                 writeln!(self.jsx, "numbers={{{numbers}}} timing={{{}}}", g["timing"]).unwrap();
             }
             if views.len() > 1 {
                 self.jsx.push_str(" editors ");
             }
-            self.jsx.push_str("render={i=>");
+            write!(self.jsx, "render={{focus=>{{const i={index}+focus;return ").unwrap();
             self.node(views.iter().collect(), vec![], &[], false);
-            self.jsx.push('}');
+            self.jsx.push_str(";}}");
             if let Some(menu) = g.get("menu") {
                 let panel = &menu["panel"];
                 let slot = self.slot(&[panel], &[]);

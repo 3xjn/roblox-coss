@@ -1207,6 +1207,14 @@ export async function particles(browser, faces, inventory) {
       } else if (joined[key][name]) {
         const g = joined[key][name];
         g.views.forEach(visit);
+        if (g.pickers) {
+          for (const picker of g.pickers.flat())
+            for (const part of Object.values(picker).flat())
+              if (part?.style) visit(part);
+          gaps.add(
+            "group / select collision, native keyboard focus and fractional widths",
+          );
+        }
         if (g.views[0].trail)
           gaps.add(
             "breadcrumb / native route destinations, screen reader text and widths below the widest item",

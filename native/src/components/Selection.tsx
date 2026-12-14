@@ -38,6 +38,7 @@ export interface Rule {
   keyRing?: { width: number; color: Color3; fade: number; offset: number };
   overlays?: { color: Color3; fade: number }[];
   hoverPaint?: boolean;
+  focusIndex?: number;
   min?: number;
   leading?: number;
   press?: { x: number; width: number; duration: number; delay: number };
@@ -135,6 +136,10 @@ export function Selection({
     owner.current = blur;
     // Roblox camera controls consume horizontal arrows at normal priority.
     // Only the focused list owns its axis. Leave all other controls alone.
+    const extra =
+      navigation?.[index]?.size() === 6
+        ? [Enum.KeyCode.Down, Enum.KeyCode.Up]
+        : [];
     actions.BindActionAtPriority(
       action,
       (_, phase, event) => {
@@ -152,7 +157,9 @@ export function Selection({
           (key === forward ||
             key === previous ||
             key === Enum.KeyCode.Home ||
-            key === Enum.KeyCode.End)
+            key === Enum.KeyCode.End ||
+            key === Enum.KeyCode.Down ||
+            key === Enum.KeyCode.Up)
         ) {
           const nextIndex =
             destination[
@@ -162,7 +169,11 @@ export function Selection({
                   ? 1
                   : key === Enum.KeyCode.Home
                     ? 2
-                    : 3
+                    : key === Enum.KeyCode.End
+                      ? 3
+                      : key === Enum.KeyCode.Down
+                        ? 4
+                        : 5
             ];
           if (nextIndex === undefined || nextIndex < 0)
             return Enum.ContextActionResult.Pass;
@@ -187,6 +198,7 @@ export function Selection({
       Enum.KeyCode.End,
       Enum.KeyCode.Return,
       Enum.KeyCode.Space,
+      ...extra,
     );
   };
   React.useLayoutEffect(
@@ -262,6 +274,21 @@ export function GroupDivider({ name, s }: Props) {
   );
 }
 
+function RadioFocus({ s }: { s: Rule }) {
+  const { focused } = React.useContext(Keys);
+  if (focused !== s.focusIndex || !s.keyRing) return undefined;
+  return (
+    <uistroke
+      key="FocusRing"
+      ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
+      BorderStrokePosition={Enum.BorderStrokePosition.Outer}
+      BorderOffset={new UDim(0, s.keyRing.offset)}
+      Color={s.keyRing.color}
+      Thickness={s.keyRing.width}
+      Transparency={s.keyRing.fade}
+    />
+  );
+}
 function Decor({ s }: { s: Rule }) {
   const left = s.edge === 3;
   return (
@@ -275,6 +302,7 @@ function Decor({ s }: { s: Rule }) {
         />
       )}
       <Corners s={s} />
+      {s.focusIndex !== undefined && <RadioFocus s={s} />}
       {s.ring && (
         <uistroke
           key="FocusRing"
@@ -453,9 +481,17 @@ export function Target({
   children,
   tip,
   focusRule,
+  linked,
+  nestedFocus,
   order,
 }: React.PropsWithChildren<
-  Props & { index: number; tip?: Rule; focusRule?: Rule }
+  Props & {
+    index: number;
+    tip?: Rule;
+    focusRule?: Rule;
+    linked?: boolean;
+    nestedFocus?: boolean;
+  }
 >) {
   const { focus, choose, focused, hover } = React.useContext(Keys);
   const [over, setOver] = React.useBinding(false);
@@ -480,6 +516,9 @@ export function Target({
         ? { BackgroundTransparency: 1, BorderSizePixel: 0 }
         : colors(s, over))}
       {...label(s, over)}
+      TextXAlignment={
+        linked ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
+      }
       Position={s.pos}
       Size={s.size}
       AutoButtonColor={false}
@@ -530,7 +569,7 @@ export function Target({
           Size={new UDim2(1, -s.rim.left - s.rim.right, 0, 1)}
         />
       )}
-      {focused === index && (
+      {!linked && !nestedFocus && focused === index && (
         <uistroke
           ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
           key="FocusRing"

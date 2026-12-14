@@ -6,6 +6,52 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("radio selection follows the browser across labels, disabled items and segment variants", () => {
+  const modes = JSON.parse(readFileSync("dist/radios.json"));
+  assert.equal(Object.keys(modes).length, 4);
+  const flatten = (n) => [n, ...n.children.flatMap(flatten)];
+  for (const [mode, groups] of Object.entries(modes)) {
+    assert.equal(Object.keys(groups).length, 8);
+    assert.deepEqual(
+      groups["p-radio-group-3"].info.map((c) => c.label),
+      [0, 1],
+    );
+    assert.equal(groups["p-radio-group-10"].tips.length, 12);
+    assert.equal(groups["p-radio-group-2"].navigation[0][0], 2);
+    for (const [id, { info, views, states, navigation }] of Object.entries(
+      groups,
+    )) {
+      assert.equal(states.length, info.filter((c) => !c.disabled).length);
+      assert.equal(views.length, states.length);
+      for (const [j, state] of states.entries()) {
+        const nodes = flatten(views[j]);
+        assert.equal(nodes.filter((n) => n.choice).length, info.length);
+        assert.equal(nodes.filter((n) => n.tag === "input").length, 0);
+        const marks = nodes.filter(
+          (n) => n.slot === "Dot" && n.style.opacity > 0,
+        );
+        if (nodes.some((n) => n.slot === "radio")) {
+          assert.equal(marks.length, 1, id);
+          assert.equal(marks[0].bounds[2], mode.endsWith("wide") ? 6 : 8);
+        }
+        for (const [i, c] of info.entries()) {
+          assert.equal(
+            states[state.next[i]].index,
+            c.disabled ? state.index : i,
+          );
+          if (!c.disabled) {
+            const [right, left, , , down, up] = navigation[i];
+            assert.equal(right, down);
+            assert.equal(left, up);
+            assert.equal(info[right].disabled, false);
+            assert.equal(info[left].disabled, false);
+          }
+        }
+      }
+    }
+  }
+});
+
 test("toggle groups preserve keyboard destinations, masks and every pressed combination", () => {
   const groups = JSON.parse(readFileSync("dist/toggle-groups.json"));
   const inventory = JSON.parse(readFileSync("dist/registry.json"));

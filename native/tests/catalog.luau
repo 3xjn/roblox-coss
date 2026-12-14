@@ -101,8 +101,9 @@ for _, name in { "Label", "Field", "Fieldset", "InputGroup" } do
 end
 click(text(sample("CheckboxGroup"), "Astro"))
 find(find(sample("CheckboxGroup"), "Astro"), "Check")
-click(find(sample("RadioGroup"), "Vite"))
-find(find(sample("RadioGroup"), "Vite"), "Dot")
+local radio = find(sample("RadioGroup"), "Item2")
+click(radio)
+assert(find(radio, "Dot").BackgroundTransparency == 0, "radio did not select Vite")
 click(find(sample("NumberField"), "Plus"))
 assert(input("NumberField").Text == "1", "step")
 input("OtpField").Text = "A12345678"

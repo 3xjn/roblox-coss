@@ -3,7 +3,8 @@
 This project contains React Roblox TypeScript controls. The registry compiler
 generates both AlertDialog examples, PreviewCard, all four Accordion examples,
 15 interactive Tabs examples, 20 Input and Textarea examples, 16 Checkbox,
-Switch and Toggle examples, all nine Toggle Group examples, and 41 static
+Switch and Toggle examples, all nine Toggle Group examples, eight Radio Group
+examples, and 41 static
 Badge and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
 `upstream` directory for browser reference components.
@@ -93,6 +94,16 @@ uses the first generated group. Run `stud exec -p dist/native.rbxlx --play
 selection in both Studio and Chromium before comparing. The runner checks
 selection state before writing per-state pixel counts in `dist/group-states`.
 Tooltip edge placement and CSS shadows are still approximate.
+
+The Radios section compiles upstream label, card, segmented and palette
+examples. The browser driver measures each selection, tests linked labels,
+and records both arrow axes and disabled destinations. Forms uses the
+first compiled radio group. Run `stud exec -p dist/native.rbxlx --play
+--timeout 120s dist/radios.luau` to replay the controls or
+`node tools/tab-grid.mjs darkwide radios` for initial-state pixel comparisons.
+The form submission and SVG theme preview examples still need adapters.
+Narrow text wrapping, focus placement, shadows, and text rasterization remain
+fidelity gaps.
 
 For Accordion, `tools/disclosures.mjs` replays button clicks against the
 actual React examples and enumerates reachable states. It records panel text,

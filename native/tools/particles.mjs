@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureRadios } from "./radios.mjs";
 import { captureGroups } from "./toggle-groups.mjs";
 import { captureBinary } from "./binary.mjs";
 import { captureDisclosures } from "./disclosures.mjs";
@@ -152,6 +153,13 @@ export function inspect(el) {
     if (c.backdropFilter !== "none") unsupported.push("backdrop-filter");
     if (c.boxShadow !== "none") unsupported.push("box-shadow");
     const before = getComputedStyle(node, "::before");
+    if (slot === "radio-indicator")
+      style.dot = {
+        width: parseFloat(before.width),
+        height: parseFloat(before.height),
+        bg: rgba(before.backgroundColor),
+        radius: parseFloat(before.borderTopLeftRadius),
+      };
     if (before.display !== "none" && before.boxShadow !== "none") {
       // A zero-blur shadow offset by one pixel on a padding-box pseudo
       // element exposes one stripe over the border. Preserve its CSS color.
@@ -438,6 +446,7 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const radios = await captureRadios(browser, faces, inventory, inspect);
   const groups = await captureGroups(
     browser,
     faces,
@@ -477,7 +486,8 @@ export async function particles(browser, faces, inventory) {
         fields[key][name] ||
         disclosures[key][name] ||
         binary[key][name] ||
-        groups[key][name],
+        groups[key][name] ||
+        radios[key][name],
     );
     const gaps = new Set();
     function visit(node) {
@@ -485,8 +495,10 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (groups[key][name]) {
-        const group = groups[key][name];
+      if (groups[key][name] || radios[key][name]) {
+        const group = groups[key][name] ?? radios[key][name];
+        if (radios[key][name])
+          gaps.add("radio / narrow text wrapping and focus placement");
         group.views.forEach(visit);
         group.tips.forEach(visit);
         if (group.tips.length) gaps.add("tooltip / collision positioning");

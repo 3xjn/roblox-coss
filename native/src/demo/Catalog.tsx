@@ -7,6 +7,8 @@ import {
   Toggle1 as Toggle,
   ToggleGroup1 as ToggleGroup,
   groupExamples,
+  RadioGroup1 as RadioGroup,
+  radioExamples,
   accordionExamples,
   binaryExamples,
   fieldExamples,
@@ -24,6 +26,7 @@ export const groups = [
   "Examples",
 ];
 const compiled: Record<string, typeof tabExamples | undefined> = {
+  Radios: radioExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
@@ -35,6 +38,7 @@ const exampleSections = [
   "Fields",
   "Accordion",
   "Toggles",
+  "Radios",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -259,7 +263,7 @@ function examples(page: string, report: Report): Example[][] {
             "CheckboxGroup",
             <C.CheckboxGroup items={options} initial={["Next.js"]} />,
           ],
-          ["RadioGroup", <C.RadioGroup items={options} />],
+          ["RadioGroup", <RadioGroup />],
           ["InputGroup", <C.InputGroup placeholder="Search" />],
           ["NumberField", <C.NumberField defaultValue={0} min={-100} />],
           [
@@ -704,7 +708,7 @@ export function Catalog({
                   TextXAlignment={Enum.TextXAlignment.Left}
                   Size={new UDim2(1, 0, 0, 20)}
                 />
-                {name === "CheckboxGroup" || name === "RadioGroup" ? (
+                {name === "CheckboxGroup" ? (
                   <Stack width={new UDim(0, 78)}>{component}</Stack>
                 ) : (
                   component

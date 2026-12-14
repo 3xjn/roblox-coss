@@ -73,7 +73,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
     }
-    if n["choice"] == true {
+    if n["choice"] == true || n["link"].is_number() {
         if n["disabled"] == true {
             out.push_str("disabled:true,");
         }
@@ -97,17 +97,17 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
             )
             .unwrap();
         }
-        if let Some(r) = s.get("keyRing") {
-            write!(
-                out,
-                "keyRing:{{offset:{},width:{},color:{},fade:{}}},",
-                r["offset"],
-                r["width"],
-                color(&r["color"]),
-                alpha(&r["color"])
-            )
-            .unwrap();
-        }
+    }
+    if let Some(r) = s.get("keyRing") {
+        write!(
+            out,
+            "keyRing:{{offset:{},width:{},color:{},fade:{}}},",
+            r["offset"],
+            r["width"],
+            color(&r["color"]),
+            alpha(&r["color"])
+        )
+        .unwrap();
     }
     if let Some(overlays) = s.get("overlays") {
         out.push_str("overlays:[");
@@ -121,6 +121,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     }
     if let Some(press) = s.get("press") {
         write!(out, "press:{press},").unwrap();
+    }
+    if let Some(idx) = n.get("focusIndex") {
+        write!(out, "focusIndex:{idx},").unwrap();
     }
     if s["inlineText"] == true {
         write!(out, "leading:{},", s["line"]).unwrap();
@@ -201,19 +204,24 @@ impl Sheet {
         let id = self.slot(&nodes, &hot);
         let kind = if button {
             "Target"
+        } else if n["link"].is_number() {
+            "Target"
         } else if n["style"].get("overlays").is_some() {
             "GroupDivider"
         } else if n["style"].get("editor").is_some() {
             "Editor"
         } else if tag == "label" {
             "FieldLabel"
-        } else if n["slot"] == "tab-indicator" {
+        } else if n["slot"] == "tab-indicator" || n["slot"] == "segmented-control-indicator" {
             "Indicator"
         } else {
             "Region"
         };
         let mut name = n["slot"].as_str().unwrap().to_owned();
         let mut extra = String::new();
+        if let Some(index) = n["link"].as_u64() {
+            write!(extra, " index={{{index}}} linked").unwrap();
+        }
         if button {
             let index = self.tab;
             self.tab += 1;
@@ -223,6 +231,9 @@ impl Sheet {
                 index + 1
             );
             write!(extra, " index={{{index}}}").unwrap();
+            if tag == "label" {
+                extra.push_str(" nestedFocus");
+            }
             if let Some(tip) = tips.get(index) {
                 let mut leaf = tip;
                 while !leaf["children"].as_array().unwrap().is_empty() {
@@ -321,15 +332,19 @@ impl Sheet {
     }
 }
 impl Sheet {
-    fn groups(&mut self, groups: &Value) {
+    fn groups(&mut self, groups: &Value, radio: bool) {
         let mut list = vec![];
         for (id, group) in groups.as_object().unwrap() {
-            let label = format!("ToggleGroup{}", id.strip_prefix("p-toggle-group-").unwrap());
+            let label = if radio {
+                format!("RadioGroup{}", id.strip_prefix("p-radio-group-").unwrap())
+            } else {
+                format!("ToggleGroup{}", id.strip_prefix("p-toggle-group-").unwrap())
+            };
             let states = group["states"].as_array().unwrap();
             let transitions: Vec<_> = states.iter().map(|s| &s["next"]).collect();
             let count = group["navigation"].as_array().unwrap().len();
             self.tab = 0;
-            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Selection initial={{0}} vertical={{{}}} followsFocus={{false}} count={{{count}}} navigation={{{}}} transitions={{{}}} render={{i=>",group["vertical"],group["navigation"],serde_json::to_string(&transitions).unwrap()).unwrap();
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Selection initial={{0}} vertical={{{}}} followsFocus={{{radio}}} count={{{count}}} navigation={{{}}} transitions={{{}}} render={{i=>",group["vertical"],group["navigation"],serde_json::to_string(&transitions).unwrap()).unwrap();
             self.node(
                 group["views"].as_array().unwrap().iter().collect(),
                 vec![],
@@ -340,10 +355,13 @@ impl Sheet {
             self.jsx.push_str("}/>;}\n");
             list.push(format!("[{id:?},{label}]"));
         }
-        writeln!(self.jsx,"export const groupExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+        let family = if radio { "radio" } else { "group" };
+        writeln!(self.jsx,"export const {family}Examples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
     }
 }
 pub fn compile() {
+    let radios: Value =
+        serde_json::from_str(&fs::read_to_string("dist/radios.json").unwrap()).unwrap();
     let groups: Value =
         serde_json::from_str(&fs::read_to_string("dist/toggle-groups.json").unwrap()).unwrap();
     let binaries: Value =
@@ -412,7 +430,8 @@ pub fn compile() {
         writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
         sheet.disclosures(&disclosures[mode]);
         sheet.binaries(&binaries[mode]);
-        sheet.groups(&groups[mode]);
+        sheet.groups(&groups[mode], false);
+        sheet.groups(&radios[mode], true);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

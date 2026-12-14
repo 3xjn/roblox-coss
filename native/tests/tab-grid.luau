@@ -14,8 +14,9 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if groups
-	then selections.groupExamples
+local examples = if radios
+	then selections.radioExamples
+	elseif groups then selections.groupExamples
 	elseif binary then selections.binaryExamples
 	elseif accordion then selections.accordionExamples
 	elseif fields then selections.fieldExamples
@@ -84,7 +85,9 @@ if cells[1].path then
 	end
 end
 for name in items do
-	if groups then
+	if radios then
+		assert(canvas[name]:FindFirstChild("Item2", true), name)
+	elseif groups then
 		assert(canvas[name]:FindFirstChild("Item3", true), name)
 	elseif binary then
 		assert(canvas[name]:FindFirstChild("Hit", true), name)

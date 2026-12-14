@@ -8,18 +8,22 @@ if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
 const replay = process.argv[3] === "group-states";
 const groups = replay || process.argv[3] === "groups";
+const radios = process.argv[3] === "radios";
 const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
 const fields = process.argv[3] === "fields";
 const names = Object.keys(
-  binary
-    ? JSON.parse(readFileSync("dist/binary.json"))[mode]
-    : fields
-      ? JSON.parse(readFileSync("dist/fields.json"))[mode]
-      : source().examples,
+  radios
+    ? JSON.parse(readFileSync("dist/radios.json"))[mode]
+    : binary
+      ? JSON.parse(readFileSync("dist/binary.json"))[mode]
+      : fields
+        ? JSON.parse(readFileSync("dist/fields.json"))[mode]
+        : source().examples,
 )
   .filter(
     (n) =>
+      radios ||
       binary ||
       fields ||
       (groups
@@ -47,29 +51,41 @@ const cells = names.flatMap((name) =>
     : [{ name, key: name }],
 );
 const ids = cells.map((c) => c.key);
-const width = groups ? 160 : binary ? 320 : fields ? 280 : 390,
-  height = replay ? 120 : accordion ? 330 : fields ? 130 : 134,
-  columns = replay ? 8 : binary ? 4 : accordion ? 2 : fields ? 4 : 3,
+const width = radios ? 320 : groups ? 160 : binary ? 320 : fields ? 280 : 390,
+  height = radios ? 198 : replay ? 120 : accordion ? 330 : fields ? 130 : 134,
+  columns = radios
+    ? 4
+    : replay
+      ? 8
+      : binary
+        ? 4
+        : accordion
+          ? 2
+          : fields
+            ? 4
+            : 3,
   left = 184,
   top = replay ? 66 : 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
 const out =
-  (replay
-    ? "dist/group-states/"
-    : groups
-      ? "dist/group-grid/"
-      : binary
-        ? "dist/binary-grid/"
-        : accordion
-          ? "dist/accordion-grid/"
-          : fields
-            ? "dist/field-grid/"
-            : "dist/tab-grid/") + mode;
+  (radios
+    ? "dist/radio-grid/"
+    : replay
+      ? "dist/group-states/"
+      : groups
+        ? "dist/group-grid/"
+        : binary
+          ? "dist/binary-grid/"
+          : accordion
+            ? "dist/accordion-grid/"
+            : fields
+              ? "dist/field-grid/"
+              : "dist/tab-grid/") + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -121,15 +137,17 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      groups
-        ? "[data-slot=toggle-group]"
-        : binary
-          ? "main>div"
-          : accordion
-            ? "[data-slot=accordion]"
-            : fields
-              ? "main input,main textarea"
-              : "[data-slot=tab-indicator]",
+      radios
+        ? "main [role=radiogroup]"
+        : groups
+          ? "[data-slot=toggle-group]"
+          : binary
+            ? "main>div"
+            : accordion
+              ? "[data-slot=accordion]"
+              : fields
+                ? "main input,main textarea"
+                : "[data-slot=tab-indicator]",
     ],
   );
   if (replay)

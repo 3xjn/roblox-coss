@@ -53,6 +53,9 @@ local function verify()
 end
 local ok,err=pcall(verify)
 root:unmount()
+-- Let the concurrent root finish its cleanup before stud removes the probe.
+game:GetService("RunService").Heartbeat:Wait()
+game:GetService("RunService").Heartbeat:Wait()
 gui:Destroy()
 assert(ok,tostring(err))
 assert(#errors==0,table.concat(errors,"\n"))

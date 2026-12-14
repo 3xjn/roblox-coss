@@ -30,6 +30,52 @@ The provider selects compact styles below 640 px. The gallery uses a separate
 </Provider>
 ```
 
+## Inline Tailwind in TSX
+
+See [Notifications.tsx](src/demo/Notifications.tsx) in the gallery. From a
+file in `src/demo`, import the three primitives directly. The native library's
+existing Coss Button has a separate API.
+
+```tsx
+import React from "@rbxts/react";
+import { Box, Button, Text } from "../components/ui";
+
+export function Settings() {
+  const [saved, setSaved] = React.useState(false);
+  return (
+    <Box className="flex flex-col w-full gap-3 rounded-xl bg-zinc-900 p-4 sm:p-6">
+      <Text className="h-6 text-base text-white">Settings</Text>
+      <Button className="w-full h-[46px] bg-emerald-400 hover:bg-emerald-500 text-zinc-950 font-semibold rounded-xl"
+        onClick={() => setSaved(true)}>
+        {saved ? "Saved" : "Save changes"}
+      </Button>
+    </Box>
+  );
+}
+```
+
+Run `npm run build` after changing classes. The TypeScript scanner collects
+literal class strings and both branches of conditional expressions. The
+roblox-ts plugin replaces each with a numeric style ID, assigns order to
+direct siblings and lowers text children to props. Runtime components read
+native properties and create the required Roblox layout instances. No class
+strings are parsed at runtime. Keep the generated theme modules and consumers
+from the same build.
+
+Use relative named imports from `src/components/ui`. Use complete literals
+such as `className={on ? "bg-green-500" : "bg-zinc-700"}`. Runtime class
+concatenation is unsupported. Use one literal or a single expression for
+text. Supply `order` on mapped siblings. Use explicit heights for rows,
+especially when using `flex-1` for equal widths. Box and Text default to
+full width and automatic height. Buttons default to content sizing.
+
+The supported subset includes solid colors, type sizes and weights, uniform
+corners and borders, padding, gap, pixel and percentage sizes, basic flex
+rows and columns, alignment, `sm:`, `dark:` and button `hover:`. Utilities
+are sampled independently. Text and color inheritance from arbitrary parents,
+complex selectors, arbitrary dynamic CSS, general browser flex sizing and
+other breakpoints are outside this subset. Set text styles on the text node.
+
 ## CSS pipeline
 
 1. The Tailwind scanner reads upstream TSX classes. Tailwind expands them
@@ -45,7 +91,7 @@ The provider selects compact styles below 640 px. The gallery uses a separate
    sizing uses BuilderSans metrics from the original gallery.
 
 Run `npm run build` to regenerate styles and compile, or `npm run compile`
-after changing only the native TypeScript. A new CSS variant or state needs
+after changing only behavior. A new upstream Coss variant or state needs
 a browser fixture and a corresponding native property or layout binding.
 
 ## Verification
@@ -57,11 +103,14 @@ same build as the running place.
 ```sh
 stud -s <id> play
 stud -s <id> run tests/interactions.luau --vm client --timeout 25s
+stud -s <id> run tests/inline.luau --vm client --timeout 20s
 stud -s <id> run dist/parity.luau --vm client --timeout 20s
 stud -s <id> logs -n 10 --errors
 stud -s <id> stop
 ```
 
+Run `npm test` for the compile and output checks. The inline Studio test
+checks button hover, selection, toggle, save and layout at both breakpoints.
 The interaction test sends 240 consecutive held moves and checks pointer
 tracking, toggle responses, tab selection, accordion reflow, toast entry and
 exit, and theme switching. Check the session's idle frame cap when comparing

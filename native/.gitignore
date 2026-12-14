@@ -1,3 +1,4 @@
 include/
 src/components/styles.ts
+src/components/generated/
 tools/target/

@@ -4,6 +4,7 @@ import { chromium } from "playwright-core";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { Scanner } from "@tailwindcss/oxide";
 import { resolve } from "node:path";
+import { discover, probes } from "./classes.mjs";
 
 const ui = resolve("../upstream");
 const sources = (await readdir(ui)).filter((f) => f.endsWith(".tsx"));
@@ -15,11 +16,12 @@ const candidates = new Scanner({}).scanFiles(
 );
 if (!candidates.includes("sm:size-4"))
   throw Error("Missing Tailwind utility candidates");
-const tw = await compile(
-  '@import "tailwindcss" source(none);\n@import "../upstream/theme.css";',
-  { base: process.cwd(), onDependency() {} },
-);
-const css = tw.build([...candidates]);
+const sheet =
+  '@import "tailwindcss" source(none);\n@import "../upstream/theme.css";';
+const config = { base: process.cwd(), onDependency() {} };
+const inline = await discover(sheet, config);
+const tw = await compile(sheet, config);
+const css = tw.build([...candidates, ...inline.candidates]);
 const bundle = await build({
   tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },
   entryPoints: ["tools/reference.tsx"],
@@ -88,6 +90,7 @@ try {
   await page.evaluate(() => window.showToast());
   await page.waitForSelector('[data-slot="toast-title"]', { timeout: 5000 });
   await page.evaluate(() => document.fonts.ready);
+  await probes(page, inline.classes);
   await page
     .locator('[data-slot="slider-thumb"]')
     .evaluate((el) => el.setAttribute("data-dragging", ""));
@@ -223,6 +226,37 @@ try {
           sample(key + "Focused", box);
           field.blur();
         }
+        slots.utilities = Array.from(
+          document.querySelector("#utility-probes").children,
+          (el) => {
+            sample("probe", el);
+            const result = slots.probe;
+            delete slots.probe;
+            const c = getComputedStyle(el);
+            const dim = (name) => {
+              const value = el.computedStyleMap().get(name);
+              if (value.toString() === "auto") return null;
+              if (value.unit === "px") return [0, value.value];
+              if (value.unit === "percent") return [value.value / 100, 0];
+              throw Error(
+                "Unsupported " + name + " " + value + " on " + el.className,
+              );
+            };
+            return {
+              ...result,
+              w: dim("width"),
+              h: dim("height"),
+              pr: parseFloat(c.paddingRight),
+              rowGap: parseFloat(c.rowGap) || 0,
+              flex: c.display === "flex",
+              grow: c.flexGrow === "1",
+              row: c.flexDirection === "row",
+              align: c.alignItems,
+              justify: c.justifyContent,
+              textAlign: c.textAlign,
+            };
+          },
+        );
         return slots;
       });
     }
@@ -240,6 +274,7 @@ try {
       throw Error("Missing Coss styles in " + name);
   }
   await mkdir("dist", { recursive: true });
+  await writeFile("dist/classes.json", JSON.stringify(inline.classes));
   await writeFile("dist/styles.json", JSON.stringify(themes, null, 2));
   const test = await readFile("tests/parity.luau", "utf8");
   await writeFile(

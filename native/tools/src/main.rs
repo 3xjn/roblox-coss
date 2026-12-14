@@ -8,6 +8,75 @@ fn color(v: &Value) -> String {
 fn alpha(v: &Value) -> f64 {
     1. - v[3].as_f64().unwrap() / 255.
 }
+fn layout(code: &mut String, s: &Value) {
+    let dim = |key: &str| {
+        let v = &s[key];
+        if v.is_null() {
+            "undefined".to_string()
+        } else {
+            format!("new UDim({},{})", v[0], v[1])
+        }
+    };
+    let row = s["row"] == true;
+    let (horizontal, vertical) = if row {
+        (&s["justify"], &s["align"])
+    } else {
+        (&s["align"], &s["justify"])
+    };
+    let x = match horizontal.as_str() {
+        Some("center") => "Center",
+        Some("flex-end") => "Right",
+        _ => "Left",
+    };
+    let y = match vertical.as_str() {
+        Some("center") => "Center",
+        Some("flex-end") => "Bottom",
+        _ => "Top",
+    };
+    let direction = if row { "Horizontal" } else { "Vertical" };
+    let fill = if s["justify"] == "space-between" {
+        "SpaceBetween"
+    } else {
+        "None"
+    };
+    let gap = if row { &s["gap"] } else { &s["rowGap"] };
+    let text = match s["textAlign"].as_str() {
+        Some("center") => "Center",
+        Some("right") => "Right",
+        Some("left") => "Left",
+        _ => "undefined",
+    };
+    let text = if text == "undefined" {
+        text.into()
+    } else {
+        format!("Enum.TextXAlignment.{text}")
+    };
+    writeln!(
+        code,
+        "w:{},h:{},grow:{},flex:{},textAlign:{text},",
+        dim("w"),
+        dim("h"),
+        s["grow"],
+        s["flex"]
+    )
+    .unwrap();
+    let b = s["border"].as_f64().unwrap();
+    write!(code, "padding: {{").unwrap();
+    for (side, key) in [
+        ("Left", "x"),
+        ("Right", "pr"),
+        ("Top", "y"),
+        ("Bottom", "pb"),
+    ] {
+        write!(
+            code,
+            "Padding{side}: new UDim(0,{}),",
+            s[key].as_f64().unwrap() + b
+        )
+        .unwrap();
+    }
+    writeln!(code,"}},layout: {{ FillDirection:Enum.FillDirection.{direction}, HorizontalAlignment:Enum.HorizontalAlignment.{x}, VerticalAlignment:Enum.VerticalAlignment.{y}, {direction}Flex:Enum.UIFlexAlignment.{fill}, Padding:new UDim(0,{gap}), SortOrder:Enum.SortOrder.LayoutOrder }},").unwrap();
+}
 fn curve(v: &str) -> String {
     if let Some(c) = v.strip_prefix("cubic-bezier(") {
         let values = c
@@ -33,45 +102,82 @@ fn curve(v: &str) -> String {
 fn main() {
     let themes: Value =
         serde_json::from_str(&fs::read_to_string("dist/styles.json").unwrap()).unwrap();
-    let mut code =
-        String::from("// Generated from upstream Coss in Chromium.\nexport const themes = {\n");
+    fs::create_dir_all("src/components/generated").unwrap();
+    let mut imports = String::new();
+    let mut names = Vec::new();
     for (name, slots) in themes.as_object().unwrap() {
-        writeln!(code, "{name}: {{").unwrap();
+        names.push(name.as_str());
+        writeln!(imports, "import {{ {name} }} from './generated/{name}';").unwrap();
+        let mut code = String::new();
+        // Keep identical base/hover states on the same native descriptor.
+        let mut ids = Vec::new();
+        let mut unique = std::collections::HashMap::new();
+        for s in slots["utilities"].as_array().unwrap() {
+            let mut descriptor = String::new();
+            style(&mut descriptor, s, name, "utilities");
+            layout(&mut descriptor, s);
+            let id = unique.len();
+            let entry = unique.entry(descriptor.clone()).or_insert_with(|| {
+                writeln!(code, "const u{id} = {descriptor}}};").unwrap();
+                format!("u{id}")
+            });
+            ids.push(entry.clone());
+        }
+        writeln!(
+            code,
+            "export const {name} = {{\nutilities: [{}],",
+            ids.join(",")
+        )
+        .unwrap();
         for (slot, s) in slots.as_object().unwrap() {
-            let bg = &s["bg"];
-            let text = &s["text"];
-            let stroke = &s["stroke"];
-            let font = match s["weight"].as_u64().unwrap() {
-                400 => "Regular",
-                500 => "Medium",
-                600 => "SemiBold",
-                700 => "Bold",
-                n => panic!("Unsupported weight {n}"),
-            };
-            let radius = s["radius"].as_f64().unwrap();
-            let corner = if radius > 1_000_000. {
-                "new UDim(0.5,0)".to_string()
-            } else {
-                format!("new UDim(0,{radius})")
-            };
-            writeln!(code,"{slot}: {{ surface: {{ BackgroundColor3:{}, BackgroundTransparency:{}, BorderSizePixel:0 }},",color(bg),alpha(bg)).unwrap();
-            // BuilderSans hhea spans 1260 units per 1000 em. Studio's
-            // measured span is TextSize + 1 (see GalleryFonts in the demo).
-            let size = (s["size"].as_f64().unwrap() * 1.26 - 1.).round().max(1.);
-            writeln!(code,"label: {{ TextColor3:{}, TextTransparency:{}, TextSize:{size}, FontFace:new Font('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.{font}) }},",color(text),alpha(text)).unwrap();
-            writeln!(code,"stroke: {{ Color:{}, Transparency:{}, Thickness:{} }}, corner:{corner}, duration:{}, curve:{},",color(stroke),alpha(stroke),s["border"],s["durations"][0],curve(s["curve"].as_str().unwrap())).unwrap();
-            for field in [
-                "height", "width", "size", "line", "x", "y", "pb", "gap", "offset", "left",
-                "right", "bottom", "opacity", "scale", "minWidth",
-            ] {
-                assert!(s[field].is_number(), "{name}.{slot}.{field}");
-                write!(code, "{field}:{},", s[field]).unwrap();
+            if slot == "utilities" {
+                continue;
             }
+            write!(code, "{slot}: ").unwrap();
+            style(&mut code, s, name, slot);
             writeln!(code, "}},").unwrap();
         }
-        writeln!(code, "}},").unwrap();
+        writeln!(code, "}};").unwrap();
+        fs::write(format!("src/components/generated/{name}.ts"), code).unwrap();
     }
-    code.push_str("};\n");
-    fs::create_dir_all("src/components").unwrap();
-    fs::write("src/components/styles.ts", code).unwrap();
+    writeln!(imports, "export const themes = {{ {} }};", names.join(",")).unwrap();
+    fs::write("src/components/styles.ts", imports).unwrap();
+}
+
+fn style(code: &mut String, s: &Value, name: &str, slot: &str) {
+    let bg = &s["bg"];
+    let text = &s["text"];
+    let stroke = &s["stroke"];
+    let font = match s["weight"].as_u64().unwrap() {
+        400 => "Regular",
+        500 => "Medium",
+        600 => "SemiBold",
+        700 => "Bold",
+        n => panic!("Unsupported weight {n}"),
+    };
+    let radius = s["radius"].as_f64().unwrap();
+    let corner = if radius > 1_000_000. {
+        "new UDim(0.5,0)".to_string()
+    } else {
+        format!("new UDim(0,{radius})")
+    };
+    writeln!(
+        code,
+        "{{ surface: {{ BackgroundColor3:{}, BackgroundTransparency:{}, BorderSizePixel:0 }},",
+        color(bg),
+        alpha(bg)
+    )
+    .unwrap();
+    // BuilderSans hhea spans 1260 units per 1000 em. Studio's
+    // measured span is TextSize + 1 (see GalleryFonts in the demo).
+    let size = (s["size"].as_f64().unwrap() * 1.26 - 1.).round().max(1.);
+    writeln!(code,"label: {{ TextColor3:{}, TextTransparency:{}, TextSize:{size}, FontFace:new Font('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.{font}) }},",color(text),alpha(text)).unwrap();
+    writeln!(code,"stroke: {{ Color:{}, Transparency:{}, Thickness:{} }}, corner:{corner}, duration:{}, curve:{},",color(stroke),alpha(stroke),s["border"],s["durations"][0],curve(s["curve"].as_str().unwrap())).unwrap();
+    for field in [
+        "height", "width", "size", "line", "x", "y", "pb", "gap", "offset", "left", "right",
+        "bottom", "opacity", "scale", "minWidth",
+    ] {
+        assert!(s[field].is_number(), "{name}.{slot}.{field}");
+        write!(code, "{field}:{},", s[field]).unwrap();
+    }
 }

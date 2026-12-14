@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
+    "test": "npm run build && node --test tests/compiler.mjs",
     "styles": "node tools/resolve.mjs && cargo run --quiet --manifest-path tools/Cargo.toml",
     "compile": "rbxtsc --type game --luau",
     "build": "npm run styles && npm run compile",

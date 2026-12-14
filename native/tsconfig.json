@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "plugins": [{ "transform": "./tools/inline.cjs" }],
     "allowSyntheticDefaultImports": true,
     "downlevelIteration": true,
     "module": "commonjs",

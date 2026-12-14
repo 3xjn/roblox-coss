@@ -23,6 +23,27 @@ test("command compiles the grouped source data, hot state, editor, mask and resp
     );
     assert.equal(empty.text, "No results found.");
     const tree = (n) => [n, ...n.children.flatMap(tree)];
+    const ai = examples["p-command-2"];
+    assert.equal(ai.busy.delay, 1.5);
+    assert.equal(tree(ai.busy).filter((n) => n.slot === "skeleton").length, 11);
+    assert.equal(
+      tree(ai.view).filter((n) => n.slot === "command-item").length,
+      9,
+    );
+    assert.equal(ai.aiField.style.editor.placeholder, "Ask AI anything…");
+    assert.equal(ai.reply[0].style.minContainer, 240);
+    assert.equal(ai.reply.at(-1).bounds[2], 574);
+    assert.ok(ai.reply[0].style.height > ai.reply.at(-1).style.height);
+    const prose = (n) =>
+      tree(n)
+        .filter((p) => p.tag === "p")
+        .map((p) => p.text.replace(/\s+/g, " "));
+    const paragraphs = prose(ai.reply[0]);
+    assert.equal(paragraphs.length, 3);
+    for (const layout of ai.reply) {
+      assert.deepEqual(prose(layout), paragraphs);
+      assert.equal(tree(layout).filter((n) => n.tag === "a").length, 3);
+    }
     const rows = tree(view).filter((n) => n.slot === "command-item");
     assert.equal(rows.length, 10);
     assert.equal(rows[0].children[1].text, "⌘L");

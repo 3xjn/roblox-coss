@@ -4,7 +4,7 @@ import { geometry, settle } from "./tabs.mjs";
 
 // Discover runs of container widths with identical line breaks and intrinsic
 // sizing. Layout inside each run can then be expressed as UDim scale + offset.
-function intervals(root) {
+export function intervals(root, [min, max] = [180, 1536]) {
   const main = root.parentElement;
   const nodes = [root, ...root.querySelectorAll("*:not(svg *)")];
   const leaves = nodes.filter(
@@ -49,7 +49,7 @@ function intervals(root) {
     memo.set(w, signature);
     return signature;
   }
-  const starts = [180];
+  const starts = [min];
   function split(a, b) {
     if (key(a) === key(b)) return;
     if (b === a + 1) {
@@ -60,14 +60,14 @@ function intervals(root) {
     split(a, m);
     split(m, b);
   }
-  split(180, 1536);
+  split(min, max);
   main.style.width = "";
-  return starts.map((a, i) => [a, (starts[i + 1] ?? 1537) - 1]);
+  return starts.map((a, i) => [a, (starts[i + 1] ?? max + 1) - 1]);
 }
 function flatten(n) {
   return [n, ...n.children.flatMap(flatten)];
 }
-function prepare(n) {
+export function prepare(n) {
   const s = n.style;
   if (
     n.text &&

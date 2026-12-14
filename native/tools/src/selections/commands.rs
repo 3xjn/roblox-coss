@@ -51,6 +51,36 @@ impl Sheet {
                 self.node(vec![n], vec![], &[], false);
                 self.jsx.push_str("}\n");
             }
+            if let Some(reply) = c["reply"].as_array() {
+                let field = self.slot(&[&c["aiField"]], &[]);
+                let idle = self.slot(&[&c["idle"]], &[]);
+                let busy = self.slot(&[&c["busy"]], &[]);
+                writeln!(self.jsx,"assistant={{{{field:p[{field}][0],idle:p[{idle}][0],busy:p[{busy}][0],delay:{},",c["busy"]["delay"]).unwrap();
+                for key in [
+                    "aiHead",
+                    "idle",
+                    "busy",
+                    "idleFooter",
+                    "busyFooter",
+                    "missing",
+                    "missingFooter",
+                    "replyFooter",
+                ] {
+                    write!(
+                        self.jsx,
+                        "render{}{}:()=>",
+                        key[..1].to_ascii_uppercase(),
+                        &key[1..]
+                    )
+                    .unwrap();
+                    self.node(vec![&c[key]], vec![], &[], false);
+                    self.jsx.push_str(",\n");
+                }
+                let root = self.slots.len();
+                write!(self.jsx, "layouts:p[{root}],renderReply:(i)=>").unwrap();
+                self.node(reply.iter().collect(), vec![], &[], false);
+                self.jsx.push_str("}}\n");
+            }
             self.jsx.push_str("groups={[");
             for group in groups["children"].as_array().unwrap() {
                 if group["slot"] == "command-separator" {

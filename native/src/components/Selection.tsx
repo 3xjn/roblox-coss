@@ -457,7 +457,7 @@ function Glyph({
 export const FormResult = React.createContext<(message: string) => void>(
   (message) => print(message),
 );
-function Spinner({ s, period }: { s: Rule; period: number }) {
+export function Spinner({ s, period }: { s: Rule; period: number }) {
   const [rotation, rotate] = React.useBinding(0);
   React.useLayoutEffect(() => {
     const start = os.clock();

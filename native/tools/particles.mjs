@@ -556,7 +556,11 @@ export async function particles(browser, faces, inventory) {
     }
     for (const key of modes) {
       if (commands[key][name]) {
-        Object.values(commands[key][name]).forEach(visit);
+        Object.values(commands[key][name]).flat().forEach(visit);
+        if (commands[key][name].reply)
+          gaps.add(
+            "command / long queries, skeleton animation, web links, error state and response widths below 240px",
+          );
         gaps.add(
           "command / backdrop blur, transition, native text, scrollbar and Unicode search",
         );

@@ -240,6 +240,28 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some(action) = n["commandAction"].as_str() {
+            let slot = self.slot(&nodes, &[&n["hover"]]);
+            if action == "spin" {
+                writeln!(
+                    self.jsx,
+                    "<Spinner s={{p[{slot}][i]}} period={{{}}}/>",
+                    n["period"]
+                )
+                .unwrap();
+            } else {
+                writeln!(
+                    self.jsx,
+                    "<PalettePart key={action:?} s={{p[{slot}][i]}} action={action:?}>"
+                )
+                .unwrap();
+                for (j, child) in n["children"].as_array().unwrap().iter().enumerate() {
+                    self.node(vec![child], vec![&n["hover"]["children"][j]], &[], false);
+                }
+                self.jsx.push_str("</PalettePart>\n");
+            }
+            return;
+        }
         if n["foldArrow"] == true {
             let id = self.slot(&nodes, &hover);
             writeln!(self.jsx, "<FoldArrow s={{p[{id}][i]}}/>").unwrap();
@@ -621,7 +643,9 @@ pub fn compile() {
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
-    imports.push_str("import {Palette} from '../Palette';\n");
+    imports.push_str(
+        "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
+    );
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {

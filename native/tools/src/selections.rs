@@ -622,6 +622,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let combos: Value =
+        serde_json::from_str(&fs::read_to_string("dist/combobox.json").unwrap()).unwrap();
     let completions: Value =
         serde_json::from_str(&fs::read_to_string("dist/autocomplete.json").unwrap()).unwrap();
     let selects: Value =
@@ -723,7 +725,8 @@ pub fn compile() {
         let mut sheet = Sheet::default();
         sheet.commands(&commands[mode]);
         sheet.selects(&selects[mode]);
-        sheet.autocomplete(&completions[mode]);
+        sheet.autocomplete(&completions[mode], "Autocomplete");
+        sheet.autocomplete(&combos[mode], "Combobox");
         emit_sheet(
             "picker",
             mode,

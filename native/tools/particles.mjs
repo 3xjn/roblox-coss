@@ -475,6 +475,16 @@ export async function particles(browser, faces, inventory) {
     inspect,
     attachIcons,
   );
+  const combos = await captureAutocomplete(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+    "combobox",
+  );
+  for (const mode of Object.keys(completions))
+    Object.assign(completions[mode], combos[mode]);
   const selects = await captureSelects(
     browser,
     faces,
@@ -581,8 +591,11 @@ export async function particles(browser, faces, inventory) {
           group.rows.forEach(visit);
         }
         gaps.add(
-          "autocomplete / 256px sample, native text metrics, Unicode matching, scroll fades and collision handling",
+          (g.spec.combo ? "combobox" : "autocomplete") +
+            " / 256px sample, native text metrics, Unicode matching, scroll fades and collision handling",
         );
+        if (g.spec.zones)
+          gaps.add("combobox / timezone offsets fixed at capture date");
         if (g.spec.kind === "address")
           gaps.add("autocomplete / upstream sample addresses only");
       } else if (selects[key][name]) {

@@ -1,0 +1,180 @@
+--!optimize 2
+-- Fresh Play session, desktop viewport. Exercise real buttons and text changes.
+local player = game.Players.LocalPlayer
+local root = player.PlayerGui
+local gallery = root:WaitForChild("NativeCoss", 8):WaitForChild("Gallery", 5)
+local mouse = game:GetService("UserInputService"):CreateVirtualInput()
+local inset = game:GetService("GuiService"):GetGuiInset()
+local left = Enum.UserInputType.MouseButton1
+local clicks = 0
+local function point(node)
+	return node.AbsolutePosition + node.AbsoluteSize / 2 + inset
+end
+local function move(node)
+	mouse:SendMousePosition(if node then point(node) else Vector2.new(140, 150))
+	task.wait(0.08)
+end
+local function click(node, button)
+	assert(node, "missing click target")
+	move(node)
+	local pos = point(node)
+	mouse:SendMouseButton(pos, button or left, true, 0)
+	task.wait(0.04)
+	mouse:SendMouseButton(pos, button or left, false, 0)
+	clicks += 1
+	task.wait(0.14)
+end
+local function find(parent, name)
+	return (assert(parent:FindFirstChild(name, true), parent.Name .. " missing " .. name))
+end
+local function text(parent, value)
+	for _, n in parent:GetDescendants() do
+		if (n:IsA("TextLabel") or n:IsA("TextButton")) and n.Text == value then
+			return n
+		end
+	end
+	error(parent.Name .. " has no " .. value)
+end
+click(gallery.Navigation.Sections.Examples)
+local page = gallery:WaitForChild("Examples", 2)
+local function sample(name)
+	local node = find(page, name)
+	if
+		point(node).Y < page.AbsolutePosition.Y + inset.Y
+		or point(node).Y + node.AbsoluteSize.Y / 2 > page.AbsolutePosition.Y + inset.Y + page.AbsoluteSize.Y
+	then
+		page.CanvasPosition =
+			Vector2.new(0, node.AbsolutePosition.Y - page.AbsolutePosition.Y + page.CanvasPosition.Y - 25)
+		task.wait(0.1)
+	end
+	return node
+end
+local function overlay()
+	return find(assert(root:WaitForChild("CossOverlay", 1), "missing overlay"), "Surface")
+end
+local function close()
+	mouse:SendMousePosition(Vector2.new(80, 170))
+	task.wait(0.08)
+	if root:FindFirstChild("CossOverlay") then
+		local p = Vector2.new(80, 170)
+		mouse:SendMouseButton(p, left, true, 0)
+		task.wait(0.05)
+		mouse:SendMouseButton(p, left, false, 0)
+	end
+	task.wait(0.15)
+	assert(not root:FindFirstChild("CossOverlay"), "overlay not dismissed")
+end
+local function key(code)
+	mouse:SendKey(true, code, false)
+	task.wait(0.04)
+	mouse:SendKey(false, code, false)
+	task.wait(0.14)
+end
+local function section(name)
+	local sections = gallery.ExampleNav.Sections
+	if sections:IsA("TextButton") then
+		click(sections)
+		local target = text(overlay(), name)
+		local list = target:FindFirstAncestorWhichIsA("ScrollingFrame")
+		if list then
+			list.CanvasPosition =
+				Vector2.new(0, list.CanvasPosition.Y + target.AbsolutePosition.Y - list.AbsolutePosition.Y)
+			task.wait(0.1)
+		end
+		click(target)
+		assert(sections.Text == name, "wrong section selected")
+	else
+		click(sections[name])
+	end
+end
+
+section("Combobox")
+local function fill(editor, value)
+	editor.Text = value
+	task.wait(0.15)
+end
+local function rows()
+	local n = 0
+	for _, child in find(overlay(), "Items"):GetChildren() do
+		if child:IsA("TextButton") then
+			n += 1
+		end
+	end
+	return n
+end
+local ids = { 1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 15, 16 }
+for _, i in ids do
+	local demo = sample("p-combobox-" .. i)
+	local editor = find(demo, "Editor")
+	if i == 2 then
+		assert(not editor.TextEditable and editor.Text == "Orange")
+		assert(not find(demo, "Trigger").Interactable)
+		continue
+	end
+	if i == 11 then
+		click(find(demo, "Submit"))
+		text(demo, "Please select a item.")
+	end
+	if i == 3 then
+		click(find(demo, "Trigger"))
+	else
+		click(editor)
+	end
+	assert(editor:IsFocused(), "focus " .. i)
+	if i == 16 then
+		assert(editor.Text == "(GMT+0) Europe/London")
+		local list = find(overlay(), "Items")
+		assert(rows() > 5 and rows() < 24, "virtualized zones")
+		text(list, editor.Text)
+		list.CanvasPosition = Vector2.new(0, list.AbsoluteCanvasSize.Y)
+		task.wait(0.2)
+		text(list, "(GMT+14) Pacific/Kiritimati")
+		fill(editor, "America/New_York")
+		assert(rows() == 1)
+		key(Enum.KeyCode.Return)
+		assert(editor.Text == "(GMT-5) America/New York", "zone " .. editor.Text)
+	elseif i == 8 then
+		assert(rows() == 42)
+		text(overlay(), "Priority")
+		fill(editor, "open")
+		click(text(overlay(), "Open"))
+		assert(editor.Text == "Open")
+	else
+		assert(rows() == 10, "open " .. i)
+		fill(editor, "ap")
+		assert(rows() == 3, "search " .. i)
+		if i == 6 then
+			key(Enum.KeyCode.Return)
+			assert(editor.Text == "Apple", "auto")
+		else
+			click(text(overlay(), "Grape"))
+			assert(editor.Text == "Grape", "pick " .. i)
+		end
+		if i == 7 then
+			click(find(demo, "Clear"))
+			assert(editor.Text == "")
+		elseif i == 11 then
+			click(find(demo, "Submit"))
+			task.wait(1)
+			text(root, "Favorite item: grape")
+		elseif i == 1 then
+			click(editor)
+			assert(rows() == 10)
+			find(overlay(), "Selected")
+			fill(editor, "m")
+			assert(rows() == 1)
+			close()
+			assert(editor.Text == "Grape", "restore " .. editor.Text)
+			click(editor)
+			fill(editor, "")
+			assert(rows() == 10)
+			key(Enum.KeyCode.Down)
+			key(Enum.KeyCode.Return)
+			assert(editor.Text == "Apple", "enter " .. editor.Text)
+		end
+	end
+	close()
+end
+click(find(sample("p-combobox-1"), "Editor"))
+find(overlay(), "Selected")
+return { clicks = clicks, examples = #ids }

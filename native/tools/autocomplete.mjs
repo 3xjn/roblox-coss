@@ -12,8 +12,8 @@ function find(n, slot) {
 }
 // Evaluate the pinned examples' private data literals in the same browser
 // bundle. Some rows are inaccessible through an empty query or a limited list.
-function dataSource(id, name) {
-  const path = registry + "/particles/p-autocomplete-" + id + ".tsx";
+function dataSource(id, name, family = "autocomplete") {
+  const path = registry + "/particles/p-" + family + "-" + id + ".tsx";
   const ast = ts.createSourceFile(
     path,
     readFileSync(path, "utf8"),
@@ -32,16 +32,23 @@ export async function captureAutocomplete(
   inventory,
   inspect,
   attachIcons,
+  family = "autocomplete",
 ) {
+  const combo = family === "combobox";
+  const role = (slot) => family + "-" + slot;
   const ids = Object.keys(inventory.examples)
-    .filter((n) => /^p-autocomplete-\d+$/.test(n))
+    .filter((n) =>
+      combo
+        ? /^p-combobox-(?:[1-8]|11|13|15|16)$/.test(n)
+        : /^p-autocomplete-\d+$/.test(n),
+    )
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const { code, css } = await browserBundle(
     ids,
     `
  import {flushSync} from "react-dom";
  const root=createRoot(document.querySelector("main"));
- window.data={tags:${dataSource(11, "manyTags")},movies:${dataSource(12, "top100Movies")},addresses:${dataSource(16, "sampleAddresses")},fruits:${dataSource(13, "items")}};
+ window.data={tags:${dataSource(11, "manyTags")},movies:${dataSource(12, "top100Movies")},addresses:${dataSource(16, "sampleAddresses")},fruits:${dataSource(combo ? 11 : 13, "items", family)}};
  window.show=id=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={id}/>))};
  `,
   );
@@ -50,6 +57,7 @@ export async function captureAutocomplete(
     const groups = (out[theme + (width === 390 ? "compact" : "wide")] = {});
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(4000);
+    if (combo) await page.clock.setFixedTime(new Date("2026-12-14T12:00:00Z"));
     await page.route("**/*", (r) => r.abort());
     try {
       await page.setContent(
@@ -64,7 +72,7 @@ export async function captureAutocomplete(
         Math.random = () => 0.5;
         return window.data;
       });
-      const slot = (s) => page.locator("[data-slot=autocomplete-" + s + "]"),
+      const slot = (s) => page.locator("[data-slot=" + role(s) + "]"),
         input = slot("input"),
         popup = slot("popup"),
         main = page.locator("main");
@@ -106,14 +114,18 @@ export async function captureAutocomplete(
           }, id);
           await settle(page);
           const root = await read(main);
-          const base = find(root, "autocomplete-input-group");
+          const base = find(root, role("input-group"));
           g.normal = find(base, "input-control");
           g.normal.y = base.bounds[1] - root.bounds[1];
           g.label = find(root, "field-label") ?? find(root, "label");
-          g.addon = find(base, "autocomplete-start-addon");
-          g.toggle = find(base, "autocomplete-trigger");
-          g.field = find(base, "autocomplete-input");
+          g.addon = find(base, role("start-addon"));
+          g.toggle = find(base, role("trigger"));
+          g.field = find(base, role("input"));
           spec.disabled = g.field.disabled;
+          if (combo) {
+            spec.combo = true;
+            spec.initial = await input.inputValue();
+          }
           if (spec.disabled) {
             for (const n of descendants(base))
               if (n !== base) n.style.opacity *= base.style.opacity;
@@ -125,7 +137,7 @@ export async function captureAutocomplete(
           g.focus = find(await read(main), "input-control");
           spec.focusOpen =
             (await input.getAttribute("aria-expanded")) === "true";
-          const remote = num === 12 || num === 16;
+          const remote = !combo && (num === 12 || num === 16);
           const list = slot("list");
           if (remote) {
             spec.kind = num === 12 ? "movie" : "address";
@@ -139,15 +151,15 @@ export async function captureAutocomplete(
             });
             g.loading = await read(slot("status"));
             await done();
-          } else {
+          } else if (!spec.focusOpen) {
             await page.keyboard.press("ArrowDown");
             await settle(page);
           }
           const capture = () => read(popup.locator(".."));
           const surface = await capture();
           g.panel = surface;
-          const body = find(surface, "autocomplete-popup"),
-            items = find(body, "autocomplete-list");
+          const body = find(surface, role("popup")),
+            items = find(body, role("list"));
           spec.auto = await slot("item")
             .first()
             .evaluate((el) => el.hasAttribute("data-highlighted"));
@@ -160,18 +172,22 @@ export async function captureAutocomplete(
           spec.cap = Number(cap.match(/([\d.]+)px\)?$/)[1]);
           spec.pad = items.style.y;
           spec.inset = items.style.x;
-          g.status = find(body, "autocomplete-status");
+          g.status = find(body, role("status"));
           if (num === 16)
             spec.gutter =
               find(body, "scroll-area-viewport").style.width -
               items.style.width;
           const rows = descendants(items).filter(
-            (n) => n.slot === "autocomplete-item",
+            (n) => n.slot === role("item"),
           );
           if (!rows.length) throw Error("No items");
           const plain = structuredClone(rows[1]);
           const previous = await input.inputValue();
-          if (!spec.auto) {
+          if (combo && spec.initial) {
+            g.hot = await read(
+              slot("item").and(page.locator("[data-highlighted]")),
+            );
+          } else if (!spec.auto) {
             await page.keyboard.press("ArrowDown");
             await settle(page);
             spec.inline = (await input.inputValue()) !== previous;
@@ -179,10 +195,10 @@ export async function captureAutocomplete(
           } else g.hot = structuredClone(rows[0]);
           rows[0].style.bg = plain.style.bg;
           const groupNodes = items.children.filter(
-            (n) => n.slot === "autocomplete-group",
+            (n) => n.slot === role("group"),
           );
           if (groupNodes.length) {
-            g.separator = find(items, "autocomplete-separator");
+            g.separator = find(items, role("separator"));
             spec.space =
               (groupNodes[1].y -
                 groupNodes[0].y -
@@ -197,7 +213,7 @@ export async function captureAutocomplete(
               g.groups.push({ heading, rows: options });
             }
           } else g.groups.push({ rows });
-          if (num === 11) {
+          if (!combo && num === 11) {
             spec.limit = rows.length;
             g.groups[0].rows = data.tags.map(({ value }) => ({
               ...plain,
@@ -255,6 +271,49 @@ export async function captureAutocomplete(
                 src.match(/Math.random\(\) < ([\d.]+)/)[1],
               );
           }
+          if (combo) {
+            surface.x = [0, surface.bounds[0] - base.bounds[0]];
+            const first = slot("item").first();
+            await fill(rows[0].children.at(-1).text);
+            spec.auto = await first.evaluate((el) =>
+              el.hasAttribute("data-highlighted"),
+            );
+            await first.click();
+            await settle(page);
+            const selected = await read(main);
+            g.clear = find(selected, role("clear"));
+            await input.click();
+            await settle(page);
+            const selectedRow = await read(first);
+            g.indicator = selectedRow.children.find((c) => c.tag === "span");
+            if (!g.indicator?.children.length)
+              throw Error("Missing check indicator");
+            for (const row of rows) {
+              const label = row.children.at(-1);
+              if (!label.text) throw Error("Missing combobox item label");
+              row.choice = label.text;
+            }
+            if (num === 16) {
+              const zones = await page.evaluate(() =>
+                Intl.supportedValuesOf("timeZone"),
+              );
+              const labels = new Map(
+                zones.map((z) => [z.replaceAll("_", " "), z]),
+              );
+              const template = rows[0];
+              spec.zones = rows.map((row) => {
+                const zone = labels.get(
+                  row.choice.replace(/^\(GMT[^)]*\) /, ""),
+                );
+                if (!zone || row.style.height !== template.style.height)
+                  throw Error("Unexpected timezone " + row.choice);
+                return [row.choice, zone];
+              });
+              if (spec.zones.length !== zones.length)
+                throw Error("Incomplete timezones");
+              g.groups[0].rows = [template];
+            }
+          }
           surface.children = [];
           await fill("zzexample");
           if (remote) await done();
@@ -266,12 +325,16 @@ export async function captureAutocomplete(
             leaf.text = leaf.text.replace("zzexample", "{query}");
           }
           const filled = await read(main);
-          g.clear = find(filled, "autocomplete-clear");
-          g.filled = find(filled, "autocomplete-input");
-          if (num === 13) {
+          if (!combo) g.clear = find(filled, role("clear"));
+          g.filled = find(filled, role("input"));
+          if (num === (combo ? 11 : 13)) {
             const submit = page.locator("button[type=submit]");
             g.submit = find(root, "button");
             await fill("");
+            if (combo) {
+              await page.keyboard.press("Escape");
+              await settle(page);
+            }
             await submit.click();
             await settle(page);
             const invalid = await read(main);
@@ -279,6 +342,7 @@ export async function captureAutocomplete(
             g.invalidSubmit = find(invalid, "button");
             g.invalid = find(invalid, "input-control");
             await fill(data.fruits[0].label);
+            if (combo) await slot("item").first().click();
             await page.keyboard.press("Escape");
             await settle(page);
             await page.evaluate(() => {
@@ -327,6 +391,6 @@ export async function captureAutocomplete(
   await Promise.all(
     ["dark", "light"].flatMap((t) => [390, 1024].map((w) => mode(t, w))),
   );
-  writeFileSync("dist/autocomplete.json", JSON.stringify(out));
+  writeFileSync("dist/" + family + ".json", JSON.stringify(out));
   return out;
 }

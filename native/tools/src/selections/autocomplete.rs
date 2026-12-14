@@ -1,15 +1,13 @@
 use super::*;
 
 impl Sheet {
-    pub(super) fn autocomplete(&mut self, groups: &Value) {
+    pub(super) fn autocomplete(&mut self, groups: &Value, family: &str) {
+        let prefix = format!("p-{}-", family.to_lowercase());
         let mut entries = groups.as_object().unwrap().iter().collect::<Vec<_>>();
         entries.sort_by_key(|(id, _)| id.rsplit_once('-').unwrap().1.parse::<usize>().unwrap());
         let mut list = vec![];
         for (id, g) in entries {
-            let name = format!(
-                "Autocomplete{}",
-                id.strip_prefix("p-autocomplete-").unwrap()
-            );
+            let name = format!("{family}{}", id.strip_prefix(&prefix).unwrap());
             writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const i=0;return <Completion order={{order}} spec={{{}}}",text_literal(&g["spec"])).unwrap();
             for key in [
                 "normal",
@@ -54,7 +52,7 @@ impl Sheet {
                 self.node(vec![&view], vec![], &[], false);
                 self.jsx.push_str("}\n");
             }
-            for key in ["addon", "toggle", "clear"] {
+            for key in ["addon", "toggle", "clear", "indicator"] {
                 if let Some(n) = g.get(key) {
                     let slot = self.slot(&[n], &[]);
                     write!(self.jsx, "{key}={{{{s:p[{slot}][0],icon:").unwrap();
@@ -73,6 +71,16 @@ impl Sheet {
                 for row in group["rows"].as_array().unwrap() {
                     let slot = self.slot(&[row], &[&g["hot"]]);
                     write!(self.jsx, "{{s:p[{slot}][0],").unwrap();
+                    if let Some(choice) = row.get("choice") {
+                        let leaf = row["children"].as_array().unwrap().last().unwrap();
+                        let label = self.slot(&[leaf], &[]);
+                        let text = text_literal(choice);
+                        write!(
+                            self.jsx,
+                            "value:{text},terms:[{text}],lines:[p[{label}][0]],"
+                        )
+                        .unwrap();
+                    }
                     if let Some(value) = row.get("value") {
                         write!(
                             self.jsx,
@@ -101,6 +109,12 @@ impl Sheet {
             self.jsx.push_str("]}/>;}\n");
             list.push(format!("[{id:?},{name}]"));
         }
-        writeln!(self.jsx,"export const autocompleteExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+        writeln!(
+            self.jsx,
+            "export const {}Examples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",
+            family.to_lowercase(),
+            list.join(",")
+        )
+        .unwrap();
     }
 }

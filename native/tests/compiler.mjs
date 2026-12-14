@@ -6,6 +6,44 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("single-select combobox captures selected checks, triggers, grouped rows and form states", () => {
+  const data = JSON.parse(readFileSync("dist/combobox.json"));
+  const jsx = readFileSync("src/components/generated/pickers.tsx", "utf8");
+  assert.equal(Object.keys(data).length, 4);
+  for (const mode of Object.values(data)) {
+    for (const i of [1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 15]) {
+      const id = "p-combobox-" + i,
+        g = mode[id];
+      assert.ok(jsx.includes('["' + id + '",Combobox' + i + "]"));
+      assert.ok(g.spec.combo && g.toggle);
+      if (i === 2) {
+        assert.equal(g.spec.initial, "Orange");
+        assert.ok(g.spec.disabled);
+        continue;
+      }
+      assert.equal(g.spec.auto, i === 6);
+      assert.ok(g.spec.focusOpen && g.hot && g.indicator.children[0].runs);
+      assert.equal(!!g.clear, i === 7);
+      assert.deepEqual(
+        g.groups.map((x) => x.rows.length),
+        i === 8 ? [5, 4, 33] : [10],
+      );
+      for (const group of g.groups)
+        assert.ok(group.rows.every((row) => row.choice));
+    }
+    const tz = mode["p-combobox-16"];
+    assert.ok(tz.spec.auto && tz.spec.zones.length > 400);
+    assert.equal(tz.groups[0].rows.length, 1);
+    assert.deepEqual(
+      tz.spec.zones.find(([, id]) => id === "Europe/London"),
+      [tz.spec.initial, "Europe/London"],
+    );
+    const form = mode["p-combobox-11"];
+    assert.equal(form.spec.message, "Favorite item: {value}");
+    assert.ok(form.error && form.busy && form.invalid);
+  }
+});
+
 test("autocomplete compiles all upstream examples across themes and breakpoints", () => {
   const data = JSON.parse(readFileSync("dist/autocomplete.json"));
   const ids = Object.keys(

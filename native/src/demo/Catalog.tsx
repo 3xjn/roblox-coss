@@ -32,6 +32,8 @@ import {
   commandExamples,
   Select1 as Select,
   selectExamples,
+  Combobox1 as Combobox,
+  comboboxExamples,
   Autocomplete1 as Autocomplete,
   autocompleteExamples,
 } from "../components/generated/pickers";
@@ -54,6 +56,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Content: contentExamples,
   Commands: commandExamples,
   Selects: selectExamples,
+  Combobox: comboboxExamples,
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
@@ -73,20 +76,10 @@ const exampleSections = [
   "Content",
   "Commands",
   "Selects",
+  "Combobox",
   "Autocomplete",
 ];
 const options = ["Next.js", "Vite", "Astro"];
-const places = [
-  "Amsterdam",
-  "Berlin",
-  "Copenhagen",
-  "Dublin",
-  "London",
-  "Lisbon",
-  "Montreal",
-  "Paris",
-  "Tokyo",
-];
 const names = ["Avery", "Kai", "Mia", "Roman"];
 const paths = ["Home", "…", "Components", "Breadcrumb"];
 type Example = [string, React.ReactElement];
@@ -289,10 +282,7 @@ function examples(page: string, report: Report): Example[][] {
       return [
         [
           ["Select", <Select />],
-          [
-            "Combobox",
-            <C.Combobox items={places} placeholder="Select a item..." />,
-          ],
+          ["Combobox", <Combobox />],
           ["Autocomplete", <Autocomplete />],
           [
             "Composer",

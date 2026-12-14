@@ -120,10 +120,10 @@ click(button("Select"))
 click(text(overlay(), "Astro"))
 text(sample("Select"), "Astro")
 click(input("Combobox"))
-input("Combobox").Text = "par"
+input("Combobox").Text = "gr"
 task.wait(0.1)
-click(text(overlay(), "Paris"))
-assert(input("Combobox").Text == "Paris")
+click(text(overlay(), "Grape"))
+assert(input("Combobox").Text == "Grape")
 local composerY = input("Composer").AbsolutePosition.Y
 click(input("Autocomplete"))
 assert(input("Composer").AbsolutePosition.Y == composerY, "suggestions moved the form")

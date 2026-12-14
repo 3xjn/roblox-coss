@@ -15,6 +15,9 @@ interface Tool {
 }
 interface Spec {
   disabled: boolean;
+  combo?: boolean;
+  zones?: string[][];
+  initial?: string;
   focusOpen?: boolean;
   auto?: boolean;
   inline?: boolean;
@@ -42,6 +45,7 @@ interface Props {
   focus?: Rule;
   filled?: Rule;
   label?: Rule;
+  indicator?: Tool;
   toggle?: Tool;
   clear?: Tool;
   addon?: Tool;
@@ -87,14 +91,19 @@ export function Completion(props: Props) {
   const active = React.useContext(PageActive);
   const editor = React.useRef<TextBox>();
   const anchor = React.useRef<Frame>();
-  const [value, setValue] = React.useState("");
+  const [value, setValue] = React.useState(spec.initial ?? "");
+  // A combobox commits an option separately from its transient search text.
+  const [selected, selectRow] = React.useState(spec.initial ?? "");
+  const triggerFocus = React.useRef(false);
+  const committed = spec.combo ? selected : value;
+  const clearing = committed !== "" && props.clear !== undefined;
   const [focused, focus] = React.useState(false);
   const [open, show] = React.useState(false);
   const [invalid, validate] = React.useState(false);
   const external = React.useRef<string>();
   const control = invalid ? props.invalid! : focused ? props.focus! : normal;
   const button = invalid ? props.invalidSubmit : props.submit;
-  const tool = value !== "" ? props.clear : props.toggle;
+  const tool = clearing ? props.clear : props.toggle;
   const field = value !== "" ? (props.filled ?? props.field) : props.field;
   const e = field.editor!;
   const height = button
@@ -112,12 +121,16 @@ export function Completion(props: Props) {
   }
   function close() {
     show(false);
-    if (spec.inline) write(value);
+    if (spec.combo) {
+      write(selected);
+      setValue(selected);
+    } else if (spec.inline) write(value);
   }
   function pick(row: Row) {
     const target = display(row);
     write(target);
     setValue(target);
+    if (spec.combo) selectRow(target);
     show(false);
     validate(false);
   }
@@ -129,11 +142,15 @@ export function Completion(props: Props) {
     external.current = undefined;
     setValue(text);
     validate(false);
-    show(text !== "" && (spec.kind !== "address" || trim(text) !== ""));
+    if (spec.combo && text === "") selectRow("");
+    show(
+      spec.combo ||
+        (text !== "" && (spec.kind !== "address" || trim(text) !== "")),
+    );
   }
   React.useEffect(() => {
     if (!active) {
-      show(false);
+      close();
       editor.current?.ReleaseFocus();
     }
   }, [active]);
@@ -153,11 +170,13 @@ export function Completion(props: Props) {
     Size: full,
   };
   function submitMessage() {
-    const found = props.groups[0].rows.findIndex((r) => display(r) === value);
+    const found = props.groups[0].rows.findIndex(
+      (r) => display(r) === committed,
+    );
     return substitute(
       spec.message!,
       "value",
-      found >= 0 ? spec.values![found] : value,
+      found >= 0 ? spec.values![found] : committed,
     );
   }
   return (
@@ -205,7 +224,7 @@ export function Completion(props: Props) {
             key="Editor"
             ref={editor}
             {...textProps}
-            Text=""
+            Text={spec.initial ?? ""}
             TextColor3={field.base.fg}
             TextTransparency={field.base.ft}
             ClearTextOnFocus={false}
@@ -215,9 +234,19 @@ export function Completion(props: Props) {
             Event={{
               Focused: () => {
                 focus(true);
-                if (spec.focusOpen) show(true);
+                if (spec.focusOpen && !triggerFocus.current) show(true);
+                triggerFocus.current = false;
               },
               FocusLost: () => focus(false),
+              InputBegan: (_, k) => {
+                if (
+                  spec.focusOpen &&
+                  !spec.disabled &&
+                  (k.UserInputType === Enum.UserInputType.MouseButton1 ||
+                    k.UserInputType === Enum.UserInputType.Touch)
+                )
+                  show(true);
+              },
             }}
             Change={{ Text: (n) => edit(n.Text) }}
           />
@@ -232,7 +261,8 @@ export function Completion(props: Props) {
         </frame>
         {tool && (
           <textbutton
-            key={value !== "" ? "Clear" : "Trigger"}
+            key={clearing ? "Clear" : "Trigger"}
+            Interactable={!spec.disabled}
             {...colors(tool.s)}
             Size={tool.s.size}
             Position={tool.s.pos}
@@ -241,12 +271,17 @@ export function Completion(props: Props) {
             ZIndex={3}
             Event={{
               Activated: () => {
-                if (value !== "") {
+                if (clearing) {
                   write("");
                   setValue("");
+                  selectRow("");
                   show(false);
-                } else show(!open);
-                editor.current?.CaptureFocus();
+                } else if (open) close();
+                else show(true);
+                if (editor.current && !editor.current.IsFocused()) {
+                  triggerFocus.current = true;
+                  editor.current.CaptureFocus();
+                }
               },
             }}
           >
@@ -256,7 +291,7 @@ export function Completion(props: Props) {
       </frame>
       {invalid && <Region name="Error" s={props.error!} />}
       {button &&
-        (value === "" ? (
+        (committed === "" ? (
           <textbutton
             key="Submit"
             {...colors(button)}
@@ -282,7 +317,8 @@ export function Completion(props: Props) {
         <Results
           config={props}
           anchor={anchor.current!}
-          query={value}
+          selected={selected}
+          query={spec.combo && value === selected ? "" : value}
           write={write}
           close={close}
           pick={pick}
@@ -296,11 +332,20 @@ interface ResultsProps {
   config: Props;
   anchor: GuiObject;
   query: string;
+  selected: string;
   write: (v: string) => void;
   close: () => void;
   pick: (row: Row) => void;
 }
-function Results({ config, anchor, query, write, close, pick }: ResultsProps) {
+function Results({
+  config,
+  anchor,
+  query,
+  selected,
+  write,
+  close,
+  pick,
+}: ResultsProps) {
   const { spec } = config,
     panel = config.panel!;
   const surface = React.useRef<Frame>(),
@@ -331,12 +376,36 @@ function Results({ config, anchor, query, write, close, pick }: ResultsProps) {
     };
   }, [query]);
   const needle = trim(query).lower();
-  const entries: Row[] = [],
+  const [start, move] = React.useState(0);
+  const zones = React.useMemo(() => {
+    if (!spec.zones) return undefined;
+    const template = config.groups[0].rows[0];
+    return spec.zones
+      .filter((pair) =>
+        pair.some(
+          (part) => part.lower().find(needle, 1, true)[0] !== undefined,
+        ),
+      )
+      .map(
+        (pair): Row => ({
+          s: template.s,
+          lines: template.lines,
+          value: pair[0],
+        }),
+      );
+  }, [needle, spec.zones]);
+  const rowHeight = config.groups[0].rows[0].s.size.Y.Offset;
+  const entries: Row[] = zones ?? [],
     positions: number[] = [],
     labels: React.Element[] = [];
   let y = spec.pad!,
     total = 0;
-  if (!loading && !failed)
+  const rowY = (i: number) =>
+    zones ? spec.pad! + i * rowHeight : positions[i];
+  if (zones) {
+    total = zones.size();
+    y += total * rowHeight;
+  } else if (!loading && !failed)
     for (const group of config.groups) {
       const matches = group.rows.filter((r) =>
         (r.terms ?? [r.s.text]).some(
@@ -417,15 +486,29 @@ function Results({ config, anchor, query, write, close, pick }: ResultsProps) {
   );
   const viewport = math.max(0, height - 2 * border - statusHeight);
   const position = UDim2.fromOffset(
-    math.clamp(math.round(origin.X), 8, math.max(8, screen.X - width - 8)),
+    math.clamp(
+      math.round(origin.X) + panel.pos.X.Offset,
+      8,
+      math.max(8, screen.X - width - 8),
+    ),
     below + height <= screen.Y - 8 || screen.Y - below >= above
       ? below
       : above - height,
   );
   React.useLayoutEffect(() => {
-    highlight(spec.auto && count > 0 ? 0 : -1);
-    if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
-  }, [query, loading, count]);
+    const index =
+      selected !== "" && query === ""
+        ? entries.findIndex((row) => display(row) === selected)
+        : spec.auto && count > 0 && (!spec.combo || query !== "")
+          ? 0
+          : -1;
+    highlight(index);
+    if (scroll.current)
+      scroll.current.CanvasPosition = new Vector2(
+        0,
+        index < 0 ? 0 : math.max(0, rowY(index) - viewport / 2),
+      );
+  }, [query, loading, count, selected]);
   React.useEffect(() => {
     const moved = anchor
       .GetPropertyChangedSignal("AbsolutePosition")
@@ -471,7 +554,7 @@ function Results({ config, anchor, query, write, close, pick }: ResultsProps) {
         highlight(target);
         if (spec.inline) write(display(entries[target]));
         const box = scroll.current!;
-        const py = positions[target],
+        const py = rowY(target),
           endY = py + entries[target].s.size.Y.Offset + spec.pad!;
         box.CanvasPosition = new Vector2(
           0,
@@ -487,6 +570,12 @@ function Results({ config, anchor, query, write, close, pick }: ResultsProps) {
       c.Disconnect();
     };
   });
+  const first = zones ? math.min(start, math.max(0, count - 1)) : 0;
+  const last = zones
+    ? math.min(count, first + math.ceil(viewport / rowHeight) + 5)
+    : count;
+  const visible: number[] = [];
+  for (let i = first; i < last; i++) visible.push(i);
   const mark = info ?? status;
   const message = mark
     ? substitute(
@@ -558,46 +647,82 @@ function Results({ config, anchor, query, write, close, pick }: ResultsProps) {
           )}
           Size={new UDim2(1, -2 * border, 0, viewport)}
           CanvasSize={UDim2.fromOffset(0, content)}
+          Change={{
+            CanvasPosition: (frame) => {
+              if (zones)
+                move(
+                  math.max(
+                    0,
+                    math.floor(frame.CanvasPosition.Y / rowHeight) - 2,
+                  ),
+                );
+            },
+          }}
           ScrollBarThickness={0}
           ScrollingDirection={Enum.ScrollingDirection.Y}
         >
           <React.Fragment key="Groups">{labels}</React.Fragment>
           <React.Fragment key="Rows">
-            {entries.map((r, i) => (
-              <textbutton
-                key={display(r)}
-                {...colors(
-                  r.s,
-                  cursor.map((n) => i === n),
-                )}
-                {...label(r.s)}
-                AutoButtonColor={false}
-                TextXAlignment={Enum.TextXAlignment.Left}
-                Position={UDim2.fromOffset(spec.inset!, positions[i])}
-                Size={
-                  new UDim2(1, -2 * spec.inset! - gutter, 0, r.s.size.Y.Offset)
-                }
-                Event={{
-                  MouseMoved: () => {
-                    if (cursor.getValue() !== i) highlight(i);
-                  },
-                  Activated: () => pick(r),
-                }}
-              >
-                <Decor s={r.s} />
-                {r.lines?.map((s, k) => (
-                  <textlabel
-                    key={tostring(k)}
-                    {...colors(s)}
-                    {...label(s)}
-                    TextXAlignment={Enum.TextXAlignment.Left}
-                    TextTruncate={Enum.TextTruncate.AtEnd}
-                    Position={s.pos}
-                    Size={new UDim2(1, -2 * s.pos.X.Offset, 0, s.size.Y.Offset)}
-                  />
-                ))}
-              </textbutton>
-            ))}
+            {visible.map((i) => {
+              const r = entries[i];
+              return (
+                <textbutton
+                  key={display(r)}
+                  {...colors(
+                    r.s,
+                    cursor.map((n) => i === n),
+                  )}
+                  {...label(r.s)}
+                  AutoButtonColor={false}
+                  TextXAlignment={Enum.TextXAlignment.Left}
+                  Position={UDim2.fromOffset(spec.inset!, rowY(i))}
+                  Size={
+                    new UDim2(
+                      1,
+                      -2 * spec.inset! - gutter,
+                      0,
+                      r.s.size.Y.Offset,
+                    )
+                  }
+                  Event={{
+                    MouseMoved: () => {
+                      if (cursor.getValue() !== i) highlight(i);
+                    },
+                    Activated: () => pick(r),
+                  }}
+                >
+                  <Decor s={r.s} />
+                  {config.indicator && selected === display(r) && (
+                    <Region name="Selected" s={config.indicator.s}>
+                      {config.indicator.icon()}
+                    </Region>
+                  )}
+                  <React.Fragment key="Lines">
+                    {r.lines?.map((s, k) => (
+                      <textlabel
+                        key={tostring(k)}
+                        {...colors(s)}
+                        {...label(s)}
+                        Text={zones ? display(r) : s.text}
+                        TextXAlignment={Enum.TextXAlignment.Left}
+                        TextTruncate={Enum.TextTruncate.AtEnd}
+                        Position={s.pos}
+                        Size={
+                          spec.combo
+                            ? s.size
+                            : new UDim2(
+                                1,
+                                -2 * s.pos.X.Offset,
+                                0,
+                                s.size.Y.Offset,
+                              )
+                        }
+                      />
+                    ))}
+                  </React.Fragment>
+                </textbutton>
+              );
+            })}
           </React.Fragment>
         </scrollingframe>
       </frame>

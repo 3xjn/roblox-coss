@@ -51,7 +51,7 @@ export async function captureAutocomplete(
  const root=createRoot(document.querySelector("main"));
  window.data={tags:${dataSource(11, "manyTags")},movies:${dataSource(12, "top100Movies")},addresses:${dataSource(16, "sampleAddresses")},fruits:${dataSource(combo ? 11 : 13, "items", family)}};
  window.multiFruits=${combo ? dataSource(12, "items", family) : "[]"};
- window.show=id=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={id}/>))};
+ window.show=(id,key=id)=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={key}/>))};
  `,
   );
   const out = {};
@@ -543,6 +543,10 @@ export async function captureAutocomplete(
             g.error = find(invalid, "field-error");
             g.invalidSubmit = find(invalid, "button");
             g.invalid = find(invalid, chips ? role("chips") : "input-control");
+            // Independent snapshots must not inherit deferred validation or
+            // focus restoration from the intentionally invalid submission.
+            await page.evaluate((id) => window.show(id, id + "-valid"), id);
+            await settle(page);
             await fill(fruits[0].label);
             if (combo) {
               await slot("item")
@@ -573,8 +577,7 @@ export async function captureAutocomplete(
               window.restore = () => (window.setTimeout = timer);
               window.alert = (s) => (window.message = s);
             });
-            // The validation message can collapse beneath the pointer while
-            // the popup exits. Activate the form's actual submit button by DOM.
+            // Use the real submit handler, including form validation.
             await submit.evaluate((button) => button.click());
             await settle(page);
             spec.period = await submit.locator("svg").evaluate((n) => {

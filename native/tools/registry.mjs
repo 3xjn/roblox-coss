@@ -46,7 +46,12 @@ function git(...args) {
 // Only accept uncontrolled, single-editor trees. The native adapter handles
 // label association, but cannot provide a browser file picker or JS callbacks.
 function editorPlan(ast, id) {
+  if (id === "p-group-12") return "tips";
   if (!/^p-(input|input-group|textarea|field|fieldset)-\d+$/.test(id)) return;
+  if (id === "p-input-group-23") return "search";
+  if (id === "p-input-group-19") return "format";
+  if (id === "p-field-4" || id === "p-field-6") return "email";
+  if (id === "p-textarea-12") return "plain";
   // Dynamic examples have dedicated state adapters checked by the browser driver.
   if (["p-input-18", "p-input-group-24", "p-textarea-11"].includes(id))
     return "counter";

@@ -44,7 +44,7 @@ The compiler measures the popup in Chromium and reads placement, delay and
 group timing from Coss and Base UI. Studio renders the hint in a separate
 ScreenGui so scrolling containers do not clip it. Run
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/tooltips.luau`
-for all four modes, including the three Input Group demos with hints.
+for all four modes, including hints on Input Groups 21, 28 and 29.
 Run `node tools/tip-compare.mjs darkwide 3 2` to capture the second trigger
 in example 3. Cases 5–7 are Input Groups 21, 28 and 29. Screenshots and bounds
 help compare placement. Font rasterization, shadows, popup transitions,
@@ -52,7 +52,14 @@ pointer travel into the popup and viewport collision padding remain open.
 Studio virtual input reserves Escape, so verify that key manually.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. It includes 50 Input, Textarea, Field, Fieldset and Input Group examples.
+focus. It includes 55 Input, Textarea, Field, Fieldset and Input Group examples.
+The same compiler handles the message composer in Groups. The search field
+uses the timer and spinner period captured from the upstream demo. Formatting
+toggles retain independent state, and email feedback appears after Enter.
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/field-states.luau`
+to exercise those interactions, and `node tools/tab-grid.mjs darkwide field-states`
+to compare the six examples. Platform keyboard submission and email validation
+edge cases still need comparison.
 The compiler flattens CSS display-contents wrappers and records conditional
 addons and counter widths. Roblox TextBox owns editing. Counters follow
 JavaScript UTF-16 length and use bindings between digit-width changes.
@@ -88,7 +95,7 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/numbers.luau`
 for the interaction suite and `node tools/tab-grid.mjs darkwide numbers`
 for the browser comparison.
 
-The Groups section contains 14 Group examples, nine standalone Menu examples
+The Groups section contains 15 Group examples, nine standalone Menu examples
 and eight Context Menu examples. The compiler measures each button's effect
 on the adjacent separators and each editor's focus state. It opens action
 menus in Chromium to record their placement, row styles and icons. For selection menus, it

@@ -1261,7 +1261,17 @@ export async function particles(browser, faces, inventory) {
         gaps.add(
           "editor / native text metrics, wrapping and focus transitions",
         );
-        if (name.startsWith("p-textarea") || name === "p-field-10")
+        if (fields[key][name].plan === "email")
+          gaps.add(
+            "editor / email syntax edge cases and platform keyboard submission",
+          );
+        if (fields[key][name].plan === "search")
+          gaps.add("editor / platform search clear affordance");
+        if (
+          name.startsWith("p-textarea") ||
+          name === "p-field-10" ||
+          fields[key][name].plan === "format"
+        )
           gaps.add("textarea / content-driven resizing");
       } else if (selections[key][name]) {
         const group = selections[key][name];

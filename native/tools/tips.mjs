@@ -55,7 +55,7 @@ export function tipSpec(id) {
         if (provider) throw Error("Multiple tooltip providers in " + id);
         provider = node;
       }
-      if (tag === "TooltipPopup")
+      if (tag === "TooltipPopup" || tag === "TooltipContent")
         popups.push({
           side: prop(node, "side", defaultSide),
           gap: prop(node, "sideOffset", defaultGap),

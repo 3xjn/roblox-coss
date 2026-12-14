@@ -101,12 +101,15 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
   Navigation: routeExamples,
-  Groups: joinedExamples.filter(([name]) => !name.match("^p%-breadcrumb%-")[0]),
+  Groups: [
+    ...joinedExamples.filter(([name]) => !name.match("^p%-breadcrumb%-")[0]),
+    ...fieldExamples.filter(([id]) => id.match("^p%-group%-")[0] !== undefined),
+  ],
   Breadcrumbs: joinedExamples.filter(
     ([name]) => name.match("^p%-breadcrumb%-")[0] !== undefined,
   ),
   Fields: [
-    ...fieldExamples,
+    ...fieldExamples.filter(([id]) => !id.match("^p%-group%-")[0]),
     ...quantityExamples.filter(([id]) => !id.match("^p%-field%-")[0]),
     ...otpExamples,
   ],

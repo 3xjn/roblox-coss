@@ -113,20 +113,17 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(table) = n.get("table") {
         write!(out, "tableMin:{},", table["minimum"]).unwrap();
     }
+    // Mixed CSS radii occur on ordinary layout boxes as well as controls.
+    // Preserve the four values even if the border is uniform or absent.
+    let mut per_corner = s["corners"]
+        .as_array()
+        .is_some_and(|r| r.len() == 4 && r.iter().any(|v| v != &r[0]));
     if let Some(bg) = n.get("tableHover") {
         write!(out, "rowHover:{{color:{},fade:{}}},", color(bg), alpha(bg)).unwrap();
         if let Some(selected) = n.get("selected") {
             write!(out, "rowSelected:{},", color(selected)).unwrap();
         }
-        if n["partial"] == true
-            && s["sides"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|v| v == &s["sides"][0])
-        {
-            write!(out, "corners:{},", s["corners"]).unwrap();
-        }
+        per_corner |= n["partial"] == true;
     }
     if n["cell"] == true && s["textAlign"] == "right" {
         write!(out, "tableRight:{},", s["pr"]).unwrap();
@@ -149,7 +146,8 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         let sides = s["sides"].as_array().unwrap();
         if sides.iter().any(|v| v != &sides[0]) {
             assert!(sides.iter().all(|v| v == &0 || v == &sides[edge]));
-            write!(out, "sides:{},corners:{},", s["sides"], s["corners"]).unwrap();
+            write!(out, "sides:{},", s["sides"]).unwrap();
+            per_corner = true;
         }
         if s["backgroundClip"] == "padding-box" {
             write!(out, "insets:{},", s["sides"]).unwrap();
@@ -167,7 +165,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
             .unwrap();
         }
     }
-    if n.get("quantityStep").is_some() {
+    if per_corner || n.get("quantityStep").is_some() {
         write!(out, "corners:{},", s["corners"]).unwrap();
     }
     if let Some(scale) = s.get("dragScale") {
@@ -1168,16 +1166,27 @@ pub fn compile(particles: &Value) {
                         "p-input" => "Input",
                         "p-textarea" => "Textarea",
                         "p-input-group" => "InputGroup",
+                        "p-group" => "Group",
                         "p-field" => "Field",
                         "p-fieldset" => "Fieldset",
                         _ => panic!("unknown family {family}"),
                     }
                 );
                 let mut props = format!("plan={}", group["plan"]);
-                for prop in ["limit", "remaining"] {
+                if let Some(width) = group.get("maxWidth") {
+                    let mut intrinsic = group["views"][0].clone();
+                    intrinsic["w"] = serde_json::json!([0, width]);
+                    let cap = sheet.slot(&[&intrinsic], &[]);
+                    write!(props, " maxWidth={{p[{cap}][0].size.X.Offset}}").unwrap();
+                }
+                for prop in ["limit", "remaining", "delay"] {
                     if let Some(v) = group.get(prop) {
                         write!(props, " {prop}={{{v}}}").unwrap();
                     }
+                }
+                if group["plan"] == "email" {
+                    let error = sheet.slot(&[&group["views"][2]], &[]);
+                    write!(props, " invalidHeight={{p[{error}][0].size.Y.Offset}}").unwrap();
                 }
                 writeln!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope {props} width={{width}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{(i,variant)=>",sheet.slots.len()).unwrap();
                 let views = group["views"].as_array().unwrap();

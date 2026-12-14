@@ -1499,11 +1499,56 @@ test("project cards measure responsive form layouts and all framework choices", 
   }
 });
 
+test("field examples preserve dynamic branches and upstream timing", () => {
+  const samples = JSON.parse(readFileSync("dist/fields.json"));
+  const flat = (n) => [n, ...n.children.flatMap(flat)];
+  for (const [mode, groups] of Object.entries(samples)) {
+    const search = groups["p-input-group-23"];
+    assert.equal(search.delay, 0.5);
+    for (const [i, view] of search.views.entries()) {
+      const parts = flat(view);
+      assert.equal(parts.find((n) => n.period)?.period, i >= 2 ? 1 : undefined);
+      assert.equal(parts.find((n) => n.tip).tip.text, "Voice search");
+      assert.equal(parts.find((n) => n.style.editor).style.editor.value, "");
+    }
+    const composer = groups["p-group-12"];
+    assert.equal(composer.maxWidth, mode.endsWith("compact") ? 268 : 238);
+    assert.equal(
+      flat(composer.views[0]).find((n) => n.tip).tip.text,
+      "Voice Mode",
+    );
+    for (const [i, view] of groups["p-input-group-19"].views.entries()) {
+      const buttons = flat(view).filter((n) => n.slot === "toggle");
+      assert.deepEqual(
+        buttons.map((n) => n.fieldAction),
+        ["toggle0", "toggle1"],
+      );
+      assert.deepEqual(
+        buttons.map((n) => n.style.bg[3] > 0),
+        [!!(i & 2), !!(i & 4)],
+      );
+    }
+    for (const id of ["p-field-4", "p-field-6"]) {
+      const { views } = groups[id];
+      for (const [i, view] of views.entries()) {
+        assert.equal(
+          flat(view).find((n) => n.slot === "field-error")?.text,
+          i >= 2 ? "Please enter a valid email address." : undefined,
+        );
+        assert.equal(
+          view.style.height,
+          views[0].style.height + (i >= 2 ? 24 : 0),
+        );
+      }
+    }
+  }
+});
+
 test("native field views follow the upstream editor plans and capture focus rings", () => {
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 50);
+  assert.equal(names.length, 56);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -1519,9 +1564,11 @@ test("native field views follow the upstream editor plans and capture focus ring
           ? limit === 280
             ? 6
             : 4
-          : plan === "clear"
-            ? 4
-            : count + 1,
+          : plan === "format"
+            ? 8
+            : ["clear", "email", "search"].includes(plan)
+              ? 4
+              : count + 1,
       );
       for (const view of views) {
         const nodes = flatten(view);

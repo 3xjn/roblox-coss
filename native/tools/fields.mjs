@@ -94,7 +94,56 @@ export async function captureFields(
             if (group.remaining) lengths.reverse();
             if (lengths[0] !== 0) throw Error("Missing initial counter state");
           }
+          if (id.startsWith("p-group-"))
+            group.maxWidth = (await read(512)).bounds[2];
+          const large = group.maxWidth ?? 512,
+            small = group.maxWidth ? 180 : 256;
+          if (plan === "search" || plan === "email") lengths = [0, 1];
+          const toggles = main.locator("button[aria-pressed]");
+          if (plan === "format") {
+            if ((await toggles.count()) !== 2)
+              throw Error("Unknown formatting controls");
+            lengths = [0, 1, 2, 3];
+          }
           for (const length of lengths) {
+            if (plan === "format") {
+              for (let k = 0; k < 2; k++) {
+                const toggle = toggles.nth(k);
+                const pressed = String(Boolean(length & (1 << k)));
+                if ((await toggle.getAttribute("aria-pressed")) !== pressed)
+                  await toggle.evaluate((n) => n.click());
+                await settle(page);
+                if ((await toggle.getAttribute("aria-pressed")) !== pressed)
+                  throw Error("Format state mismatch");
+              }
+              await box.blur();
+            }
+            if (plan === "email" && length) {
+              await box.fill("invalid");
+              await box.press("Enter");
+              await main.locator("[data-slot=field-error]").waitFor();
+              await box.blur();
+              await settle(page);
+            }
+            if (plan === "search" && length) {
+              await page.evaluate(() => {
+                const timer = window.setTimeout;
+                window.setTimeout = (fn, ms, ...args) => {
+                  if (ms > 0) {
+                    window.delay = ms;
+                    window.setTimeout = timer;
+                    window.finish = () => fn(...args);
+                    return -1;
+                  }
+                  return timer(fn, ms, ...args);
+                };
+              });
+              await box.fill("probe");
+              await main.locator("svg[role=status]").waitFor();
+              group.delay = await page.evaluate(() => window.delay / 1000);
+              await box.blur();
+              await settle(page);
+            }
             if (plan === "clear" || plan === "counter") {
               await box.fill(
                 plan === "clear" ? (length ? initial : "") : "i".repeat(length),
@@ -117,10 +166,10 @@ export async function captureFields(
               if (state) await inputs.nth(state - 1).focus();
               await page.mouse.move(1, 750);
               await settle(page);
-              const view = await read(512),
-                other = await read(256);
-              geometry(view, other, [0, 0, 512, 800], [0, 0, 256, 800]);
-              await resize(512);
+              const view = await read(large),
+                other = await read(small);
+              geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);
+              await resize(large);
               await attachIcons(root, view);
               let editor = 0,
                 icon = 0;
@@ -143,12 +192,16 @@ export async function captureFields(
                 if (s.editor) {
                   n.editorIndex = editor++;
                   n.text = "";
-                  if (plan === "counter" || plan === "clear")
+                  if (["search", "email", "counter", "clear"].includes(plan))
                     s.editor.value = initial;
                 }
                 if (
                   n.text &&
-                  ["field-description", "fieldset-legend"].includes(n.slot)
+                  [
+                    "field-description",
+                    "fieldset-legend",
+                    "field-error",
+                  ].includes(n.slot)
                 )
                   s.inlineText = true;
                 if (
@@ -171,7 +224,10 @@ export async function captureFields(
                 .filter((n) => n.tag === "button")
                 .entries()) {
                 const target = buttons.nth(index);
-                if (plan !== "tips" && (await buttons.count()) !== 1)
+                if (
+                  !["tips", "format"].includes(plan) &&
+                  (await buttons.count()) !== 1
+                )
                   throw Error("Unexpected buttons");
                 n.fieldAction =
                   plan === "clear"
@@ -179,11 +235,13 @@ export async function captureFields(
                     : n.disabled
                       ? "disabled"
                       : "button";
+                if (plan === "format" && n.slot === "toggle")
+                  n.fieldAction = "toggle" + index;
                 if (!n.disabled) {
                   await target.hover();
                   await settle(page);
                   n.hover = await target.evaluate(inspect);
-                  if (plan === "tips" && n.slot === "tooltip-trigger") {
+                  if (n.slot === "tooltip-trigger") {
                     tips[index] ??= await readTip(page, id, inspect);
                     n.tip = tips[index];
                   }
@@ -199,6 +257,12 @@ export async function captureFields(
                 }
               }
               group.views.push(view);
+            }
+            if (plan === "search" && length) {
+              await page.evaluate(() => window.finish());
+              await main
+                .locator("svg[role=status]")
+                .waitFor({ state: "hidden" });
             }
           }
         } catch (e) {

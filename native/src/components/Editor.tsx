@@ -2,17 +2,47 @@ import React from "@rbxts/react";
 import { HintGroup, Region, Rule, label } from "./Selection";
 import { DisplayButton } from "./Responsive";
 
-type Plan = "plain" | "clear" | "counter" | "fieldset" | "tips";
+type Plan =
+  | "plain"
+  | "clear"
+  | "counter"
+  | "fieldset"
+  | "tips"
+  | "search"
+  | "email"
+  | "format";
 const Owner = React.createContext<{
   boxes: Map<number, TextBox>;
   focus: (index: number, on: boolean) => void;
   change: (box: TextBox) => void;
   counter: React.Binding<string>;
+  toggle: (mask: number) => void;
+  submit: (text: string) => void;
 }>(undefined!);
 
 export function useFieldFocus() {
   return React.useContext(Owner).focus;
 }
+// Match the single-address HTML email control. Empty input is valid in
+// the optional examples. The error slot is mounted only after submission.
+function validEmail(text: string) {
+  if (text === "") return true;
+  const [localPart, domain] = text.match(
+    "^([%w.!#$%%&'*+/=?^_`{|}~%-]+)@([%w.%-]+)$",
+  );
+  if (!localPart || !domain) return false;
+  for (const label of (domain as string).split(".")) {
+    if (
+      label.size() === 0 ||
+      label.size() > 63 ||
+      label.sub(1, 1) === "-" ||
+      label.sub(-1) === "-"
+    )
+      return false;
+  }
+  return true;
+}
+
 export function FieldScope({
   width,
   order,
@@ -22,6 +52,9 @@ export function FieldScope({
   plan,
   limit,
   remaining,
+  delay,
+  maxWidth,
+  invalidHeight,
 }: {
   width?: UDim;
   order?: number;
@@ -30,6 +63,9 @@ export function FieldScope({
   plan: Plan;
   limit?: number;
   remaining?: boolean;
+  delay?: number;
+  invalidHeight?: number;
+  maxWidth?: number;
   render: (state: number, variant: number) => React.ReactNode;
 }) {
   const boxes = React.useRef(new Map<number, TextBox>()).current;
@@ -45,7 +81,34 @@ export function FieldScope({
   function focus(index: number, on: boolean) {
     setActive((prev) => (on ? index + 1 : prev === index + 1 ? 0 : prev));
   }
+  const timer = React.useRef<thread>();
+  function cancel() {
+    if (timer.current) {
+      task.cancel(timer.current);
+      timer.current = undefined;
+    }
+  }
+  React.useEffect(() => cancel, []);
+  function toggle(mask: number) {
+    setVariant((old) => bit32.bxor(old, mask));
+  }
+  function submit(text: string) {
+    if (plan === "email") setVariant(validEmail(text) ? 0 : 1);
+  }
   function change(box: TextBox) {
+    if (plan === "email" && variant === 1 && validEmail(box.Text))
+      setVariant(0);
+    if (plan === "search") {
+      cancel();
+      if (box.Text === "") setVariant(0);
+      else {
+        if (variant !== 1) setVariant(1);
+        timer.current = task.delay(delay!, () => {
+          timer.current = undefined;
+          setVariant(0);
+        });
+      }
+    }
     if (plan === "clear") {
       const nextVariant = box.Text === "" ? 1 : 0;
       if (nextVariant !== variant) setVariant(nextVariant);
@@ -73,9 +136,17 @@ export function FieldScope({
     <frame
       BackgroundTransparency={1}
       LayoutOrder={order}
-      Size={new UDim2(width ?? new UDim(1, 0), new UDim(0, height))}
+      Size={
+        new UDim2(
+          width ?? new UDim(1, 0),
+          new UDim(0, variant === 1 ? (invalidHeight ?? height) : height),
+        )
+      }
     >
-      <Owner.Provider value={{ boxes, focus, change, counter }}>
+      {maxWidth !== undefined && (
+        <uisizeconstraint MaxSize={new Vector2(maxWidth, math.huge)} />
+      )}
+      <Owner.Provider value={{ boxes, focus, change, counter, toggle, submit }}>
         {plan === "tips" ? (
           <HintGroup>{render(active, variant)}</HintGroup>
         ) : (
@@ -105,7 +176,7 @@ export function FieldAction({
   children,
 }: React.PropsWithChildren<{
   s: Rule;
-  action: "button" | "disabled" | "clear";
+  action: "button" | "disabled" | "clear" | "toggle0" | "toggle1";
 }>) {
   const owner = React.useContext(Owner);
   function clear() {
@@ -119,7 +190,13 @@ export function FieldAction({
     <DisplayButton
       s={s}
       disabled={action === "disabled"}
-      onActivate={action === "clear" ? clear : undefined}
+      onActivate={
+        action === "clear"
+          ? clear
+          : action === "toggle0" || action === "toggle1"
+            ? () => owner.toggle(action === "toggle0" ? 1 : 2)
+            : undefined
+      }
     >
       {children}
     </DisplayButton>
@@ -157,7 +234,7 @@ export function FieldLabel({
 // compiled view. The hint has independent alpha, which PlaceholderColor3 lacks.
 export function Editor({ s, name, index }: Props) {
   const e = s.editor!;
-  const { boxes, focus, change } = React.useContext(Owner);
+  const { boxes, focus, change, submit } = React.useContext(Owner);
   const box = React.useCallback(
     (node: TextBox | undefined) => {
       if (node) boxes.set(index, node);
@@ -201,7 +278,10 @@ export function Editor({ s, name, index }: Props) {
         TextEditable={!e.readOnly && !e.disabled}
         Event={{
           Focused: () => focus(index, true),
-          FocusLost: () => focus(index, false),
+          FocusLost: (node, enter) => {
+            focus(index, false);
+            if (enter) submit(node.Text);
+          },
         }}
         Change={{
           Text: (b) => {

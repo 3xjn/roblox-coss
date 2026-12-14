@@ -59,6 +59,7 @@ const fields =
     "inputs",
     "textareas",
     "input-groups",
+    "field-states",
   ].includes(process.argv[3]);
 const names = Object.keys(
   (cards ? JSON.parse(readFileSync("dist/cards.json"))[mode] : undefined) ??
@@ -129,6 +130,8 @@ const names = Object.keys(
                 inputs: /^p-input-\d/,
                 textareas: /^p-textarea-/,
                 "input-groups": /^p-input-group-/,
+                "field-states":
+                  /^p-(field-[46]|input-group-(19|23)|textarea-12|group-12)$/,
               }[process.argv[3]].test(n)
             : checks || radios || binary
               ? !n.startsWith("p-field-")
@@ -233,6 +236,7 @@ const grids = {
   numbers: [280, 182, 4, "number-grid"],
   inputs: [280, 130, 4, "input-grid"],
   textareas: [280, 130, 4, "textarea-grid"],
+  "field-states": [344, 165, 3, "field-state-grid"],
   "input-groups": [280, 130, 4, "input-group-grid"],
 };
 const gridName = process.argv[3] ?? "tabs";

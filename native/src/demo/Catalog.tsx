@@ -28,7 +28,11 @@ import * as C from "../components";
 import { Copy, Stack } from "../components/Parts";
 import { Context, fill, useTextWidth } from "../components/shared";
 import { LinkHandler } from "../components/Joined";
-import { Button40, toastExamples } from "../components/generated/toasts";
+import {
+  Button40,
+  Toggle8,
+  toastExamples,
+} from "../components/generated/toasts";
 import { Calendar1, calendarExamples } from "../components/generated/calendars";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
@@ -132,6 +136,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Avatars: avatarExamples,
   Toggles: [
     ...binaryExamples,
+    ["p-toggle-8", Toggle8],
     ...groupExamples.filter(([id]) => !id.match("^p%-tooltip%-")[0]),
   ],
   Tooltips: [...actionExamples, ...groupExamples]

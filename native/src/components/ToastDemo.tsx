@@ -44,6 +44,9 @@ interface Download {
   range: number;
 }
 interface Anchor {
+  pressed?: number;
+  pressedIcon?: number;
+  pressedTip?: number;
   busy?: number;
   busyLabel?: number;
   busyIcon?: number;
@@ -524,6 +527,7 @@ function AnchorButton({
   const [revision, update] = React.useState(0);
   const [open, show] = React.useState(false);
   const [busy, disable] = React.useState(false);
+  const [pressed, setPressed] = React.useState(false);
   const [manual, setManual] = React.useState<string>();
   const pending = React.useRef<thread>();
   const [hot, setHot] = React.useBinding(false);
@@ -539,6 +543,12 @@ function AnchorButton({
   }
   function activate() {
     if (busy) return;
+    if (anchor.pressed !== undefined) {
+      setPressed(!pressed);
+      if (pressed) show(false);
+      else publish();
+      return;
+    }
     if (trigger.delay > 0) {
       show(false);
       disable(true);
@@ -553,8 +563,14 @@ function AnchorButton({
       publish();
     } else publish();
   }
-  const s = rules[busy ? anchor.busy! : trigger.button][0];
-  const icon = busy ? anchor.busyIcon : anchor.icon;
+  const s =
+    rules[busy ? anchor.busy! : pressed ? anchor.pressed! : trigger.button][0];
+  const icon = busy
+    ? anchor.busyIcon
+    : pressed
+      ? anchor.pressedIcon
+      : anchor.icon;
+  const tip = pressed ? anchor.pressedTip : anchor.tip;
   return (
     <textbutton
       key="Anchor"
@@ -584,9 +600,7 @@ function AnchorButton({
       {busy && anchor.busyLabel !== undefined && (
         <Copy s={rules[anchor.busyLabel][0]} />
       )}
-      {anchor.tip !== undefined && !busy && !open && (
-        <Hint s={rules[anchor.tip][0]} />
-      )}
+      {tip !== undefined && !busy && !open && <Hint s={rules[tip][0]} />}
       {active && revision > 0 && button.current && (
         <AnchoredPopup
           button={button.current}

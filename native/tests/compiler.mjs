@@ -49,7 +49,17 @@ test("toast captures preserve measured layers, timers, clicks and replay frames"
     const g = (i) => groups["p-toast-" + i];
     const first = (i) => g(i).buttons[0];
     const view = (i) => first(i).views[0];
-    assert.equal(Object.keys(groups).length, 14);
+    assert.equal(Object.keys(groups).length, 15);
+    const bookmark = groups["p-toggle-8"].buttons[0];
+    const anchor = bookmark.anchor;
+    assert.equal(bookmark.button.slot, "toggle");
+    assert.equal(anchor.tip.text, "Bookmark this");
+    assert.equal(anchor.pressedTip.text, "Remove bookmark");
+    assert.equal(bookmark.views[0].title.text, "Bookmarked!");
+    assert.equal(bookmark.views[0].timeout, 2);
+    assert.ok(anchor.icon.runs.length && anchor.pressedIcon.runs.length);
+    assert.notDeepEqual(anchor.pressed.style.bg, bookmark.button.style.bg);
+    assert.ok(anchor.pressed.hot);
     const job = groups["p-button-40"].buttons[0];
     assert.equal(job.delay, 4);
     assert.equal(job.threshold, 0.2);

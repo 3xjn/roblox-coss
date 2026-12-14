@@ -18,7 +18,8 @@ export async function captureToasts(
   attachIcons,
 ) {
   const ids = Object.keys(inventory.examples).filter(
-    (id) => /^p-toast-\d+$/.test(id) || id === "p-button-40",
+    (id) =>
+      /^p-toast-\d+$/.test(id) || id === "p-button-40" || id === "p-toggle-8",
   );
   const { code, css } = await browserBundle(
     ids,
@@ -333,6 +334,28 @@ window.fire=(i,r,delay)=>{
                   await settle(p);
                   const manual = await popup.evaluate(inspect);
                   anchor.manualSize = relative(manual, manual.bounds);
+                }
+                if (button.slot === "toggle") {
+                  if ((await el.getAttribute("aria-pressed")) !== "true")
+                    throw Error("Anchored toggle did not stay pressed");
+                  const pressed = await el.evaluate(inspect);
+                  await attachIcons(el, pressed);
+                  anchor.pressed = relative(pressed, pressed.bounds);
+                  anchor.pressedIcon = relative(
+                    pressed.children.find((n) => n.tag === "svg"),
+                    pressed.bounds,
+                  );
+                  await el.hover();
+                  await settle(p);
+                  pressed.hot = await el.evaluate(inspect);
+                  anchor.pressedTip = await readTip(p, id, inspect);
+                  relative(anchor.pressedTip, anchor.pressedTip.bounds);
+                  await el.click();
+                  await list.first().waitFor({ state: "detached" });
+                  if ((await el.getAttribute("aria-pressed")) !== "false")
+                    throw Error("Anchored toggle did not clear");
+                  for (const node of [pressed, anchor.pressedTip])
+                    button.unsupported.push(...node.unsupported);
                 }
                 views.push(view);
                 await captureReplay(i, views);

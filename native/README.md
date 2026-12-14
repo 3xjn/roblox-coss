@@ -18,7 +18,9 @@ host shares a queue across the examples, pauses expiration while the pointer
 is anywhere in the stack (including the gaps between cards), and accepts
 right or down swipes. The report demo follows the upstream
 simulated progress, cancellation and randomized result. It does not transfer a file.
-The save and submit demos anchor notifications to their triggers. The copy
+The save, submit and bookmark demos anchor notifications to their triggers.
+The bookmark toggle in Examples ? Toggles keeps its pressed state and updated
+tooltip when the notification expires. Removing the bookmark dismisses it. The copy
 example selects a read-only link for manual copying in Player. A host that can perform
 a clipboard write may provide `CopyLink.Provider` from `ToastDemo` with a
 callback returning true only on success. The gallery cannot verify a system
@@ -28,7 +30,7 @@ touch cancellation, typography, shadows and transitions need more checks.
 Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/toasts.luau`
 for stack interactions and `stud exec -p dist/native.rbxlx --play --timeout 120s tests/anchored-toasts.luau`
 for anchored notifications. `node tools/toast-compare.mjs` compares dark desktop
-stacks with three notifications, the cancelled report and the anchored form error. Pass `cancelled` to
+stacks with three notifications, the cancelled report, the bookmark toggle and the anchored form error. Pass `cancelled` to
 check just the report. Each comparison saves both screenshots and a pixel
 difference image in `dist/toast-grid`. Controls, form feedback and Examples share
 one compiled host. The separate public `useToasts` API remains available.

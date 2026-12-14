@@ -19,9 +19,19 @@ impl Sheet {
             for b in plan["buttons"].as_array_mut().unwrap() {
                 b["button"] = json!(self.slot(&[&b["button"]], &[&b["button"]["hot"]]));
                 if let Some(a) = b.get_mut("anchor") {
-                    for key in ["icon", "tip", "busy", "busyIcon", "busyLabel", "manualSize"] {
+                    for key in [
+                        "icon",
+                        "tip",
+                        "busy",
+                        "busyIcon",
+                        "busyLabel",
+                        "manualSize",
+                        "pressed",
+                        "pressedIcon",
+                        "pressedTip",
+                    ] {
                         if let Some(n) = a.get(key) {
-                            a[key] = json!(self.slot(&[n], &[]));
+                            a[key] = json!(self.slot(&[n], &[&n["hot"]]));
                         }
                     }
                 }

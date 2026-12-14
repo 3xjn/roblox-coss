@@ -39,8 +39,10 @@ local function popup()
 	return assert(screen:WaitForChild("Popup", 1))
 end
 local function render(id, dark, adapter)
-	local pair = examples[id]
-	assert(pair[1] == "p-toast-" .. id)
+	local pair = if id == "bookmark"
+		then { "p-toggle-8", require(storage.Coss.generated.toasts).Toggle8 }
+		else examples[id]
+	assert(pair[1] == (if id == "bookmark" then "p-toggle-8" else "p-toast-" .. id))
 	local demo = e(pair[2], { key = tostring(id) .. tostring(dark) .. tostring(adapter) })
 	if adapter then
 		demo = e(copy.Provider, {
@@ -68,10 +70,15 @@ if snapshot then
 	background.BorderSizePixel = 0
 	background.ZIndex = 0
 	background.Size = UDim2.fromScale(1, 1)
-	local button = render(8, true, false)
+	local button = render(if snapshot == "bookmark" then "bookmark" else 8, true, false)
 	background.Parent = gui
 	click(button)
 	mouse:SendMousePosition(Vector2.new(205, 150))
+	if snapshot == "bookmark" then
+		task.wait(0.35)
+		text(popup(), "Bookmarked!")
+		return { position = tostring(popup().AbsolutePosition) }
+	end
 	task.wait(2.4)
 	text(popup(), "Error submitting form")
 	return { position = tostring(popup().AbsolutePosition) }
@@ -137,6 +144,33 @@ for _, dark in { true, false } do
 		end
 		checks += 1
 	end
+	local bookmark = render("bookmark", dark, false)
+	local function hoverBookmark(value)
+		mouse:SendMousePosition(Vector2.new(205, 150))
+		task.wait(0.15)
+		mouse:SendMousePosition(
+			bookmark.AbsolutePosition + bookmark.AbsoluteSize / 2 + game:GetService("GuiService"):GetGuiInset()
+		)
+		text(assert(playerGui:WaitForChild("CossTooltip", 1.5)), value)
+	end
+	hoverBookmark("Bookmark this")
+	click(bookmark)
+	text(popup(), "Bookmarked!")
+	assert(not playerGui:FindFirstChild("CossTooltip"))
+	click(bookmark)
+	task.wait(0.3)
+	assert(not playerGui:FindFirstChild("CossAnchoredToast"), "removal did not dismiss")
+	click(bookmark)
+	text(popup(), "Bookmarked!")
+	mouse:SendMousePosition(Vector2.new(205, 150))
+	task.wait(2.35)
+	assert(not playerGui:FindFirstChild("CossAnchoredToast"), "bookmark did not time out")
+	hoverBookmark("Remove bookmark")
+	click(bookmark)
+	assert(not playerGui:FindFirstChild("CossAnchoredToast"), "unbookmark published a toast")
+	hoverBookmark("Bookmark this")
+	mouse:SendMousePosition(Vector2.new(205, 150))
+	checks += 1
 	local button = render(7, dark, true)
 	click(button)
 	assert(copied == "https://coss.com" and not button.Interactable, "adapter")

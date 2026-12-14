@@ -3,11 +3,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML, fonts, settle } from "./browser.mjs";
 const { code, css } = await browserBundle(
-  ["p-toast-2", "p-toast-9", "p-toast-8"],
+  ["p-toast-2", "p-toast-9", "p-toast-8", "p-toggle-8"],
   `
 import {ToastProvider,AnchoredToastProvider} from "@/registry/default/ui/toast";
 const Demo=items[window.demo];
-const Provider=window.demo==="p-toast-8"?AnchoredToastProvider:ToastProvider;
+const Provider=["p-toast-8","p-toggle-8"].includes(window.demo)?AnchoredToastProvider:ToastProvider;
 createRoot(document.querySelector("main")).render(<Provider><Demo/></Provider>);`,
 );
 const browser = await chromium.launch({
@@ -17,14 +17,14 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1024, height: 679 },
   });
-  const states = ["collapsed", "expanded", "cancelled", "anchored"];
+  const states = ["collapsed", "expanded", "cancelled", "anchored", "bookmark"];
   const chosen = process.argv[2];
   if (chosen && !states.includes(chosen))
     throw Error("Unknown toast state " + chosen);
   for (const state of chosen ? [chosen] : states) {
     const dir = "dist/toast-grid/" + state;
     mkdirSync(dir, { recursive: true });
-    const anchored = state === "anchored";
+    const anchored = state === "anchored" || state === "bookmark";
     const test = readFileSync(
       anchored ? "tests/anchored-toasts.luau" : "tests/toasts.luau",
       "utf8",
@@ -60,11 +60,13 @@ try {
     );
     await page.evaluate(
       (id) => (window.demo = id),
-      anchored
-        ? "p-toast-8"
-        : state === "cancelled"
-          ? "p-toast-9"
-          : "p-toast-2",
+      state === "bookmark"
+        ? "p-toggle-8"
+        : anchored
+          ? "p-toast-8"
+          : state === "cancelled"
+            ? "p-toast-9"
+            : "p-toast-2",
     );
     await page.addScriptTag({ content: code });
     for (const i of anchored || state === "cancelled" ? [0] : [0, 1, 2]) {

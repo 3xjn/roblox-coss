@@ -9,7 +9,6 @@ import {
   Badge,
   Separator,
   Progress,
-  Accordion,
   ToastStack,
   useToasts,
   SegmentedControl,
@@ -20,28 +19,11 @@ import { Catalog, groups } from "./Catalog";
 import { Copy, Stack, Row } from "../components/Parts";
 
 import {
+  Accordion1 as Accordion,
   Input1 as Input,
   Textarea1 as Textarea,
   Tabs1 as Tabs,
 } from "../components/generated/selections";
-const questions = [
-  {
-    value: "about",
-    label: "What is Base UI?",
-    content:
-      "A collection of unstyled components for building accessible user interfaces.",
-  },
-  {
-    value: "start",
-    label: "How do I get started?",
-    content: "Choose a component and try it in this gallery.",
-  },
-  {
-    value: "license",
-    label: "Can I use it for my project?",
-    content: "Of course! Base UI is free and open source.",
-  },
-];
 function Caption({ text, order }: { text: string; order: number }) {
   const t = React.useContext(Context);
   return (
@@ -187,12 +169,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
           <Tabs key="Tabs" order={2} />
           <Separator order={3} />
           <Caption order={4} text="Accordion" />
-          <Accordion
-            key="Accordion"
-            defaultValue="license"
-            order={5}
-            items={questions}
-          />
+          <Accordion key="Accordion" order={5} />
           <Button
             key="Notify"
             order={6}

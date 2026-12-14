@@ -14,7 +14,10 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if fields then selections.fieldExamples else selections.tabExamples
+local examples = if accordion
+	then selections.accordionExamples
+	elseif fields then selections.fieldExamples
+	else selections.tabExamples
 for i, pair in examples do
 	items[pair[1]] = e("Frame", {
 		Size = UDim2.fromOffset(w - (if fields then 24 else 0), h),
@@ -37,11 +40,13 @@ game:GetService("UserInputService"):CreateVirtualInput():SendMousePosition(Vecto
 task.wait(0.9)
 local canvas = gui:WaitForChild("Canvas", 3)
 assert(
-	canvas.AbsoluteSize.X >= left + w * columns and canvas.AbsoluteSize.Y >= top + h * 5,
+	canvas.AbsoluteSize.X >= left + w * columns and canvas.AbsoluteSize.Y >= top + h * rows,
 	tostring(canvas.AbsoluteSize)
 )
 for name in items do
-	if fields then
+	if accordion then
+		assert(canvas[name]:FindFirstChild("Trigger", true), name)
+	elseif fields then
 		assert(canvas[name]:FindFirstChildWhichIsA("TextBox", true), name)
 	else
 		assert(canvas[name].tabs["tabs-content"].p.Text ~= "", name)

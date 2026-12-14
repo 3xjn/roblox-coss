@@ -6,26 +6,34 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
+const accordion = process.argv[3] === "accordion";
 const fields = process.argv[3] === "fields";
 const ids = Object.keys(
   fields
     ? JSON.parse(readFileSync("dist/fields.json"))[mode]
     : source().examples,
 )
-  .filter((n) => fields || /^p-tabs-\d+$/.test(n))
+  .filter(
+    (n) => fields || (accordion ? /^p-accordion-\d+$/ : /^p-tabs-\d+$/).test(n),
+  )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-const width = fields ? 280 : 390,
-  height = fields ? 130 : 134,
-  columns = fields ? 4 : 3,
+const width = accordion ? 390 : fields ? 280 : 390,
+  height = accordion ? 330 : fields ? 130 : 134,
+  columns = accordion ? 2 : fields ? 4 : 3,
   left = 184,
   top = 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
-const out = (fields ? "dist/field-grid/" : "dist/tab-grid/") + mode;
+const out =
+  (accordion
+    ? "dist/accordion-grid/"
+    : fields
+      ? "dist/field-grid/"
+      : "dist/tab-grid/") + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields=${fields}`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields,accordion,rows=${fields},${accordion},${rows}`,
 );
 console.log(
   execFileSync(
@@ -71,7 +79,11 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      fields ? "main input,main textarea" : "[data-slot=tab-indicator]",
+      accordion
+        ? "[data-slot=accordion]"
+        : fields
+          ? "main input,main textarea"
+          : "[data-slot=tab-indicator]",
     ],
   );
   await page.evaluate(() => document.fonts.ready);

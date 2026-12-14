@@ -24,6 +24,7 @@ export interface Rule {
   duration: number;
   curve: number[];
   mask?: number[][];
+  wraps?: [number, number, string][];
   ring?: { width: number; color: Color3; fade: number };
   editor?: {
     placeholder: string;
@@ -54,7 +55,7 @@ const Keys = React.createContext<Manager>(undefined!);
 const Hot = React.createContext<React.Binding<boolean> | undefined>(undefined);
 const input = game.GetService("UserInputService");
 const actions = game.GetService("ContextActionService");
-const action = "Coss.TabNavigation";
+const action = "Coss.SelectionNavigation";
 let release: (() => void) | undefined;
 
 export function Selection({
@@ -62,16 +63,22 @@ export function Selection({
   vertical,
   count,
   followsFocus,
+  transitions,
   render,
 }: {
   initial: number;
   vertical: boolean;
   count: number;
   followsFocus: boolean;
+  transitions?: number[][];
   render: (index: number) => React.ReactNode;
 }) {
   const active = React.useContext(PageActive);
-  const [selected, choose] = React.useState(initial);
+  const [selected, setSelected] = React.useState(initial);
+  const choose = (index: number) =>
+    setSelected((previous) =>
+      transitions ? transitions[previous][index] : index,
+    );
   const [focused, setFocus] = React.useState(-1);
   const owner = React.useRef<() => void>();
   const focus = (value: number) => {
@@ -291,7 +298,11 @@ export function Target({
   index,
   children,
   tip,
-}: React.PropsWithChildren<Props & { index: number; tip?: Rule }>) {
+  focusRule,
+  order,
+}: React.PropsWithChildren<
+  Props & { index: number; tip?: Rule; focusRule?: Rule }
+>) {
   const { focus, choose, focused } = React.useContext(Keys);
   const [over, setOver] = React.useBinding(false);
   const [shown, show] = React.useBinding(false);
@@ -309,6 +320,7 @@ export function Target({
   return (
     <textbutton
       key={name}
+      LayoutOrder={order}
       {...colors(s, over)}
       {...label(s, over)}
       Position={s.pos}
@@ -344,9 +356,11 @@ export function Target({
       {focused === index && (
         <uistroke
           ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
-          Color={s.base.fg}
-          Thickness={2}
-          Transparency={0.5}
+          key="FocusRing"
+          BorderStrokePosition={Enum.BorderStrokePosition.Outer}
+          Color={focusRule?.ring?.color ?? s.base.fg}
+          Thickness={focusRule?.ring?.width ?? 2}
+          Transparency={focusRule?.ring?.fade ?? 0.5}
         />
       )}
       {children !== undefined && (

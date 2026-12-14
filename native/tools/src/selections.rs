@@ -26,6 +26,12 @@ fn paint(s: &Value) -> String {
     )
 }
 
+// rbxtsc emits raw Luau long strings when both quote types occur. Keep
+// embedded double quotes as hex escapes so JSON backslashes are decoded.
+fn text_literal(v: &Value) -> String {
+    v.to_string().replace("\\\"", "\\x22")
+}
+
 fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     let s = &n["style"];
     let hot = if h.is_null() { s } else { &h["style"] };
@@ -61,7 +67,10 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     let mut out=format!("{{pos:new UDim2({},{},0,{}),size:new UDim2({},{width},0,{}),z:{},radius:{},base:{},hot:{},",
       x[0].as_f64().unwrap_or(0.),px(&x[1]),px(&n["y"]),w[0].as_f64().unwrap_or(0.),px(&s["height"]),s["z"],s["radius"],paint(s),paint(hot));
     write!(out,"border:{},edge:{edge},line:{},fade:{},font:new Font('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.{weight}),px:{size},text:{},",
-      s["sides"][edge],color(border),1.-(1.-alpha(border))*s["opacity"].as_f64().unwrap(),n["text"]).unwrap();
+      s["sides"][edge],color(border),1.-(1.-alpha(border))*s["opacity"].as_f64().unwrap(),text_literal(&n["text"])).unwrap();
+    if let Some(rows) = s.get("wraps") {
+        write!(out, "wraps:{},", text_literal(rows)).unwrap();
+    }
     if let Some(r) = s.get("ring") {
         write!(
             out,
@@ -73,7 +82,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         .unwrap();
     }
     if let Some(e) = s.get("editor") {
-        write!(out,"editor:{{placeholder:{},value:{},disabled:{},readOnly:{},multi:{},hint:{},fade:{},left:{},right:{},top:{},bottom:{},line:{}}},",e["placeholder"],e["value"],e["disabled"],e["readOnly"],e["multi"],color(&e["hint"]),1.-(1.-alpha(&e["hint"]))*s["opacity"].as_f64().unwrap(),s["x"],s["pr"],s["y"],s["pb"],s["line"]).unwrap();
+        write!(out,"editor:{{placeholder:{},value:{},disabled:{},readOnly:{},multi:{},hint:{},fade:{},left:{},right:{},top:{},bottom:{},line:{}}},",text_literal(&e["placeholder"]),text_literal(&e["value"]),e["disabled"],e["readOnly"],e["multi"],color(&e["hint"]),1.-(1.-alpha(&e["hint"]))*s["opacity"].as_f64().unwrap(),s["x"],s["pr"],s["y"],s["pb"],s["line"]).unwrap();
     }
     if let Some(id) = mask {
         write!(out, "mask:m[{id}],").unwrap();
@@ -177,12 +186,85 @@ impl Sheet {
         writeln!(self.jsx, "</{kind}>").unwrap();
     }
 }
+impl Sheet {
+    fn disclosures(&mut self, groups: &Value) {
+        let mut list = vec![];
+        for (id, group) in groups.as_object().unwrap() {
+            let label = format!("Accordion{}", id.strip_prefix("p-accordion-").unwrap());
+            let states = group["states"].as_array().unwrap();
+            let views = group["views"].as_array().unwrap();
+            let transitions: Vec<_> = states.iter().map(|s| &s["next"]).collect();
+            let wrapped = views[0]["slot"] != "accordion";
+            let roots = views
+                .iter()
+                .map(|v| if wrapped { &v["children"][0] } else { v })
+                .collect::<Vec<_>>();
+            let count = roots[0]["children"].as_array().unwrap().len();
+            let gap = &views[0]["style"]["rowGap"];
+            let actions = states[0]["count"].as_u64().unwrap();
+            let focus = self.slot(&[&group["focus"]], &[]);
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Selection initial={{0}} vertical followsFocus={{false}} count={{{actions}}} transitions={{{}}} render={{i=><Flow order={{order}} gap={{{gap}}}>",serde_json::to_string(&transitions).unwrap()).unwrap();
+            if wrapped {
+                self.jsx.push_str("<Flow order={0} gap={0}>");
+            }
+            for j in 0..count {
+                let items = roots.iter().map(|v| &v["children"][j]).collect::<Vec<_>>();
+                let open = states.iter().map(|s| &s["open"][j]).collect::<Vec<_>>();
+                let expanded = items[open.iter().position(|o| o.as_bool().unwrap()).unwrap()];
+                let trigger = &expanded["children"][0]["children"][0];
+                let title = &trigger["children"][0];
+                let icon = &trigger["children"][1];
+                let panel = &expanded["children"][1];
+                let body = &panel["children"][0];
+                assert_eq!(trigger["slot"], "accordion-trigger");
+                assert_eq!(panel["slot"], "accordion-panel");
+                assert_eq!(icon["slot"], "accordion-indicator");
+                assert_eq!(title["tag"], "#text");
+                assert!(body["children"].as_array().unwrap().is_empty());
+                let angles = items
+                    .iter()
+                    .map(|item| {
+                        &item["children"][0]["children"][0]["children"][1]["style"]["rotation"]
+                    })
+                    .collect::<Vec<_>>();
+                let mut slot = |v: &Value| self.slot(&[v], &[]);
+                let a = slot(expanded);
+                let b = slot(trigger);
+                let c = slot(panel);
+                let d = slot(body);
+                let t = slot(title);
+                let g = slot(icon);
+                writeln!(self.jsx,"<Disclosure key='Item{}' order={{{j}}} open={{{}[i]}} item={{p[{a}][0]}} trigger={{p[{b}][0]}} panel={{p[{c}][0]}} content={{p[{d}][0]}} line={{{}}} padding={{{}}}>
+ <Target name='Trigger' focusRule={{p[{focus}][0]}} index={{{j}}} s={{p[{b}][0]}}><Region name='Title' s={{p[{t}][0]}}/><Chevron icon={{p[{g}][0]}} angle={{{}[i]}}/></Target></Disclosure>",j+1,serde_json::to_string(&open).unwrap(),body["style"]["line"],body["style"]["pb"],serde_json::to_string(&angles).unwrap()).unwrap();
+            }
+            if wrapped {
+                let footer = &views[0]["children"][1];
+                let button = &footer["children"][0];
+                assert_eq!(button["slot"], "button");
+                let btn = self.slot(&[button], &[&button["hover"]]);
+                let status = self.slot(
+                    &views
+                        .iter()
+                        .map(|v| &v["children"][1]["children"][1])
+                        .collect::<Vec<_>>(),
+                    &[],
+                );
+                writeln!(self.jsx,"</Flow><Flow order={{1}} gap={{{}}}><Target name='Action' order={{0}} index={{{count}}} s={{p[{btn}][0]}}/><Region name='Status' order={{1}} s={{p[{status}][i]}}/></Flow>",footer["style"]["rowGap"]).unwrap();
+            }
+            self.jsx.push_str("</Flow>}/>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(self.jsx,"export const accordionExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
+}
 pub fn compile() {
+    let disclosures: Value =
+        serde_json::from_str(&fs::read_to_string("dist/disclosures.json").unwrap()).unwrap();
     let modes: Value =
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -238,6 +320,7 @@ pub fn compile() {
             fields_list.push(format!("[{id:?},{label}]"));
         }
         writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
+        sheet.disclosures(&disclosures[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

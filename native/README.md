@@ -1,7 +1,8 @@
 # Native Coss gallery
 
 This project contains React Roblox TypeScript controls. The registry compiler
-generates both AlertDialog examples, PreviewCard, 15 interactive Tabs examples,
+generates both AlertDialog examples, PreviewCard, all four Accordion examples,
+15 interactive Tabs examples,
 20 Input and Textarea examples
 and 41 static Badge and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
@@ -72,6 +73,19 @@ classes, then captures the rendered trees in Chromium at 390 and 1024 px
 with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
+
+For Accordion, `tools/disclosures.mjs` replays button clicks against the
+actual React examples and enumerates reachable states. It records panel text,
+sizes, transitions, keyboard focus and the controlled example's status. For
+plain panel copy, Chromium measures line breaks by container width at build
+time. A Roblox binding picks the corresponding layout when width changes. The
+gallery uses the generated example in Controls and all four under Examples →
+Accordion. Run `stud exec -p dist/native.rbxlx --play --timeout 120s dist/disclosures.luau`
+to compare all reachable states to the browser and `node tools/tab-grid.mjs
+darkwide accordion` for the initial pixel comparison. Native text metrics,
+narrow trigger wrapping and keyboard navigation outside a group still need work.
+Roblox reserves Tab for CoreGui. The gallery uses Up/Down to move focus within
+an accordion and Enter or Space to activate the focused item.
 
 For Tabs, `tools/tabs.mjs` selects every value, checks keyboard navigation,
 captures hover and panel states and resizes the containing block separately

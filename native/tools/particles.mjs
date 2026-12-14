@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureDisclosures } from "./disclosures.mjs";
 import { captureFields } from "./fields.mjs";
 import { captureTabs } from "./tabs.mjs";
 
@@ -75,6 +76,7 @@ export function inspect(el) {
       durations: c.transitionDuration.split(",").map(parseFloat),
       curve: c.transitionTimingFunction,
       opacity: px("opacity"),
+      rotation: px("rotate"),
       scale: px("scale") || 1,
       offset: px("marginLeft"),
       left: px("left"),
@@ -183,7 +185,7 @@ export function inspect(el) {
   return visit(el);
 }
 
-async function attachIcons(popup, card) {
+export async function attachIcons(popup, card) {
   const icons = await popup.locator("svg").evaluateAll(async (nodes) =>
     Promise.all(
       nodes.map(async (svg) => {
@@ -401,6 +403,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const disclosures = await captureDisclosures(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const fields = await captureFields(browser, faces, inventory, inspect);
   const selections = await captureTabs(
     browser,
@@ -413,7 +422,11 @@ export async function particles(browser, faces, inventory) {
   const report = { revision: inventory.revision, examples: {} };
   for (const name of Object.keys(inventory.examples)) {
     const modes = Object.keys(result).filter(
-      (key) => result[key][name] || selections[key][name] || fields[key][name],
+      (key) =>
+        result[key][name] ||
+        selections[key][name] ||
+        fields[key][name] ||
+        disclosures[key][name],
     );
     const gaps = new Set();
     function visit(node) {
@@ -421,7 +434,11 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (fields[key][name]) fields[key][name].views.forEach(visit);
+      if (disclosures[key][name]) {
+        disclosures[key][name].views.forEach(visit);
+        gaps.add("accordion-trigger / narrow title wrapping");
+        gaps.add("accordion-trigger / keyboard traversal uses native arrows");
+      } else if (fields[key][name]) fields[key][name].views.forEach(visit);
       else if (selections[key][name]) {
         const group = selections[key][name];
         group.views.forEach(visit);

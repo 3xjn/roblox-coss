@@ -146,7 +146,11 @@ export function ease(t: number, curve: number[]) {
   }
   return cubic((lo + hi) / 2, curve[1], curve[3]);
 }
-export function useMotion(target: number, style: Style, initial = target) {
+export function useMotion(
+  target: number,
+  style: Pick<Style, "duration" | "curve">,
+  initial = target,
+) {
   const [binding, update] = React.useBinding(initial);
   React.useLayoutEffect(() => {
     const from = binding.getValue();

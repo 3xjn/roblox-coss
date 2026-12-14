@@ -59,7 +59,7 @@ result.tabs=click(list.Tab2,function() return tabs["tabs-content"].p.Text=="Tab 
 task.wait(.25)
 assert(math.abs(list.Tab2.AbsolutePosition.X-list["tab-indicator"].AbsolutePosition.X)<1,"tab indicator")
 local before=b.Notify.AbsolutePosition.Y
-result.accordion=click(b.Accordion.license.Trigger,function() return b.Accordion.license.Panel.AbsoluteSize.Y==0 end)
+result.accordion=click(b.Accordion.Item3.Trigger,function() return b.Accordion.Item3.Panel.AbsoluteSize.Y==0 end)
 task.wait(.25)
 assert(math.abs(b.Notify.AbsolutePosition.Y-before+36)<1,"accordion reflow")
 local stack=gallery.Toasts

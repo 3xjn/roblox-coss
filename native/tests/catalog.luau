@@ -291,6 +291,12 @@ email.Text="test@example.org"
 email:ReleaseFocus()
 assert(input("p-textarea-13").MultiLine)
 assert(not input("p-input-4").TextEditable)
+click(gallery.ExampleNav.Sections.Accordion)
+local controlled=sample("p-accordion-4")
+click(find(controlled,"Action"))
+task.wait(.25)
+text(controlled,"Open items: item-1, item-2")
+assert(find(controlled,"Item1").Panel.AbsoluteSize.Y>0 and find(controlled,"Item2").Panel.AbsoluteSize.Y>0)
 open("Controls")
 assert(not gallery:FindFirstChild("Examples"), "hidden example masks still mounted")
 local notify = gallery.Scroll.Panels.Notify

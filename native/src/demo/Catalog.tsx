@@ -3,7 +3,11 @@ import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill } from "../components/shared";
 import { registryExamples } from "../components/generated/examples";
-import { fieldExamples, tabExamples } from "../components/generated/selections";
+import {
+  accordionExamples,
+  fieldExamples,
+  tabExamples,
+} from "../components/generated/selections";
 
 export const groups = [
   "Controls",
@@ -575,7 +579,11 @@ export function Catalog({
   const [section, change] = React.useState("Buttons & badges");
   const scroll = React.useRef<ScrollingFrame>();
   if (page === "Examples") {
-    if (section === "Tabs" || section === "Fields") {
+    if (section === "Accordion") {
+      accordionExamples.forEach(([name, Demo], i) =>
+        columns[i % 2].push([name, <Demo />]),
+      );
+    } else if (section === "Tabs" || section === "Fields") {
       (section === "Fields" ? fieldExamples : tabExamples).forEach(
         ([name, Demo], i) => columns[i % 2].push([name, <Demo />]),
       );
@@ -625,11 +633,11 @@ export function Catalog({
           AnchorPoint={new Vector2(0.5, 0)}
           Size={new UDim2(1, -48, 0, 40)}
         >
-          <uisizeconstraint MaxSize={new Vector2(320, 40)} />
+          <uisizeconstraint MaxSize={new Vector2(460, 40)} />
           <C.SegmentedControl
             key="Sections"
             value={section}
-            items={["Buttons & badges", "Tabs", "Fields"]}
+            items={["Buttons & badges", "Tabs", "Fields", "Accordion"]}
             onValueChange={(value) => {
               if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
               change(value);

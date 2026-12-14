@@ -6,6 +6,78 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("accordion replay captures every reachable state and action in all four modes", () => {
+  const groups = JSON.parse(readFileSync("dist/disclosures.json"));
+  const inventory = JSON.parse(readFileSync("dist/registry.json"));
+  const examples = Object.keys(inventory.examples).filter((n) =>
+    /^p-accordion-\d+$/.test(n),
+  );
+  assert.equal(Object.keys(groups).length, 4);
+  for (const mode of Object.values(groups)) {
+    assert.deepEqual(Object.keys(mode), examples);
+    assert.deepEqual(
+      Object.values(mode).map((group) => group.views.length),
+      [4, 4, 8, 5],
+    );
+    for (const { states, views, focus } of Object.values(mode)) {
+      assert.equal(focus.style.ring.width, 3);
+      assert.equal(states.length, views.length);
+      for (const [index, s] of states.entries()) {
+        const view = views[index];
+        const items = (view.slot === "accordion" ? view : view.children[0])
+          .children;
+        for (const [j, item] of items.entries()) {
+          const body = item.children[1]?.children[0];
+          assert.equal(Boolean(body), s.open[j]);
+          if (!body) continue;
+          const { wraps } = body.style;
+          assert.ok(wraps.length > 1);
+          assert.equal(
+            wraps.findLast(([min]) => min <= body.bounds[2])[1],
+            body.bounds[3],
+          );
+          for (const [min, height, text] of wraps) {
+            assert.ok(min > 0);
+            assert.equal(
+              text.replaceAll("-\n", "-").replaceAll("\n", " "),
+              body.text,
+            );
+            assert.equal(
+              height,
+              text.split("\n").length * body.style.line + body.style.pb,
+            );
+          }
+        }
+        assert.equal(s.next.length, s.count);
+        assert.equal(
+          s.path.reduce((state, action) => states[state].next[action], 0),
+          index,
+        );
+        for (const [action, target] of s.next.entries()) {
+          const dest = states[target];
+          assert.ok(dest);
+          if (action === s.open.length)
+            assert.deepEqual(dest.open, [true, true, false]);
+          else if (states.length === 8)
+            assert.deepEqual(
+              dest.open,
+              s.open.map((open, i) => (i === action ? !open : open)),
+            );
+          // A single-select root compares the first value, even when
+          // the controlled action has forced two panels open.
+          else
+            assert.deepEqual(
+              dest.open,
+              s.open.map(
+                (_, i) => i === action && s.open.indexOf(true) !== action,
+              ),
+            );
+        }
+      }
+    }
+  }
+});
+
 test("native field views follow the single-editor source and capture focus rings", () => {
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));

@@ -95,6 +95,7 @@ export interface Rule {
   rotation?: number;
   textInset?: number;
   optionWidths?: number[];
+  wrappedRows?: { index: number; height: number; lines: string[] }[];
   pressFade?: number;
   leading?: number;
   press?: { x: number; width: number; duration: number; delay: number };
@@ -545,6 +546,19 @@ export function colors(s: Rule, over?: React.Binding<boolean>) {
     BorderSizePixel: 0,
   };
 }
+export function firstVisible(positions: number[], scrollY: number) {
+  // Offsets are computed once per filter. Find the visible slice without
+  // scanning hundreds of timezone rows on every scroll event.
+  let low = 0,
+    high = positions.size();
+  while (low < high) {
+    const mid = math.floor((low + high) / 2);
+    if (positions[mid] <= scrollY) low = mid + 1;
+    else high = mid;
+  }
+  return math.max(0, low - 3);
+}
+
 export function label(s: Rule, over?: React.Binding<boolean>) {
   return {
     FontFace: s.font,

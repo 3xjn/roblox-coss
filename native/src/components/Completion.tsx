@@ -1,7 +1,15 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
 import { PageActive, full } from "./shared";
-import { Rule, colors, label, Decor, Region, Submit } from "./Selection";
+import {
+  firstVisible,
+  Rule,
+  colors,
+  label,
+  Decor,
+  Region,
+  Submit,
+} from "./Selection";
 
 export interface Row {
   s: Rule;
@@ -520,8 +528,14 @@ export function Results({
     if (!choices) return undefined;
     const template = config.groups[0].rows[0];
     const filtered: Row[] = [];
+    const offsets: number[] = [];
+    let bottomY = spec.pad!;
+    let wrapIndex = 0;
     let width = 0;
     choices.forEach((pair, i) => {
+      const wrap = panel.wrappedRows?.[wrapIndex];
+      const wrapped = wrap?.index === i ? wrap : undefined;
+      if (wrapped) wrapIndex++;
       if (
         needle !== "" &&
         !pair.some(
@@ -530,22 +544,49 @@ export function Results({
       )
         return;
       width = math.max(width, panel.optionWidths?.[i] ?? 0);
-      filtered.push({ s: template.s, lines: template.lines, value: pair[0] });
+      offsets.push(bottomY);
+      bottomY += wrapped?.height ?? template.s.size.Y.Offset;
+      if (wrapped) {
+        const line = template.lines![0];
+        const dy =
+          (wrapped.height - template.s.size.Y.Offset) /
+          (wrapped.lines.size() - 1);
+        filtered.push({
+          s: {
+            ...template.s,
+            size: new UDim2(template.s.size.X, new UDim(0, wrapped.height)),
+          },
+          lines: wrapped.lines.map((text, j) => ({
+            ...line,
+            text,
+            pos: line.pos.add(UDim2.fromOffset(0, j * dy)),
+          })),
+          value: pair[0],
+        });
+      } else
+        filtered.push({ s: template.s, lines: template.lines, value: pair[0] });
     });
-    return { filtered, width };
-  }, [needle, spec.zones, spec.countries, panel]);
+    return { filtered, width, offsets, bottomY };
+  }, [
+    needle,
+    spec.zones,
+    spec.countries,
+    panel,
+    spec.pad,
+    config.groups[0].rows[0].s,
+  ]);
   const virtualRows = options?.filtered;
   const rowHeight = config.groups[0].rows[0].s.size.Y.Offset;
   const entries: Row[] = virtualRows ?? [],
-    positions: number[] = [],
+    positions: number[] = options?.offsets ?? [],
     labels: React.Element[] = [];
   let y = spec.pad!,
     total = 0;
-  const rowY = (i: number) =>
-    virtualRows ? spec.pad! + i * rowHeight : positions[i];
+  const rowY = (i: number) => positions[i];
+
   if (virtualRows) {
     total = virtualRows.size();
-    y += total * rowHeight;
+    y = options!.bottomY;
   } else if (!loading && !failed)
     for (const group of config.groups) {
       const matches = group.rows.filter((r) =>
@@ -838,12 +879,7 @@ export function Results({
             CanvasPosition: (frame) => {
               scrollTo(frame.CanvasPosition.Y);
               if (virtualRows)
-                move(
-                  math.max(
-                    0,
-                    math.floor(frame.CanvasPosition.Y / rowHeight) - 2,
-                  ),
-                );
+                move(firstVisible(positions, frame.CanvasPosition.Y));
             },
           }}
           ScrollBarThickness={0}
@@ -894,7 +930,11 @@ export function Results({
                         key={tostring(k)}
                         {...colors(s)}
                         {...label(s)}
-                        Text={virtualRows ? display(r) : s.text}
+                        Text={
+                          virtualRows && r.lines!.size() === 1
+                            ? display(r)
+                            : s.text
+                        }
                         TextXAlignment={Enum.TextXAlignment.Left}
                         TextTruncate={Enum.TextTruncate.AtEnd}
                         Position={s.pos}

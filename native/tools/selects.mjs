@@ -1,3 +1,4 @@
+import { wrappedRows } from "./virtual-rows.mjs";
 import { wrapsField } from "./registry.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { registry } from "./registry.mjs";
@@ -197,13 +198,7 @@ export async function captureSelects(
           if (many) {
             g.summaries = await page.evaluate(() => window.summaries);
           } else if (zones) {
-            if (
-              !g.rows.every(
-                (n) =>
-                  n.style.height === rows[0].style.height &&
-                  n.children[0].text === n.label,
-              )
-            )
+            if (!g.rows.every((n) => n.children[0].text === n.label))
               throw Error("timezone template mismatch");
             for (const direction of ["up", "down"]) {
               const arrow = await read(
@@ -214,6 +209,11 @@ export async function captureSelects(
               glyph.x = [0.5, glyph.x[1] - arrow.bounds[2] / 2];
               g[direction] = arrow;
             }
+            const wrapped = await slot("select-item").evaluateAll(
+              wrappedRows,
+              rows[0].style.height,
+            );
+            if (wrapped.length) g.panel.style.wrappedRows = wrapped;
             g.zones = g.rows.map((n) => n.label);
             g.rows = g.rows.slice(0, 1);
           } else {

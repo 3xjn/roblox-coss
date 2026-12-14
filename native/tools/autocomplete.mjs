@@ -1,3 +1,4 @@
+import { wrappedRows } from "./virtual-rows.mjs";
 import { wrapsField } from "./registry.mjs";
 import ts from "typescript";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -282,6 +283,13 @@ export async function captureAutocomplete(
               Math.round(w + chrome),
             );
           }
+          // Preserve actual browser line breaks for variable-height virtual rows.
+          // Store only exceptions. Option values stay intact for filtering and selection.
+          if (combo && [10, 16, 17].includes(num)) {
+            const base = rows[num === 10 ? 1 : 0].style.height;
+            const wrapped = await slot("item").evaluateAll(wrappedRows, base);
+            if (wrapped.length) surface.style.wrappedRows = wrapped;
+          }
           const plain = structuredClone(rows[1]);
           const previous = await input.inputValue();
           if (combo && spec.initial) {
@@ -495,8 +503,7 @@ export async function captureAutocomplete(
                 const zone = labels.get(
                   row.choice.replace(/^\(GMT[^)]*\) /, ""),
                 );
-                if (!zone || row.style.height !== template.style.height)
-                  throw Error("Unexpected timezone " + row.choice);
+                if (!zone) throw Error("Unexpected timezone " + row.choice);
                 return [row.choice, zone];
               });
               if (spec.zones.length !== zones.length)

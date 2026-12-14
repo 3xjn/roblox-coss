@@ -71,7 +71,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         _ => panic!("Unsupported edges {}", s["sides"]),
     };
     let border = &s["edge"][edge];
-    let size = (s["size"].as_f64().unwrap() * 1.26 - 1.).round();
+    let size = super::text_size(s);
     let weight = match s["weight"].as_u64().unwrap() {
         400 => "Regular",
         500 => "Medium",
@@ -225,6 +225,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
             1. - p["press"]["style"]["opacity"].as_f64().unwrap()
         )
         .unwrap();
+    }
+    if let Some(rows) = s.get("wrappedRows") {
+        write!(out, "wrappedRows:{rows},").unwrap();
     }
     if let Some(widths) = s.get("optionWidths") {
         write!(out, "optionWidths:{widths},").unwrap();

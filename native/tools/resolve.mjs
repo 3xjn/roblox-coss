@@ -6,7 +6,7 @@ import { Scanner } from "@tailwindcss/oxide";
 import { resolve } from "node:path";
 import { discover, probes } from "./classes.mjs";
 import { particles } from "./particles.mjs";
-import { fonts, themeSheet } from "./browser.mjs";
+import { fonts, themeSheet, typography } from "./browser.mjs";
 import { source } from "./registry.mjs";
 
 const ui = resolve("../upstream");
@@ -65,7 +65,8 @@ try {
       "<style>" +
         faces +
         css +
-        'html{font-family:BuilderSans}</style><main style="width:min(512px,100%)"></main>',
+        typography +
+        '</style><main style="width:min(512px,100%)"></main>',
     );
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     await page.waitForSelector('[data-slot="tabs-tab"]', { timeout: 5000 });

@@ -103,8 +103,8 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 		host.Size = UDim2.fromOffset(344, 400)
 		task.wait(0.15)
 		local minimum = if selectable
-			then (if compact then 449 else 440)
-			else (if compact then 421 else 414) + (if number == 1 then 1 else 0)
+			then (if compact then 467 else 458)
+			else (if compact then 439 else 432) + (if compact and number == 1 then 1 else 0)
 		assert(row.AbsoluteSize.X == minimum, key .. " min " .. row.AbsoluteSize.X)
 		panel.CanvasPosition = Vector2.new(5000, 0)
 		task.wait(0.1)

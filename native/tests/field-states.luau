@@ -64,7 +64,7 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 			tip(host, "Voice Mode")
 			local group = host:FindFirstChild("group", true)
 			assert(
-				group.AbsoluteSize.X == (if mode:find("wide") then 238 else 268),
+				group.AbsoluteSize.X == (if mode:find("wide") then 260 else 290),
 				"composer width " .. group.AbsoluteSize.X
 			)
 		elseif id == "p-input-group-19" then

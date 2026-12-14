@@ -1,6 +1,14 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
-import { colors, label, Decor, Region, Rule, Submit } from "./Selection";
+import {
+  colors,
+  firstVisible,
+  label,
+  Decor,
+  Region,
+  Rule,
+  Submit,
+} from "./Selection";
 import { full, PageActive } from "./shared";
 
 interface Row {
@@ -192,7 +200,21 @@ function Options({ config, selected, anchor, pick, close }: Open) {
   const count = zones?.size() ?? rows.size();
   const height = rows[0].s.size.Y.Offset;
   const row = (i: number) => (zones ? rows[0] : rows[i]);
-  const top = (i: number) => row(i).s.pos.Y.Offset + (zones ? i * height : 0);
+  const wraps = panel.wrappedRows;
+  const rowHeight = (i: number) =>
+    wraps?.find((w) => w.index === i)?.height ?? row(i).s.size.Y.Offset;
+  const originY = rows[0].s.pos.Y.Offset;
+  const offsets = React.useMemo(() => {
+    const result: number[] = [];
+    if (!zones) return result;
+    let y = originY;
+    for (let i = 0; i < count; i++) {
+      result.push(y);
+      y += rowHeight(i);
+    }
+    return result;
+  }, [zones, count, height, originY, wraps]);
+  const top = (i: number) => (zones ? offsets[i] : row(i).s.pos.Y.Offset);
   const [start] = React.useState(selected[0] ?? 0);
   const [cursor, highlight] = React.useBinding(start);
   const list = React.useRef<ScrollingFrame>();
@@ -251,7 +273,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
         }
       } else {
         for (let k = 0; k < count; k++) {
-          const bottom = top(k) + row(k).s.size.Y.Offset;
+          const bottom = top(k) + rowHeight(k);
           if (bottom > current + viewport - h + 1) {
             target = math.min(total - viewport, bottom - viewport + h);
             break;
@@ -304,9 +326,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
       </textbutton>
     );
   }
-  const [windowStart, move] = React.useState(
-    math.max(0, math.floor(offset / height) - 2),
-  );
+  const [windowStart, move] = React.useState(firstVisible(offsets, offset));
   const first = zones ? windowStart : 0;
   const last = zones
     ? math.min(count, first + math.ceil(viewport / height) + 5)
@@ -335,7 +355,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
       const low =
         i === count - 1
           ? total - viewport
-          : py + row(i).s.size.Y.Offset + edge - viewport;
+          : py + rowHeight(i) + edge - viewport;
       box.CanvasPosition = new Vector2(
         0,
         i === 0 ? 0 : math.max(low, math.min(box.CanvasPosition.Y, py)),
@@ -402,6 +422,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
   const items = new Array<React.Element>();
   for (let i = first; i < last; i++) {
     const index = i,
+      wrapped = wraps?.find((w) => w.index === i),
       option = row(i),
       s = option.s;
     items.push(
@@ -415,7 +436,9 @@ function Options({ config, selected, anchor, pick, close }: Open) {
         AutoButtonColor={false}
         Interactable={!option.disabled}
         Position={UDim2.fromOffset(s.pos.X.Offset, top(i))}
-        Size={s.size}
+        Size={
+          wrapped ? new UDim2(s.size.X, new UDim(0, wrapped.height)) : s.size
+        }
         Event={{
           MouseMoved: () => {
             if (!option.disabled && cursor.getValue() !== index)
@@ -428,7 +451,19 @@ function Options({ config, selected, anchor, pick, close }: Open) {
       >
         <Decor s={s} />
         {selected.includes(index) && config.mark}
-        {zones ? (
+        {wrapped ? (
+          wrapped.lines.map((text, j) => {
+            const line = config.zoneText!;
+            const dy = (wrapped.height - height) / (wrapped.lines.size() - 1);
+            return (
+              <Value
+                key={j}
+                s={{ ...line, pos: line.pos.add(UDim2.fromOffset(0, j * dy)) }}
+                text={text}
+              />
+            );
+          })
+        ) : zones ? (
           <Value s={config.zoneText!} text={zones[index]} />
         ) : (
           option.body()
@@ -474,8 +509,7 @@ function Options({ config, selected, anchor, pick, close }: Open) {
           Change={{
             CanvasPosition: (n) => {
               scrollTo(n.CanvasPosition.Y);
-              if (zones)
-                move(math.max(0, math.floor(n.CanvasPosition.Y / height) - 2));
+              if (zones) move(firstVisible(offsets, n.CanvasPosition.Y));
             },
           }}
         >

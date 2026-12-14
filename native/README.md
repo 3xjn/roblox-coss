@@ -64,8 +64,8 @@ compiler checks, including a Luau load check for register limits. Run it especia
 ## Build and run
 
 From this directory, use Git, Node 22.18 or newer, Rust with Cargo, Lune, Chrome, Roblox
-Studio and Rojo. Set `ROBLOX_FONT_DIR` to Studio's `content/fonts` folder when
-it cannot be discovered under LocalAppData. `CHROME_CHANNEL` selects the local
+Studio and Rojo. The pinned checkout supplies the browser fonts.
+`CHROME_CHANNEL` selects the local
 Playwright browser channel and defaults to `chrome`.
 
 ```sh
@@ -313,7 +313,7 @@ the upstream MIT license. Subsequent builds verify the revision and worktree.
 `dist/registry.json` lists 56 components and 531 examples.
 `tools/particles.mjs` bundles the actual examples and compiles their Tailwind
 classes, then captures the rendered trees in Chromium at 390 and 1024 px
-with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
+with Cal Sans and Paper Mono in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
 
@@ -480,7 +480,21 @@ run writes `dist/references/index.json` with the revision, render errors
 and blocked resource requests. Each mode has a separate directory. The
 runner freezes the date, uses UTC and en-US, and blocks external requests.
 Image-dependent examples can show fallbacks. Captures use the project theme
-and Studio fonts. The report is separate from native compiler coverage.
+and pinned Coss fonts. The report is separate from native compiler coverage.
+
+### Font comparison
+
+The browser loads Cal Sans variable (normal and italic) and Paper Mono
+from the upstream checkout. Roblox uses BuilderSans and RobotoMono, so
+glyph shapes, weight, wrapping and clipping can differ. The compiler maps
+small text sizes to measured native integer sizes at build time.
+Run `node tools/font-grid.mjs` and `node tools/font-grid.mjs --light` after
+building the place. Each run starts a disposable Studio session. It compares
+two strings at four weights against adjacent native sizes, including the
+label padding used by the selection renderer. `dist/font-grid` contains the
+screenshots and per-size pixel error, width error, ink ratio and vertical
+center offset. The console shows the unadjusted line-height conversion.
+Use `--reuse-native` only for local analysis with an unchanged fixture.
 
 Check `dist/coverage.json` for captured modes and detected CSS gaps. An empty
 mode list means the example has no compiler driver yet. Captures do not
@@ -581,7 +595,7 @@ other breakpoints are outside this subset. Set text styles on the text node.
    parameters. The build regenerates this ignored file before roblox-ts runs.
 4. Native components own layout and events. Bindings move the slider thumb
    and fill. Motion interpolates with the sampled CSS timing curves. Text
-   sizing uses BuilderSans metrics from the original gallery.
+   sizing uses the native BuilderSans conversion measured against Cal Sans.
 
 Run `npm run build` to regenerate styles and compile, or `npm run compile`
 after changing only behavior. A new upstream Coss variant or state needs

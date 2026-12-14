@@ -23,15 +23,19 @@ async function captureAssistant({
   slot,
 }) {
   const states = {};
-  async function snapshot() {
+  async function snapshot(footerOnly = false) {
     await settle(page);
     const view = await popup.evaluate(inspect);
     await attachIcons(popup, view);
     await resize(view.bounds[2] - 16);
     const small = await popup.evaluate(inspect);
     await resize(0);
-    geometry(view, small, view.bounds, small.bounds);
     const [header, panel, footer] = view.children;
+    // The reply body is sampled separately at each wrap interval below.
+    // Resizing it here can change the number of lines in the scroll area.
+    if (footerOnly)
+      geometry(footer, small.children[2], view.bounds, small.bounds);
+    else geometry(view, small, view.bounds, small.bounds);
     footer.partial = true;
     footer.y = 0;
     return { header, panel, footer, view, small };
@@ -117,7 +121,7 @@ async function captureAssistant({
     return window.delay / 1000;
   });
   await settle(page);
-  const ready = await snapshot();
+  const ready = await snapshot(true);
   states.replyFooter = ready.footer;
   const query = find(ready.footer, "span");
   query.commandAction = "submitted";

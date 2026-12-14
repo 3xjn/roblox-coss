@@ -158,7 +158,7 @@ for _, i in ids do
 				click(text(overlay(), name))
 			end
 			assert(count() == 10, "all chips " .. i)
-			assert(find(demo, "Control").AbsoluteSize.Y == 116, "chip wrap " .. find(demo, "Control").AbsoluteSize.Y)
+			assert(find(demo, "Control").AbsoluteSize.Y == (if i == 14 then 144 else 116), "chip wrap " .. find(demo, "Control").AbsoluteSize.Y)
 			close()
 			click(find(demo, "Remove"))
 			assert(count() == 9, "remove chip")
@@ -178,7 +178,7 @@ for _, i in ids do
 		fill(editor, if i == 10 then "united" elseif i == 17 then "london" else "ban")
 		if i == 17 then
 			assert(
-				initial == 338 and overlay().AbsoluteSize.X == 256,
+				initial == 359 and overlay().AbsoluteSize.X == 256,
 				"intrinsic width " .. initial .. " " .. overlay().AbsoluteSize.X
 			)
 			key(Enum.KeyCode.Return)

@@ -31,6 +31,7 @@ const dirs = ["ui", "particles", "hooks", "lib", "base-ui"].map(
 const paths = [
   ...dirs,
   "packages/ui/src/styles",
+  "packages/ui/src/fonts",
   "apps/ui/app/globals.css",
   "apps/ui/app/particles/particle-card.tsx",
   "apps/ui/lib/utils.ts",

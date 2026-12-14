@@ -157,14 +157,27 @@ fn main() {
     fs::write("src/components/generated/examples.tsx", template.unwrap()).unwrap();
 }
 
+// BuilderSans spans 1260 units per 1000 em. Compare adjacent integer
+// sizes with tools/font-grid.mjs. Adjust only where width and pixel error
+// both improve in both themes against the pinned Cal Sans face.
+fn text_size(s: &Value) -> f64 {
+    let px = s["size"].as_f64().unwrap();
+    let nominal = (px * 1.26 - 1.).round().max(1.);
+    if s["monospace"] == true {
+        return nominal;
+    }
+    match (px, s["weight"].as_u64().unwrap()) {
+        (12. | 13., _) | (11. | 20., 600 | 700) | (15. | 16., 700) => nominal + 1.,
+        _ => nominal,
+    }
+}
+
 fn style(code: &mut String, s: &Value, name: &str, slot: &str) {
     let bg = &s["bg"];
     let text = &s["text"];
     let stroke = &s["stroke"];
     let font = match s["weight"].as_u64().unwrap() {
         400 => "Regular",
-        // Keep measured tab widths and literal utility weights at the browser metrics.
-        500 if !matches!(slot, "utilities" | "tabsTab" | "inactive") => "SemiBold",
         500 => "Medium",
         600 => "SemiBold",
         700 => "Bold",
@@ -183,9 +196,7 @@ fn style(code: &mut String, s: &Value, name: &str, slot: &str) {
         alpha(bg)
     )
     .unwrap();
-    // BuilderSans hhea spans 1260 units per 1000 em. Studio's
-    // measured span is TextSize + 1 (see GalleryFonts in the demo).
-    let size = (s["size"].as_f64().unwrap() * 1.26 - 1.).round().max(1.);
+    let size = text_size(s);
     writeln!(code,"label: {{ TextColor3:{}, TextTransparency:{}, TextSize:{size}, FontFace:new Font('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.{font}) }},",color(text),alpha(text)).unwrap();
     writeln!(code,"stroke: {{ Color:{}, Transparency:{}, Thickness:{} }}, corner:{corner}, duration:{}, curve:{},",color(stroke),alpha(stroke),s["border"],s["durations"][0],curve(s["curve"].as_str().unwrap())).unwrap();
     for field in [

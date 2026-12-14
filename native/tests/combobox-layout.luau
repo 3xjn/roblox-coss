@@ -25,7 +25,10 @@ end
 local function render(dark, compact)
 	local items = {}
 	for _, id in { 9, 12, 14, 19, 20 } do
-		local pair = examples[id]
+		local pair
+		for _, entry in examples do
+			if entry[1] == "p-combobox-" .. id then pair = entry break end
+		end
 		assert(pair[1] == "p-combobox-" .. id)
 		local col = if id == 9 or id == 19 then 0 elseif id == 12 or id == 20 then 1 else 2
 		items["Demo" .. id] = e("Frame", {
@@ -60,7 +63,7 @@ for _, dark in { true, false } do
 		for i = 19, 20 do
 			local demo = gui["Demo" .. i]
 			local paul = get(demo, "Paul Smith")
-			local expected = if not compact then "Paul Smith" elseif i == 19 then "Paul …" else "Paul Smi…"
+			local expected = if not compact then "Paul Smith" elseif i == 19 then "Paul …" else "Paul Sm…"
 			assert(get(paul, "Name").Text == expected, "truncation " .. get(paul, "Name").Text)
 			assert(get(paul, "Remove").AbsolutePosition.X > get(paul, "Name").AbsolutePosition.X)
 		end

@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { readFileSync } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { app, globals, registry } from "./registry.mjs";
 
@@ -18,47 +18,36 @@ export function themeSheet() {
   return [docs.replace(token, () => base), shell, user].join("\n");
 }
 
+// Match packages/ui/src/fonts/index.ts in the pinned application. The
+// reference must not inherit platform font substitutions from the renderer.
 export async function fonts() {
-  // Use Studio's installed faces for text-dependent browser measurements.
-  let fontDir = process.env.ROBLOX_FONT_DIR;
-  if (!fontDir && process.env.LOCALAPPDATA) {
-    const versions = resolve(process.env.LOCALAPPDATA, "Roblox/Versions");
-    for (const version of await readdir(versions)) {
-      const path = resolve(versions, version, "content/fonts");
-      if (
-        (await readdir(path).catch(() => [])).includes("BuilderSans-Medium.otf")
-      ) {
-        fontDir = path;
-        break;
-      }
-    }
-  }
-  if (!fontDir)
-    throw Error("Set ROBLOX_FONT_DIR to Studio's content/fonts directory");
-  let faces = "";
-  for (const [weight, name] of [
-    [400, "Regular"],
-    [500, "Medium"],
-    [700, "Bold"],
-  ]) {
-    const bytes = await readFile(
-      resolve(fontDir, "BuilderSans-" + name + ".otf"),
-    );
-    faces +=
-      "@font-face{font-family:BuilderSans;font-weight:" +
-      weight +
-      ";src:url(data:font/otf;base64," +
-      bytes.toString("base64") +
-      ")}";
-  }
-
-  const mono = await readFile(resolve(fontDir, "RobotoMono-Regular.ttf"));
-  faces +=
-    "@font-face{font-family:RobotoMono;font-weight:400;src:url(data:font/ttf;base64," +
-    mono.toString("base64") +
-    ")}";
-  return faces;
+  const root = resolve(app, "../../packages/ui/src/fonts");
+  const faces = await Promise.all(
+    [
+      ["CalSans", "CalSansVF", "400 700", "normal"],
+      ["CalSans", "CalSansVF-Italic", "400 700", "italic"],
+      ["PaperMono", "PaperMono-Regular", "400", "normal"],
+    ].map(async ([family, file, weight, style]) => {
+      const data = await readFile(resolve(root, file + ".woff2"));
+      if (data.toString("ascii", 0, 4) !== "wOF2")
+        throw Error("Invalid upstream font " + file);
+      return (
+        "@font-face{font-family:" +
+        family +
+        ";font-weight:" +
+        weight +
+        ";font-style:" +
+        style +
+        ";src:url(data:font/woff2;base64," +
+        data.toString("base64") +
+        ") format('woff2')}"
+      );
+    }),
+  );
+  return faces.join("");
 }
+export const typography =
+  "html{--font-sans:CalSans;--font-mono:PaperMono,monospace;font-family:var(--font-sans)}";
 
 export async function browserBundle(all, render) {
   const bundle = await build({
@@ -101,7 +90,8 @@ export function documentHTML(mode, faces, css) {
     '"><style>' +
     faces +
     css +
-    "html{--font-sans:BuilderSans;--font-mono:RobotoMono,monospace;font-family:BuilderSans;background:var(--background);color:var(--foreground)}</style><main></main></html>"
+    typography +
+    "html{background:var(--background);color:var(--foreground)}</style><main></main></html>"
   );
 }
 

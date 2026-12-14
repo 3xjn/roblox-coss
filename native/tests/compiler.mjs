@@ -6,6 +6,68 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { tipSpec } from "../tools/tips.mjs";
 import { revision } from "../tools/registry.mjs";
+import { chromium } from "playwright-core";
+import { documentHTML, fonts } from "../tools/browser.mjs";
+
+test("browser references load the pinned Coss variable face, italic and mono", async () => {
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL ?? "chrome",
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(documentHTML("dark", await fonts(), ""));
+    const result = await page.evaluate(async () => {
+      const family = getComputedStyle(document.body).fontFamily;
+      const mono = getComputedStyle(document.body)
+        .getPropertyValue("--font-mono")
+        .split(",")[0];
+      return Promise.all(
+        ["600 14px " + family, "italic 500 14px " + family, "14px " + mono].map(
+          async (font) =>
+            (await document.fonts.load(font, "Calendar 123")).map((face) => [
+              face.family,
+              face.style,
+              face.weight,
+              face.status,
+            ]),
+        ),
+      );
+    });
+    assert.deepEqual(result, [
+      [["CalSans", "normal", "400 700", "loaded"]],
+      [["CalSans", "italic", "400 700", "loaded"]],
+      [["PaperMono", "normal", "400", "loaded"]],
+    ]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("compact timezone lists preserve multiline options and original values", () => {
+  for (const [file, ids] of [
+    ["selects", ["p-select-13"]],
+    ["combobox", ["p-combobox-16", "p-combobox-17"]],
+  ]) {
+    const data = JSON.parse(readFileSync("dist/" + file + ".json"));
+    for (const [mode, groups] of Object.entries(data))
+      for (const id of ids) {
+        const g = groups[id];
+        const rows = g.panel.style.wrappedRows ?? [];
+        assert.equal(rows.length, mode.endsWith("compact") ? 1 : 0);
+        for (const { index, height, lines } of rows) {
+          assert.equal(height, 56);
+          assert.deepEqual(lines, [
+            "(GMT-6) America/North Dakota/New",
+            "Salem",
+          ]);
+          assert.equal(
+            lines.join(" "),
+            g.zones?.[index] ?? g.spec.zones[index][0],
+          );
+        }
+      }
+  }
+});
 
 test("pinned tooltip props override the UI and Base UI defaults", () => {
   assert.equal(tipSpec("p-toolbar-1").gap, 8);
@@ -417,7 +479,7 @@ test("all upstream combobox examples compile with ordered selections and measure
       if (chips) {
         assert.equal(
           g.normal.style.wrapHeight,
-          mode.endsWith("compact") ? 164 : 116,
+          mode.endsWith("compact") ? 164 : i === 14 ? 144 : 116,
         );
         let x =
             spec.padding +
@@ -713,7 +775,7 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
     for (const [i, [w, h, height, fade]] of [
       [0, 1240, 256, 0],
       [2896, 0, 114, 0],
-      [400, 488, 320, 0],
+      [400, 512, 320, 0],
       [0, 1240, 256, 24],
       [2896, 0, 124, 0],
     ].entries()) {
@@ -732,7 +794,7 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
         const body = view.children[0].children[0];
         if (!w) assert.equal(body.children[1].children.length, 50);
         else if (!h) assert.equal(body.children.length, 20);
-        else assert.equal(body.text.split("\n").length, 19);
+        else assert.equal(body.text.split("\n").length, 20);
       }
     }
     for (const num of [1, 2, 3, 5, 6, 7]) {
@@ -753,9 +815,11 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
         container.table.minimum,
         selectable
           ? compact
-            ? 449
-            : 440
-          : (compact ? 421 : 414) + Number(num === 1),
+            ? 467
+            : 458
+          : compact
+            ? 439 + Number(num === 1)
+            : 432,
       );
       const table = container.children[0];
       const body = table.children.find((n) => n.slot === "table-body");
@@ -1613,7 +1677,7 @@ test("project cards measure responsive form layouts and all framework choices", 
     );
     assert.equal(
       frame.children[0].children[1].text,
-      "Deploy your new project in one-\nclick.",
+      "Deploy your new project in\none-click.",
     );
     assert.deepEqual(
       frame.style.bg,
@@ -1679,7 +1743,7 @@ test("field examples preserve dynamic branches and upstream timing", () => {
       assert.equal(parts.find((n) => n.style.editor).style.editor.value, "");
     }
     const composer = groups["p-group-12"];
-    assert.equal(composer.maxWidth, mode.endsWith("compact") ? 268 : 238);
+    assert.equal(composer.maxWidth, mode.endsWith("compact") ? 290 : 260);
     assert.equal(
       flat(composer.views[0]).find((n) => n.tip).tip.text,
       "Voice Mode",

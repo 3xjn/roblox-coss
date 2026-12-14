@@ -8,6 +8,7 @@ import { captureRoutes } from "./routes.mjs";
 import { captureJoined } from "./joined.mjs";
 import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
+import { captureFlights } from "./flights.mjs";
 import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
 import { captureSliders } from "./sliders.mjs";
@@ -168,8 +169,26 @@ export function inspect(el) {
       )
         unsupported.push(pseudo + " decoration");
     }
-    if (c.textDecorationLine !== "none")
+    if (c.textDecorationLine !== "none") {
       unsupported.push("text-decoration-line");
+      if (c.textDecorationLine === "line-through")
+        style.strikeColor = rgba(c.textDecorationColor);
+    }
+    if (node.matches("td [aria-hidden=true]:empty") && c.display === "flex") {
+      const dot = getComputedStyle(node, "::before"),
+        dash = getComputedStyle(node, "::after");
+      if (dash.borderTopStyle === "dashed" && dot.borderTopStyle === "solid") {
+        style.connector = {
+          diameter: parseFloat(dot.width),
+          border: parseFloat(dot.borderTopWidth),
+          reverse: Number(dot.order) > Number(dash.order),
+          length: parseFloat(dash.width),
+          thickness: parseFloat(dash.borderTopWidth),
+          dot: rgba(dot.borderTopColor),
+          dash: rgba(dash.borderTopColor),
+        };
+      }
+    }
     function measuredText(parts) {
       const range = document.createRange();
       let previous;
@@ -890,6 +909,13 @@ export async function particles(browser, faces, inventory) {
     inspect,
     attachIcons,
   );
+  const flights = await captureFlights(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const gauges = await captureGauges(browser, faces, inventory, inspect);
   const sliders = await captureSliders(
     browser,
@@ -988,6 +1014,7 @@ export async function particles(browser, faces, inventory) {
         completions[key][name] ||
         selects[key][name] ||
         commands[key][name] ||
+        flights[key][name] ||
         content[key][name] ||
         gauges[key][name] ||
         sliders[key][name] ||
@@ -1051,6 +1078,15 @@ export async function particles(browser, faces, inventory) {
           );
         gaps.add(
           "command / backdrop blur, transition, native text, scrollbar and Unicode search",
+        );
+      } else if (flights[key][name]) {
+        const f = flights[key][name];
+        visit(f.view);
+        f.footer.forEach(visit);
+        f.records.forEach(visit);
+        for (const n of Object.values(f.select).flat()) if (n?.style) visit(n);
+        gaps.add(
+          "table / dash phase, strike position, multi-sort, focus, fractional borders, native scrolling, checkbox transitions and overflow on narrow footers",
         );
       } else if (content[key][name]) {
         content[key][name].forEach(visit);

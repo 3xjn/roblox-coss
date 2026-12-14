@@ -23,6 +23,7 @@ local examples = if content
 	elseif groups then selections.groupExamples
 	elseif binary then selections.binaryExamples
 	elseif accordion then selections.accordionExamples
+	elseif flights then require(r.Coss.generated.joined).flightExamples
 	elseif routes then require(r.Coss.generated.joined).routeExamples
 	elseif joined then require(r.Coss.generated.joined).joinedExamples
 	elseif numbers then require(r.Coss.generated.fields).quantityExamples

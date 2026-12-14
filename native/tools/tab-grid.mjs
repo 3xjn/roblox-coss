@@ -34,20 +34,23 @@ const joined = ["joined", "menus", "breadcrumbs", "breadcrumb-wrap"].includes(
 );
 const numbers = process.argv[3] === "numbers";
 const otp = process.argv[3] === "otp";
-const routes = process.argv[3] === "routes";
-const fields = [
-  "routes",
-  "joined",
-  "menus",
-  "breadcrumbs",
-  "breadcrumb-wrap",
-  "numbers",
-  "otp",
-  "fields",
-  "inputs",
-  "textareas",
-  "input-groups",
-].includes(process.argv[3]);
+const flights = ["flights", "flight-card"].includes(process.argv[3]);
+const routes = flights || process.argv[3] === "routes";
+const fields =
+  flights ||
+  [
+    "routes",
+    "joined",
+    "menus",
+    "breadcrumbs",
+    "breadcrumb-wrap",
+    "numbers",
+    "otp",
+    "fields",
+    "inputs",
+    "textareas",
+    "input-groups",
+  ].includes(process.argv[3]);
 const names = Object.keys(
   content ??
     checks ??
@@ -59,7 +62,9 @@ const names = Object.keys(
           ? JSON.parse(
               readFileSync(
                 routes
-                  ? "dist/routes.json"
+                  ? flights
+                    ? "dist/flights.json"
+                    : "dist/routes.json"
                   : joined
                     ? "dist/joined.json"
                     : numbers
@@ -96,6 +101,8 @@ const names = Object.keys(
             ? {
                 fields: /^p-field(set)?-/,
                 otp: /^p-otp-field-/,
+                flights: /^p-table-4$/,
+                "flight-card": /^p-table-8$/,
                 routes: /^p-(navigation|pagination)-/,
                 joined: /^p-group-/,
                 breadcrumbs: /^p-breadcrumb-/,
@@ -165,6 +172,8 @@ const cells = folds
 const ids = cells.map((c) => c.key);
 // Width, height, columns and output directory for each Studio capture.
 const grids = {
+  flights: [984, 600, 1, "flight-grid"],
+  "flight-card": [984, 600, 1, "flight-card-grid"],
   folds: [360, 200, 2, "fold-grid"],
   alerts: [320, 180, 4, "alert-grid"],
   frames: [400, 310, 3, "frame-grid"],
@@ -206,7 +215,7 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -228,7 +237,7 @@ console.log(
 const { code, css } = await browserBundle(
   names,
   `
-const examples=${JSON.stringify(cells)}.map(({name,key})=>{const Demo=items[name];return <div key={key}><Demo {...${JSON.stringify(routes ? previewProps() : {})}}/></div>});
+const examples=${JSON.stringify(cells)}.map(({name,key})=>{const Demo=items[name];return <div key={key}><Demo {...${JSON.stringify(routes && !flights ? previewProps() : {})}}/></div>});
 createRoot(document.querySelector("main")).render(examples);`,
 );
 const browser = await chromium.launch({

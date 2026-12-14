@@ -1,5 +1,5 @@
 import React from "@rbxts/react";
-import { Rule, colors, Decor } from "./Selection";
+import { Rule, colors, Decor, label } from "./Selection";
 import { full } from "./shared";
 
 type Props = { name: string; s: Rule };
@@ -17,10 +17,40 @@ export function TableViewport({
   children,
 }: React.PropsWithChildren<Props & { count: number }>) {
   const minimum = s.tableMin!;
-  const [selection, set] = React.useBinding(0);
+  const flight = React.useContext(Flight);
+  const [selected, set] = React.useBinding(0);
+  const page = flight?.records;
+  const selection = React.useMemo(
+    () =>
+      page
+        ? selected.map((bits) => {
+            let visible = 0;
+            page.forEach((id, i) => {
+              if (bit32.btest(bits, 2 ** id))
+                visible = bit32.bor(visible, 2 ** i);
+            });
+            return visible;
+          })
+        : selected,
+    [page, selected],
+  );
   const all = 2 ** count - 1;
   function toggle(index: number) {
-    const old = selection.getValue();
+    const old = selected.getValue();
+    if (page) {
+      if (index !== 0) {
+        set(bit32.bxor(old, 2 ** page[index - 1]));
+        return;
+      }
+      let mask = 0;
+      for (const id of page) mask = bit32.bor(mask, 2 ** id);
+      set(
+        bit32.band(mask, old) === mask
+          ? bit32.band(old, bit32.bnot(mask))
+          : bit32.bor(old, mask),
+      );
+      return;
+    }
     set(
       index === 0 ? (old === all ? 0 : all) : bit32.bxor(old, 2 ** (index - 1)),
     );
@@ -130,6 +160,108 @@ export function TableCheck({
           {mixed}
         </frame>
       )}
+    </textbutton>
+  );
+}
+
+interface FlightState {
+  records: number[];
+  sortBy: (column: number) => void;
+  page: number;
+  pages: number;
+  update: (page: number) => void;
+}
+const Flight = React.createContext<FlightState | undefined>(undefined);
+
+export function FlightGrid({
+  order,
+  s,
+  initial,
+  orders,
+  count,
+  render,
+}: {
+  order?: number;
+  s: Rule;
+  initial: number;
+  orders: number[][];
+  count: number;
+  render: (
+    page: number,
+    update: (page: number) => void,
+    sort: number,
+    records: number[],
+  ) => React.ReactNode;
+}) {
+  const [state, set] = React.useState({ page: 0, sort: initial });
+  const { page, sort } = state;
+  const pages = orders[sort].size() / count;
+  const records = new Array<number>();
+  for (let j = 0; j < count; j++) records.push(orders[sort][page * count + j]);
+  function update(targetPage: number) {
+    if (targetPage >= 0 && targetPage < pages) set({ page: targetPage, sort });
+  }
+  function sortBy(column: number) {
+    set({ page: 0, sort: sort === column * 2 ? column * 2 + 1 : column * 2 });
+  }
+  return (
+    <Flight.Provider value={{ records, page, pages, update, sortBy }}>
+      <frame key="Flights" LayoutOrder={order} Size={s.size} {...colors(s)}>
+        <Decor s={s} />
+        {render(page, update, sort, records)}
+      </frame>
+    </Flight.Provider>
+  );
+}
+
+export function SortHeading({
+  column,
+  s,
+  children,
+}: React.PropsWithChildren<{ column: number; s: Rule }>) {
+  const flight = React.useContext(Flight)!;
+  return (
+    <textbutton
+      key={"Sort" + s.text}
+      {...colors(s)}
+      {...label(s)}
+      Position={s.pos}
+      Size={s.size}
+      TextXAlignment={Enum.TextXAlignment.Left}
+      AutoButtonColor={false}
+      Event={{ Activated: () => flight.sortBy(column) }}
+    >
+      {children}
+    </textbutton>
+  );
+}
+
+export function PageStep({
+  s,
+  step,
+  children,
+}: React.PropsWithChildren<Props & { step: number }>) {
+  const { page, update, pages } = React.useContext(Flight)!;
+  const [over, hover] = React.useBinding(false);
+  const targetPage = page + step;
+  const enabled = targetPage >= 0 && targetPage < pages;
+  return (
+    <textbutton
+      key={step === 1 ? "Next" : "Previous"}
+      {...colors(s, enabled ? over : undefined)}
+      Text=""
+      Position={s.pos}
+      Size={s.size}
+      Interactable={enabled}
+      AutoButtonColor={false}
+      Event={{
+        Activated: () => update(targetPage),
+        MouseEnter: () => hover(true),
+        MouseLeave: () => hover(false),
+      }}
+    >
+      <Decor s={s} />
+      {children}
     </textbutton>
   );
 }

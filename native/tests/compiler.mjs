@@ -6,6 +6,63 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("flight tables preserve all pages and both orders of each column", () => {
+  const data = JSON.parse(readFileSync("dist/flights.json"));
+  for (const mode of ["lightcompact", "darkcompact", "lightwide", "darkwide"]) {
+    for (const name of ["p-table-4", "p-table-8"]) {
+      const { records, select, footer, orders, initial } = data[mode][name];
+      assert.equal(initial, 2);
+      assert.equal(footer.length, 3);
+      assert.deepEqual(
+        select.rows.map((n) => n.label),
+        ["1-10", "11-20", "21-30"],
+      );
+      const codes = records.map((r) => r.children[0].children[0].text);
+      assert.equal(new Set(codes).size, 30);
+      const times = records.map((r) => r.children[1].children[0]);
+      const cancelled = times.find((t) => t.style.strikeColor);
+      assert.equal(cancelled.children[0].style.opacity, 0.5);
+      assert.deepEqual(
+        cancelled.children[0].children[0].style.bg,
+        cancelled.style.strikeColor,
+      );
+      for (const t of times) {
+        const [, left, , right] = t.children;
+        assert.equal(left.children[0].x[1], 0);
+        assert.equal(
+          right.children[0].x[1],
+          right.style.width - right.style.connector.diameter,
+        );
+        assert.ok(left.children.length > 1 && right.children.length > 1);
+      }
+      const indices = Array.from({ length: 30 }, (_, i) => i);
+      assert.deepEqual(orders[initial], indices);
+      for (const order of orders)
+        assert.deepEqual(
+          [...order].sort((a, b) => a - b),
+          indices,
+        );
+      assert.deepEqual(
+        orders.map((order) => codes[order[0]]),
+        [
+          "AA1234",
+          "4U9012",
+          "WN4567",
+          "TP9012",
+          "NK8901",
+          "YX5678",
+          "FX0123",
+          "AA1234",
+          "AA1234",
+          "SW3456",
+          "LX7890",
+          "VS3456",
+        ],
+      );
+    }
+  }
+});
+
 test("all upstream combobox examples compile with ordered selections and measured wrapping", () => {
   const data = JSON.parse(readFileSync("dist/combobox.json"));
   const registry = JSON.parse(readFileSync("dist/registry.json"));

@@ -1,6 +1,7 @@
 mod autocomplete;
 mod binary;
 mod commands;
+mod flights;
 mod selects;
 mod sliders;
 use super::{alpha, color, curve};
@@ -303,6 +304,26 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some(column) = n.get("sortColumn") {
+            let slot = self.slot(&nodes, &[]);
+            write!(
+                self.jsx,
+                "<SortHeading column={{{column}}} s={{p[{slot}][0]}}>"
+            )
+            .unwrap();
+            for (direction, icon) in n["arrows"].as_array().unwrap().iter().enumerate() {
+                write!(
+                    self.jsx,
+                    "{{sort==={}&&",
+                    column.as_u64().unwrap() * 2 + direction as u64
+                )
+                .unwrap();
+                self.node(vec![icon], vec![], &[], false);
+                self.jsx.push('}');
+            }
+            self.jsx.push_str("</SortHeading>");
+            return;
+        }
         if let Some(index) = n.get("tableCheck") {
             let slot = self.slot(&nodes, &[]);
             write!(
@@ -523,14 +544,17 @@ impl Sheet {
             return;
         }
         let button = n["role"] == "tab" || n["choice"] == true || n.get("route").is_some();
-        let hot: Vec<_> = if button || n.get("joinButton").is_some() || n.get("joinItem").is_some()
-        {
+        let hot: Vec<_> = if n.get("step").is_some() {
+            nodes.iter().map(|x| x.get("hover").unwrap_or(x)).collect()
+        } else if button || n.get("joinButton").is_some() || n.get("joinItem").is_some() {
             nodes.iter().map(|n| &n["hover"]).collect()
         } else {
             hover
         };
         let id = self.slot(&nodes, &hot);
-        let kind = if n.get("table").is_some() {
+        let kind = if n.get("step").is_some() {
+            "PageStep"
+        } else if n.get("table").is_some() {
             "TableViewport"
         } else if n.get("tableRow").is_some() {
             "TableBand"
@@ -567,6 +591,9 @@ impl Sheet {
         };
         let mut name = n["slot"].as_str().unwrap().to_owned();
         let mut extra = String::new();
+        if let Some(step) = n.get("step") {
+            write!(extra, " step={{{step}}}").unwrap();
+        }
         if let Some(m) = n.get("table") {
             write!(extra, " count={{{}}}", m["count"]).unwrap();
         }
@@ -671,6 +698,9 @@ impl Sheet {
                     false,
                 );
             }
+        }
+        if let Some(position) = n.get("flightIndex") {
+            write!(self.jsx, "{{cells(records[{position}])}}").unwrap();
         }
         // React Lua treats one child and a children array as different subtrees.
         // Keep the editor in an array when its conditional addon disappears.
@@ -1057,9 +1087,11 @@ pub fn compile(particles: &Value) {
         serde_json::from_str(&fs::read_to_string("dist/joined.json").unwrap()).unwrap();
     let routes: Value =
         serde_json::from_str(&fs::read_to_string("dist/routes.json").unwrap()).unwrap();
+    let flights: Value =
+        serde_json::from_str(&fs::read_to_string("dist/flights.json").unwrap()).unwrap();
     let mut joined_common = None;
     let mut layouts = [None, None];
-    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Selection,Target,Indicator} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
+    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Selection,Target,Indicator} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {TableViewport,TableBand,TableCheck,FlightGrid,SortHeading,PageStep} from '../TableParts';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
@@ -1190,7 +1222,8 @@ pub fn compile(particles: &Value) {
         sheet.joined(&joined[mode]);
         // Responsive utilities can remove a child entirely. Share JSX
         // between themes, but preserve the distinct breakpoint trees.
-        let tree = sheet.routes(&routes[mode]);
+        let mut tree = sheet.routes(&routes[mode]);
+        tree.extend(sheet.flights(&flights[mode]));
         let current = &mut layouts[usize::from(mode.ends_with("compact"))];
         assert_eq!(current.get_or_insert_with(|| tree.clone()), &tree);
         emit_sheet(
@@ -1207,12 +1240,24 @@ pub fn compile(particles: &Value) {
     };
     assert_eq!(wide.len(), compact.len());
     let mut list = vec![];
+    let mut flight_list = vec![];
     let body = joined_common.as_mut().unwrap();
     for ((id, name, desktop), (key, _, phone)) in wide.into_iter().zip(compact) {
         assert_eq!(id, key);
         writeln!(body,"export function {name}({{order}}:{{order?:number}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return mode==='lightcompact'||mode==='darkcompact'?({phone}):({desktop});}}").unwrap();
-        list.push(format!("[{id:?},{name}]"));
+        let target = if id.starts_with("p-table-") {
+            &mut flight_list
+        } else {
+            &mut list
+        };
+        target.push(format!("[{id:?},{name}]"));
     }
+    writeln!(
+        body,
+        "export const flightExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",
+        flight_list.join(",")
+    )
+    .unwrap();
     writeln!(
         body,
         "export const routeExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",

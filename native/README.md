@@ -229,13 +229,23 @@ verifies chevron rotation. Both renderers use Studio's Roboto Mono for
 `font-mono`. Native glyphs, shadows and widths below the first breakpoint
 remain fidelity gaps.
 
-The Data and Content galleries include the six project tables from upstream
+The Data and Examples → Tables galleries include the six project tables from upstream
 (`p-table-1`, `2`, `3`, `5`, `6`, `7`). Column widths are compiled from the
 browser at intrinsic and expanded widths. A native horizontal viewport
 preserves the intrinsic width in narrow containers. The two selectable
 examples use one binding per table for row and header state. The separate
-custom Table API retains sorting. The two flight tables still need sorting,
-selection and pagination support in the compiler.
+custom Table API retains sorting.
+
+The flight tables (`p-table-4` and `p-table-8`) compile all 30 records, both
+sort directions for each of six columns, and three pages from the upstream
+demos. The native adapter keeps selection by record across sorts and pages.
+Select-all applies to the visible page. Sort permutations are specific to
+the demo data. Multi-sort, dash spacing, strike placement and narrow footer
+overflow remain gaps. Run
+`stud exec -p dist/native.rbxlx --play --timeout 115s tests/flights.luau`
+for interaction and pointer timing checks. Compare captures with
+`node tools/tab-grid.mjs darkwide flights` and
+`node tools/tab-grid.mjs lightcompact flight-card`.
 
 Run `stud exec -p dist/native.rbxlx --play --timeout 115s tests/tables.luau`
 to check hover, selection, resizing, overflow and virtual pointer frame times.

@@ -8,7 +8,7 @@ const rows = (n) => sections(n).flatMap((s) => s.children);
 
 // Card tables paint adjacent cell backgrounds and outside edges as one band.
 // Lower the uniform paint to the row so fractional column widths cannot leave seams.
-function band(row) {
+export function band(row) {
   const first = row.children[0].style,
     last = row.children.at(-1).style;
   if (!first.bg[3]) return;
@@ -49,9 +49,11 @@ export async function tableLayouts(page, root, read, inspect, attachIcons) {
     throw Error("Unsupported table sizing");
   view.style.minContainer = 180;
   container.table = { minimum, count: body.children.length };
+  const paged = !!find(view, "pagination");
   for (const w of [180, Math.round((1536 + minimum) / 2)]) {
     const test = await read(w);
     function verify(n, t, width) {
+      if (paged && n.slot.endsWith("footer")) return;
       const size = n.w[0] * width + n.w[1];
       if (
         Math.abs(t.bounds[2] - size) > 1.1 ||
@@ -118,7 +120,7 @@ export async function tableLayouts(page, root, read, inspect, attachIcons) {
     for (const c of row.children) {
       c.children = c.children.filter((n) => n.tag !== "input");
       const copy = c.children.find((n) => n.tag === "div" && n.text);
-      if (copy) {
+      if (copy && !paged) {
         c.text = copy.text;
         c.style.textAlign = copy.style.textAlign;
         c.style.weight = copy.style.weight;

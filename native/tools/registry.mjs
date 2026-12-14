@@ -27,15 +27,41 @@ function git(...args) {
 // Expressions, render props and event handlers need behavior lowering.
 // Only accept uncontrolled, single-editor trees. The native adapter handles
 // label association, but cannot provide a browser file picker or JS callbacks.
-function singleEditor(ast) {
+function editorPlan(ast, id) {
+  if (!/^p-(input|input-group|textarea|field|fieldset)-\d+$/.test(id)) return;
+  // Dynamic examples have dedicated state adapters checked by the browser driver.
+  if (["p-input-18", "p-input-group-24", "p-textarea-11"].includes(id))
+    return "counter";
+  if (id === "p-input-group-22") return "clear";
   let count = 0;
   const unsupported = ts.forEachChild(ast, function visit(node) {
     if (ts.isCallExpression(node) && node.expression.getText(ast) !== "useId")
       return true;
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const name = node.tagName.getText(ast);
-      if (["Input", "Textarea"].includes(name)) count++;
-      else if (!["div", "span", "Label"].includes(name)) return true;
+      if (["Input", "Textarea", "InputGroupInput"].includes(name)) count++;
+      else if (
+        ![
+          "div",
+          "span",
+          "Label",
+          "Field",
+          "FieldLabel",
+          "FieldDescription",
+          "Fieldset",
+          "FieldsetLegend",
+          "InputGroup",
+          "InputGroupText",
+          "InputGroupAddon",
+          "Group",
+          "Spinner",
+          "Kbd",
+          "Badge",
+          "Button",
+        ].includes(name) &&
+        !name.endsWith("Icon")
+      )
+        return true;
       for (const attr of node.attributes.properties) {
         if (!ts.isJsxAttribute(attr)) return true;
         const key = attr.name.getText(ast);
@@ -49,7 +75,9 @@ function singleEditor(ast) {
     }
     return ts.forEachChild(node, visit);
   });
-  return (count === 1 && !unsupported) || undefined;
+  if (unsupported) return;
+  if (count === 1) return "plain";
+  if (count === 2 && id === "p-fieldset-1") return "fieldset";
 }
 
 function literalControl(ast) {
@@ -149,7 +177,7 @@ export function source() {
       .map((n) => n.moduleSpecifier.text);
     inventory.examples[name] = {
       literalControl: literalControl(ast),
-      singleEditor: singleEditor(ast),
+      editorPlan: editorPlan(ast, name),
       components: deps
         .filter((d) => d.startsWith("@/registry/default/ui/"))
         .map((d) => d.split("/").at(-1)),

@@ -1,3 +1,7 @@
+import {
+  Input1 as Input,
+  Textarea1 as Textarea,
+} from "../components/generated/fields";
 import React from "@rbxts/react";
 import { createRoot } from "@rbxts/react-roblox";
 import {
@@ -20,8 +24,6 @@ import {
   Accordion1 as Accordion,
   Checkbox1 as Checkbox,
   Switch1 as Switch,
-  Input1 as Input,
-  Textarea1 as Textarea,
   Tabs1 as Tabs,
 } from "../components/generated/selections";
 function Caption({ text, order }: { text: string; order: number }) {

@@ -23,7 +23,9 @@ const groups = replay || process.argv[3] === "groups";
 const radios = process.argv[3] === "radios";
 const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
-const fields = process.argv[3] === "fields";
+const fields = ["fields", "inputs", "textareas", "input-groups"].includes(
+  process.argv[3],
+);
 const names = Object.keys(
   content ??
     checks ??
@@ -52,16 +54,22 @@ const names = Object.keys(
           ? /^p-slider-\d+$/.test(n) &&
             Number(n.split("-").at(-1)) <= 16 ===
               (process.argv[3] === "sliders")
-          : checks ||
-            radios ||
-            binary ||
-            fields ||
-            (groups
-              ? /^p-toggle-group-\d+$/
-              : accordion
-                ? /^p-accordion-\d+$/
-                : /^p-tabs-\d+$/
-            ).test(n),
+          : fields
+            ? {
+                fields: /^p-field(set)?-/,
+                inputs: /^p-input-\d/,
+                textareas: /^p-textarea-/,
+                "input-groups": /^p-input-group-/,
+              }[process.argv[3]].test(n)
+            : checks ||
+              radios ||
+              binary ||
+              (groups
+                ? /^p-toggle-group-\d+$/
+                : accordion
+                  ? /^p-accordion-\d+$/
+                  : /^p-tabs-\d+$/
+              ).test(n),
   )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 const captures = replay
@@ -126,7 +134,10 @@ const grids = {
   groups: [160, 134, 3, "group-grid"],
   binary: [320, 134, 4, "binary-grid"],
   accordion: [390, 330, 2, "accordion-grid"],
-  fields: [280, 130, 4, "field-grid"],
+  fields: [280, 300, 4, "field-grid"],
+  inputs: [280, 130, 4, "input-grid"],
+  textareas: [280, 130, 4, "textarea-grid"],
+  "input-groups": [280, 130, 4, "input-group-grid"],
 };
 const gridName = process.argv[3] ?? "tabs";
 if (!Object.hasOwn(grids, gridName)) throw Error("Unknown grid " + gridName);
@@ -204,7 +215,7 @@ try {
               : accordion
                 ? "[data-slot=accordion]"
                 : fields
-                  ? "main input,main textarea"
+                  ? "main>div"
                   : "[data-slot=tab-indicator]",
     ],
   );

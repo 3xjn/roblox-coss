@@ -737,20 +737,44 @@ test("accordion replay captures every reachable state and action in all four mod
   }
 });
 
-test("native field views follow the single-editor source and capture focus rings", () => {
+test("native field views follow the upstream editor plans and capture focus rings", () => {
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
-  const names = Object.keys(inventory).filter((n) => inventory[n].singleEditor);
-  assert.equal(names.length, 20);
-  assert.ok(!names.includes("p-input-5") && !names.includes("p-input-18"));
+  const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
+  assert.equal(names.length, 47);
+  assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
     assert.deepEqual(Object.keys(mode), names);
-    for (const { views } of Object.values(mode)) {
+    for (const { views, plan, count, limit } of Object.values(mode)) {
       const flatten = (n) => [n, ...n.children.flatMap(flatten)];
       const inputs = flatten(views[0]).filter((n) => n.style.editor);
-      assert.equal(inputs.length, 1);
-      assert.equal(views.length, 2);
+      assert.equal(inputs.length, count);
+      assert.equal(count, plan === "fieldset" ? 2 : 1);
+      assert.equal(
+        views.length,
+        plan === "counter"
+          ? limit === 280
+            ? 6
+            : 4
+          : plan === "clear"
+            ? 4
+            : count + 1,
+      );
+      for (const view of views) {
+        const nodes = flatten(view);
+        assert.ok(!nodes.some((n) => n.style.display === "contents"));
+        assert.deepEqual(
+          nodes.filter((n) => n.style.editor).map((n) => n.editorIndex),
+          Array.from({ length: count }, (_, i) => i),
+        );
+        if (plan === "counter")
+          assert.equal(nodes.filter((n) => n.counter).length, 1);
+      }
+      if (plan === "clear") {
+        assert.ok(flatten(views[0]).some((n) => n.fieldAction === "clear"));
+        assert.ok(!flatten(views[2]).some((n) => n.fieldAction));
+      }
       assert.ok(!flatten(views[0]).some((n) => n.style.ring));
       assert.equal(
         flatten(views[1]).some((n) => n.style.ring),

@@ -151,7 +151,11 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(angle) = s.get("nativeRotation") {
         write!(out, "rotation:{angle},").unwrap();
     }
-    if let Some(p) = n.get("actionPaint") {
+    if let Some(p) = n.get("actionPaint").or_else(|| {
+        n.get("press")
+            .filter(|_| n.get("fieldAction").is_some())
+            .map(|_| n)
+    }) {
         write!(
             out,
             "pressFade:{},",
@@ -272,15 +276,20 @@ impl Sheet {
             writeln!(self.jsx, "<FoldArrow s={{p[{id}][i]}}/>").unwrap();
             return;
         }
-        if n.get("actionPaint").is_some() {
-            let hot: Vec<_> = nodes.iter().map(|n| &n["actionPaint"]["hover"]).collect();
+        if n.get("actionPaint").is_some() || n.get("fieldAction").is_some() {
+            let hot: Vec<_> = nodes
+                .iter()
+                .map(|n| &n.get("actionPaint").unwrap_or(n)["hover"])
+                .collect();
             let id = self.slot(&nodes, &hot);
-            writeln!(
-                self.jsx,
-                "<DisplayButton trigger={{{}}} s={{p[{id}][i]}}>",
-                n["slot"] == "collapsible-trigger"
-            )
-            .unwrap();
+            let (kind, props) = match n["fieldAction"].as_str() {
+                Some(action) => ("FieldAction", format!("action={action:?}")),
+                None => (
+                    "DisplayButton",
+                    format!("trigger={{{}}}", n["slot"] == "collapsible-trigger"),
+                ),
+            };
+            writeln!(self.jsx, "<{kind} {props} s={{p[{id}][i]}}>").unwrap();
             for j in 0..n["children"].as_array().unwrap().len() {
                 self.node(
                     nodes.iter().map(|n| &n["children"][j]).collect(),
@@ -289,7 +298,7 @@ impl Sheet {
                     false,
                 );
             }
-            self.jsx.push_str("</DisplayButton>\n");
+            writeln!(self.jsx, "</{kind}>").unwrap();
             return;
         }
         if let Some(spec) = n.get("gauge") {
@@ -387,7 +396,9 @@ impl Sheet {
             "GroupDivider"
         } else if n["style"].get("editor").is_some() {
             "Editor"
-        } else if tag == "label" && n["passive"] != true {
+        } else if n["counter"] == true {
+            "FieldCounter"
+        } else if n["editorIndex"].is_number() {
             "FieldLabel"
         } else if n["slot"] == "tab-indicator" || n["slot"] == "segmented-control-indicator" {
             "Indicator"
@@ -396,6 +407,9 @@ impl Sheet {
         };
         let mut name = n["slot"].as_str().unwrap().to_owned();
         let mut extra = String::new();
+        if let Some(index) = n["editorIndex"].as_u64() {
+            write!(extra, " index={{{index}}}").unwrap();
+        }
         if let Some(index) = n["link"].as_u64() {
             write!(extra, " index={{{index}}} linked").unwrap();
         }
@@ -441,6 +455,14 @@ impl Sheet {
                     false,
                 );
             }
+        }
+        // React Lua treats one child and a children array as different subtrees.
+        // Keep the editor in an array when its conditional addon disappears.
+        if n["slot"] == "input-group"
+            && children == 1
+            && n["children"][0]["style"].get("editor").is_some()
+        {
+            self.jsx.push_str("<React.Fragment/>");
         }
         writeln!(self.jsx, "</{kind}>").unwrap();
     }
@@ -653,7 +675,9 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut field_common = None;
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
@@ -691,33 +715,52 @@ pub fn compile() {
             list.join(",")
         )
         .unwrap();
-        let mut fields_list = vec![];
-        let mut entries = fields[mode].as_object().unwrap().iter().collect::<Vec<_>>();
-        entries.sort_by_key(|(id, _)| {
-            let (family, num) = id.rsplit_once('-').unwrap();
-            (family, num.parse::<usize>().unwrap())
-        });
-        for (id, group) in entries {
-            let (family, num) = id.rsplit_once('-').unwrap();
-            let label = format!(
-                "{}{num}",
-                if family == "p-input" {
-                    "Input"
-                } else {
-                    "Textarea"
+        {
+            let mut sheet = Sheet::default();
+            let mut fields_list = vec![];
+            let mut entries = fields[mode].as_object().unwrap().iter().collect::<Vec<_>>();
+            entries.sort_by_key(|(id, _)| {
+                let (family, num) = id.rsplit_once('-').unwrap();
+                (family, num.parse::<usize>().unwrap())
+            });
+            for (id, group) in entries {
+                let (family, num) = id.rsplit_once('-').unwrap();
+                let label = format!(
+                    "{}{num}",
+                    match family {
+                        "p-input" => "Input",
+                        "p-textarea" => "Textarea",
+                        "p-input-group" => "InputGroup",
+                        "p-field" => "Field",
+                        "p-fieldset" => "Fieldset",
+                        _ => panic!("unknown family {family}"),
+                    }
+                );
+                let mut props = format!("plan={}", group["plan"]);
+                for prop in ["limit", "remaining"] {
+                    if let Some(v) = group.get(prop) {
+                        write!(props, " {prop}={{{v}}}").unwrap();
+                    }
                 }
-            );
-            writeln!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope width={{width}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",sheet.slots.len()).unwrap();
-            sheet.node(
-                group["views"].as_array().unwrap().iter().collect(),
-                vec![],
-                &[],
-                false,
-            );
-            sheet.jsx.push_str("}/>;}\n");
-            fields_list.push(format!("[{id:?},{label}]"));
+                writeln!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope {props} width={{width}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{(i,variant)=>",sheet.slots.len()).unwrap();
+                let views = group["views"].as_array().unwrap();
+                let states = group["count"].as_u64().unwrap() as usize + 1;
+                assert_eq!(views.len() % states, 0);
+                for (v, chunk) in views.chunks(states).enumerate() {
+                    if v > 0 {
+                        sheet.jsx.push(':');
+                    }
+                    if (v + 1) * states < views.len() {
+                        write!(sheet.jsx, "variant==={v}?").unwrap();
+                    }
+                    sheet.node(chunk.iter().collect(), vec![], &[], false);
+                }
+                sheet.jsx.push_str("}/>;}\n");
+                fields_list.push(format!("[{id:?},{label}]"));
+            }
+            writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
+            emit_sheet("field", mode, sheet, &mut field_common, &mut field_imports);
         }
-        writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
         sheet.disclosures(&disclosures[mode]);
         sheet.binaries(&binaries[mode]);
         sheet.groups(&groups[mode], false);
@@ -743,6 +786,7 @@ pub fn compile() {
     }
     for (file, mut header, body) in [
         ("selections", imports, common),
+        ("fields", field_imports, field_common),
         ("pickers", picker_imports, picker_common),
     ] {
         writeln!(

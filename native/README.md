@@ -1,13 +1,10 @@
 # Native Coss gallery
 
 This project contains React Roblox TypeScript controls. The registry compiler
-generates both AlertDialog examples, PreviewCard, all four Accordion examples,
-15 interactive Tabs examples, 20 Input and Textarea examples, 16 Checkbox,
-Switch and Toggle examples, all nine Toggle Group examples, all ten Radio Group
-examples, all five Checkbox Group examples, and 41 static Badge and Button
-examples from upstream TSX.
-The remaining controls use handwritten structure and the sibling
-`upstream` directory for browser reference components.
+captures upstream examples from their TSX and Tailwind styles at build time.
+See `dist/coverage.json` after building for each example's compiled modes,
+unsupported features and verification status. The gallery still includes
+handwritten controls while migration is in progress.
 The game loads React Roblox, the generated style tables and the native controls.
 It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
@@ -31,9 +28,14 @@ The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. Roblox TextBox owns editing. Run `stud exec -p dist/native.rbxlx --play
+focus. It includes 47 Input, Textarea, Field, Fieldset and Input Group examples.
+The compiler flattens CSS display-contents wrappers and records conditional
+addons and counter widths. Roblox TextBox owns editing. Counters follow
+JavaScript UTF-16 length and use bindings between digit-width changes.
+Run `stud exec -p dist/native.rbxlx --play
 --timeout 120s tests/fields.luau` to check the four theme and viewport modes.
 Run `node tools/tab-grid.mjs darkwide fields` for a Studio/browser pixel report.
+Use `inputs`, `textareas` or `input-groups` in place of `fields` for the other grids.
 Native text rendering, read-only selection, shadows, multiline auto-growth
 and manual resizing remain fidelity gaps.
 

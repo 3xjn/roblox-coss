@@ -549,7 +549,13 @@ export async function particles(browser, faces, inventory) {
     inspect,
     attachIcons,
   );
-  const fields = await captureFields(browser, faces, inventory, inspect);
+  const fields = await captureFields(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const selections = await captureTabs(
     browser,
     faces,
@@ -682,8 +688,14 @@ export async function particles(browser, faces, inventory) {
         disclosures[key][name].views.forEach(visit);
         gaps.add("accordion-trigger / narrow title wrapping");
         gaps.add("accordion-trigger / keyboard traversal uses native arrows");
-      } else if (fields[key][name]) fields[key][name].views.forEach(visit);
-      else if (selections[key][name]) {
+      } else if (fields[key][name]) {
+        fields[key][name].views.forEach(visit);
+        gaps.add(
+          "editor / native text metrics, wrapping and focus transitions",
+        );
+        if (name.startsWith("p-textarea") || name === "p-field-10")
+          gaps.add("textarea / content-driven resizing");
+      } else if (selections[key][name]) {
         const group = selections[key][name];
         group.views.forEach(visit);
         group.tips.filter(Boolean).forEach(visit);

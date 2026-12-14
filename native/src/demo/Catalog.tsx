@@ -1,3 +1,9 @@
+import {
+  fieldExamples,
+  Field1 as Field,
+  Fieldset1 as Fieldset,
+  InputGroup1 as InputGroup,
+} from "../components/generated/fields";
 import React from "@rbxts/react";
 import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
@@ -23,7 +29,6 @@ import {
   radioExamples,
   accordionExamples,
   binaryExamples,
-  fieldExamples,
   tabExamples,
 } from "../components/generated/selections";
 
@@ -241,36 +246,14 @@ function examples(page: string, report: Report): Example[][] {
               <C.Input order={1} placeholder="you@example.com" />
             </Stack>,
           ],
-          [
-            "Field",
-            <C.Field label="Name" hint="Visible on your profile">
-              <C.Input placeholder="Enter your name" />
-            </C.Field>,
-          ],
-          [
-            "Fieldset",
-            <C.Fieldset legend="Billing Details">
-              <C.Field
-                label="Company"
-                hint="The name that will appear on invoices."
-              >
-                <C.Input placeholder="Enter company name" />
-              </C.Field>
-              <C.Field
-                order={1}
-                label="Tax ID"
-                hint="Your business tax identification number."
-              >
-                <C.Input placeholder="Enter tax identification number" />
-              </C.Field>
-            </C.Fieldset>,
-          ],
+          ["Field", <Field />],
+          ["Fieldset", <Fieldset />],
           ["Form", <Signup report={report} />],
         ],
         [
           ["CheckboxGroup", <CheckboxGroup />],
           ["RadioGroup", <RadioGroup />],
-          ["InputGroup", <C.InputGroup placeholder="Search" />],
+          ["InputGroup", <InputGroup />],
           ["NumberField", <C.NumberField defaultValue={0} min={-100} />],
           [
             "OtpField",

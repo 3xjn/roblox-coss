@@ -23,7 +23,7 @@ local examples = if content
 	elseif groups then selections.groupExamples
 	elseif binary then selections.binaryExamples
 	elseif accordion then selections.accordionExamples
-	elseif fields then selections.fieldExamples
+	elseif fields then require(r.Coss.generated.fields).fieldExamples
 	else selections.tabExamples
 local byName = {}
 for _, pair in examples do

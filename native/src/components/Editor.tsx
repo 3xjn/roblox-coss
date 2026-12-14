@@ -1,9 +1,13 @@
 import React from "@rbxts/react";
-import { Region, Rule } from "./Selection";
+import { Region, Rule, label } from "./Selection";
+import { DisplayButton } from "./Responsive";
 
+type Plan = "plain" | "clear" | "counter" | "fieldset";
 const Owner = React.createContext<{
-  box: React.MutableRefObject<TextBox | undefined>;
-  focus: (on: boolean) => void;
+  boxes: Map<number, TextBox>;
+  focus: (index: number, on: boolean) => void;
+  change: (box: TextBox) => void;
+  counter: React.Binding<string>;
 }>(undefined!);
 
 export function FieldScope({
@@ -11,31 +15,109 @@ export function FieldScope({
   order,
   height,
   render,
+  plan,
+  limit,
+  remaining,
 }: {
   width?: UDim;
   order?: number;
   height: number;
-  render: (state: number) => React.ReactNode;
+  plan: Plan;
+  limit?: number;
+  remaining?: boolean;
+  render: (state: number, variant: number) => React.ReactNode;
 }) {
-  const box = React.useRef<TextBox>();
-  const [on, focus] = React.useState(false);
+  const boxes = React.useRef(new Map<number, TextBox>()).current;
+  const [active, setActive] = React.useState(0);
+  const [variant, setVariant] = React.useState(0);
+  const [counter, update] = React.useBinding(
+    remaining ? tostring(limit) : "0/" + tostring(limit),
+  );
+  function focus(index: number, on: boolean) {
+    setActive((prev) => (on ? index + 1 : prev === index + 1 ? 0 : prev));
+  }
+  function change(box: TextBox) {
+    if (plan === "clear") {
+      const nextVariant = box.Text === "" ? 1 : 0;
+      if (nextVariant !== variant) setVariant(nextVariant);
+    }
+    if (limit === undefined) return;
+    // HTML maxlength and the upstream JS counters both count UTF-16 units.
+    let length = 0;
+    for (const [byte, code] of utf8.codes(box.Text)) {
+      const units = code > 0xffff ? 2 : 1;
+      if (length + units > limit) {
+        box.Text = box.Text.sub(1, byte - 1);
+        break;
+      }
+      length += units;
+    }
+    if (plan !== "counter") return;
+    const value = tostring(remaining ? limit - length : length);
+    update(remaining ? value : value + "/" + tostring(limit));
+    const nextVariant = remaining
+      ? tostring(limit).size() - value.size()
+      : value.size() - 1;
+    if (nextVariant !== variant) setVariant(nextVariant);
+  }
   return (
     <frame
       BackgroundTransparency={1}
       LayoutOrder={order}
       Size={new UDim2(width ?? new UDim(1, 0), new UDim(0, height))}
     >
-      <Owner.Provider value={{ box, focus }}>
-        {render(on ? 1 : 0)}
+      <Owner.Provider value={{ boxes, focus, change, counter }}>
+        {render(active, variant)}
       </Owner.Provider>
     </frame>
   );
 }
 
-type Props = { s: Rule; name: string };
+export function FieldCounter({ s, name }: { s: Rule; name: string }) {
+  const owner = React.useContext(Owner);
+  return (
+    <textlabel
+      key={name}
+      {...label(s)}
+      BackgroundTransparency={1}
+      Size={s.size}
+      Position={s.pos}
+      Text={owner.counter}
+    />
+  );
+}
+export function FieldAction({
+  s,
+  action,
+  children,
+}: React.PropsWithChildren<{
+  s: Rule;
+  action: "button" | "disabled" | "clear";
+}>) {
+  const owner = React.useContext(Owner);
+  function clear() {
+    const box = owner.boxes.get(0);
+    if (box) {
+      box.Text = "";
+      box.CaptureFocus();
+    }
+  }
+  return (
+    <DisplayButton
+      s={s}
+      disabled={action === "disabled"}
+      onActivate={action === "clear" ? clear : undefined}
+    >
+      {children}
+    </DisplayButton>
+  );
+}
+
+type Props = { s: Rule; name: string; index: number };
 export function FieldLabel({
   s,
   name,
+  index,
   children,
 }: React.PropsWithChildren<Props>) {
   const owner = React.useContext(Owner);
@@ -47,17 +129,29 @@ export function FieldLabel({
         BackgroundTransparency={1}
         Text=""
         Size={UDim2.fromScale(1, 1)}
-        Event={{ Activated: () => owner.box.current?.CaptureFocus() }}
+        Event={{
+          Activated: () => {
+            const box = owner.boxes.get(index);
+            if (box?.Interactable) box.CaptureFocus();
+          },
+        }}
       />
     </Region>
   );
 }
 
-// Keep text and cursor ownership in TextBox. Only focus changes select a new
+// Keep text and cursor ownership in TextBox. Focus and digit width select a new
 // compiled view. The hint has independent alpha, which PlaceholderColor3 lacks.
-export function Editor({ s, name }: Props) {
+export function Editor({ s, name, index }: Props) {
   const e = s.editor!;
-  const { box, focus } = React.useContext(Owner);
+  const { boxes, focus, change } = React.useContext(Owner);
+  const box = React.useCallback(
+    (node: TextBox | undefined) => {
+      if (node) boxes.set(index, node);
+      else boxes.delete(index);
+    },
+    [boxes, index],
+  );
   const [empty, setEmpty] = React.useBinding(e.value === "");
   const text = {
     FontFace: s.font,
@@ -90,8 +184,16 @@ export function Editor({ s, name }: Props) {
         ClearTextOnFocus={false}
         Interactable={!e.disabled}
         TextEditable={!e.readOnly && !e.disabled}
-        Event={{ Focused: () => focus(true), FocusLost: () => focus(false) }}
-        Change={{ Text: (b) => setEmpty(b.Text === "") }}
+        Event={{
+          Focused: () => focus(index, true),
+          FocusLost: () => focus(index, false),
+        }}
+        Change={{
+          Text: (b) => {
+            change(b);
+            setEmpty(b.Text === "");
+          },
+        }}
       />
       <textlabel
         key="Placeholder"

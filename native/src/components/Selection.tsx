@@ -459,8 +459,10 @@ export const FormResult = React.createContext<(message: string) => void>(
   (message) => print(message),
 );
 export function Spinner({ s, period }: { s: Rule; period: number }) {
+  const active = React.useContext(PageActive);
   const [rotation, rotate] = React.useBinding(0);
   React.useLayoutEffect(() => {
+    if (!active) return;
     const start = os.clock();
     const connection = game
       .GetService("RunService")
@@ -468,7 +470,7 @@ export function Spinner({ s, period }: { s: Rule; period: number }) {
         rotate((((os.clock() - start) % period) * 360) / period),
       );
     return () => connection.Disconnect();
-  }, [period]);
+  }, [period, active]);
   return <Glyph s={s} rotation={rotation} />;
 }
 

@@ -106,8 +106,15 @@ export function Responsive({
 export function DisplayButton({
   s,
   trigger,
+  disabled,
+  onActivate,
   children,
-}: React.PropsWithChildren<{ s: Rule; trigger?: boolean }>) {
+}: React.PropsWithChildren<{
+  s: Rule;
+  trigger?: boolean;
+  disabled?: boolean;
+  onActivate?: () => void;
+}>) {
   const fold = React.useContext(Fold);
   const [over, hover] = React.useBinding(false);
   const [pressed, press] = React.useBinding(false);
@@ -115,7 +122,8 @@ export function DisplayButton({
   const button = (
     <textbutton
       key={trigger ? "Trigger" : "Button"}
-      Event={trigger ? { Activated: fold!.toggle } : undefined}
+      Interactable={!disabled}
+      Event={{ Activated: trigger ? fold!.toggle : onActivate }}
       {...colors(s, over)}
       {...label(s, over)}
       AutoButtonColor={false}

@@ -4,7 +4,7 @@ local r = game.ReplicatedStorage
 local vendor = r.rbxts_include.node_modules["@rbxts"].ReactLua
 local React = require(vendor.React)
 local Coss = require(r.Coss)
-local examples = require(r.Coss.generated.selections).fieldExamples
+local examples = require(r.Coss.generated.fields).fieldExamples
 local e = React.createElement
 local gui = Instance.new("ScreenGui")
 gui.DisplayOrder = 30
@@ -25,7 +25,7 @@ local function click(node)
 	task.wait(0.1)
 end
 local count, focused = 0, 0
-assert(#examples == 20)
+assert(#examples == 47)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -46,20 +46,54 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		local editor = assert(host:FindFirstChildWhichIsA("TextBox", true), id)
 		local hint = editor.Parent.Placeholder
 		assert(hint.Visible == (editor.Text == ""), id)
-		assert(editor.MultiLine == (id:find("textarea") ~= nil), id)
-		assert(editor.Parent.Parent.AbsoluteSize.X == 256, id)
-		local disabled = id:match("%-4$") ~= nil
+		assert(editor.MultiLine == (id:find("textarea") ~= nil or id == "p-field-10"), id)
+		assert(editor.AbsoluteSize.X > 0 and editor.AbsoluteSize.X <= 256, id)
+		local disabled = table.find({
+			"p-field-3",
+			"p-input-4",
+			"p-input-12",
+			"p-input-16",
+			"p-input-group-15",
+			"p-input-group-16",
+			"p-textarea-4",
+		}, id) ~= nil
 		local readonly = id == "p-input-17" or id == "p-textarea-10"
 		assert(editor.TextEditable == (not disabled and not readonly), id)
 		if readonly then
 			assert(editor.Text:find("read%-only"), id)
 		end
 		if not readonly then
-			click(host:FindFirstChild("Focus", true) or editor)
+			if id == "p-input-group-22" then
+				click(assert(host:FindFirstChild("Button", true), id))
+				assert(
+					editor.Text == "" and editor:IsFocused() and not host:FindFirstChild("Button", true),
+					id
+						.. " text="
+						.. editor.Text
+						.. " focused="
+						.. tostring(editor:IsFocused())
+						.. " same="
+						.. tostring(editor == host:FindFirstChildWhichIsA("TextBox", true))
+						.. " button="
+						.. tostring(host:FindFirstChild("Button", true))
+				)
+			end
+			click(if id == "p-fieldset-1" then editor else host:FindFirstChild("Focus", true) or editor)
 			assert(editor:IsFocused() ~= disabled, "focus " .. id)
 			if not disabled then
 				focused += 1
 				assert(host:FindFirstChild("FocusRing", true), "ring " .. id)
+				if id == "p-input-18" or id == "p-input-group-24" or id == "p-textarea-11" then
+					local limit = if id == "p-textarea-11" then 280 else 14
+					editor.Text = string.rep("a", limit - 3) .. "😀abc"
+					task.wait(0.12)
+					assert(editor.Text == string.rep("a", limit - 3) .. "😀a" and editor:IsFocused(), "limit " .. id)
+					local counter = assert(host:FindFirstChild("span", true), id)
+					assert(
+						counter.Text == (if id == "p-input-group-24" then "14/14" else "0"),
+						id .. " " .. counter.Text
+					)
+				end
 				editor.Text = "Testing"
 				frame:Wait()
 				assert(not hint.Visible, id)
@@ -67,6 +101,27 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				task.wait(0.065)
 				assert(editor.Text == "Testing" and not host:FindFirstChild("FocusRing", true), "blur " .. id)
 			end
+		end
+		if id == "p-fieldset-1" then
+			local labels, inputs = {}, {}
+			for _, child in host:GetDescendants() do
+				if child.Name == "Focus" then
+					table.insert(labels, child)
+				elseif child:IsA("TextBox") then
+					table.insert(inputs, child)
+				end
+			end
+			local function above(a, b)
+				return a.AbsolutePosition.Y < b.AbsolutePosition.Y
+			end
+			table.sort(labels, above)
+			table.sort(inputs, above)
+			assert(#labels == 2 and #inputs == 2, id)
+			for j, label in labels do
+				click(label)
+				assert(inputs[j]:IsFocused(), id .. " label " .. j)
+			end
+			inputs[2]:ReleaseFocus()
 		end
 		count += 1
 		host.Visible = false

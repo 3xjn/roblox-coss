@@ -35,6 +35,8 @@ interface Spec {
   filteredOpen?: boolean;
   zones?: string[][];
   countries?: string[];
+  choices?: string[];
+  selectOnFocus?: boolean;
   initial?: string;
   focusOpen?: boolean;
   auto?: boolean;
@@ -57,6 +59,8 @@ interface Spec {
   values?: string[];
 }
 export interface Props {
+  onPick?: (value: string) => void;
+  displayOrder?: number;
   order?: number;
   spec: Spec;
   normal: Rule;
@@ -164,6 +168,7 @@ export function Completion(props: Props) {
     if (!detached) write(target);
     setValue(detached ? "" : target);
     if (spec.combo) selectRow(target);
+    props.onPick?.(target);
     show(false);
     validate(false);
   }
@@ -175,7 +180,7 @@ export function Completion(props: Props) {
     external.current = undefined;
     setValue(text);
     validate(false);
-    if (spec.combo && !detached && text === "") selectRow("");
+    if (spec.combo && !detached && text === "" && !props.onPick) selectRow("");
     show(
       spec.combo ||
         (text !== "" && (spec.kind !== "address" || trim(text) !== "")),
@@ -239,8 +244,12 @@ export function Completion(props: Props) {
           Interactable={!spec.disabled}
           ClipsDescendants
           Event={{
-            Focused: () => {
+            Focused: (box) => {
               focus(true);
+              if (spec.selectOnFocus) {
+                box.CursorPosition = box.Text.size() + 1;
+                box.SelectionStart = 1;
+              }
               if (spec.focusOpen && !triggerFocus.current) show(true);
               triggerFocus.current = false;
             },
@@ -524,7 +533,8 @@ export function Results({
   const needle = trim(query).lower();
   const [start, move] = React.useState(0);
   const options = React.useMemo(() => {
-    const choices = spec.zones ?? spec.countries?.map((name) => [name]);
+    const choices =
+      spec.zones ?? (spec.choices ?? spec.countries)?.map((name) => [name]);
     if (!choices) return undefined;
     const template = config.groups[0].rows[0];
     const filtered: Row[] = [];
@@ -571,6 +581,7 @@ export function Results({
     needle,
     spec.zones,
     spec.countries,
+    spec.choices,
     panel,
     spec.pad,
     config.groups[0].rows[0].s,
@@ -822,7 +833,7 @@ export function Results({
   return createPortal(
     <screengui
       key="CossOverlay"
-      DisplayOrder={100}
+      DisplayOrder={config.displayOrder ?? 100}
       ScreenInsets={Enum.ScreenInsets.None}
       ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
       ResetOnSpawn={false}

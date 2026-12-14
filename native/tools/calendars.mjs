@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { captureCaption } from "./calendar-caption.mjs";
 import { registry } from "./registry.mjs";
 import { browserBundle, documentHTML, settle } from "./browser.mjs";
 import { boxes } from "./fields.mjs";
@@ -206,10 +207,17 @@ async function calendarField(page, source, inspect, attachIcons) {
 
 async function defaults(page, source) {
   const mode = source.match(/mode="(single|multiple|range)"/)[1];
-  const excluded = disabledRules(source);
+  // Dropdown items also have a disabled prop, independent of the calendar's exclusions.
+  const excluded = disabledRules(
+    source.slice(
+      source.includes("captionLayout=") ? source.search(/<Calendar\s/) : 0,
+    ),
+  );
   const dates = new Set();
   const nav = page.locator("nav button");
-  for (const move of [null, 0, 1, 1, 0]) {
+  for (const move of source.includes("captionLayout=")
+    ? [null]
+    : [null, 0, 1, 1, 0]) {
     if (move !== null) {
       await nav.nth(move).evaluate((n) => n.click());
       await settle(page);
@@ -575,7 +583,7 @@ async function openPicker(page, source, inspect, attachIcons, field) {
     (await popup.getAttribute("data-side")) !== "bottom"
   )
     throw Error("Picker placement changed");
-  let placeholder, value, badges;
+  let placeholder, value, badges, changedWidth;
   if (field) {
     const input = page.locator("main input");
     await page.locator("td[data-today] button").first().click();
@@ -601,6 +609,7 @@ async function openPicker(page, source, inspect, attachIcons, field) {
     await today.click();
     await settle(page);
     const changed = await button.evaluate(inspect);
+    changedWidth = changed.bounds[2];
     const initial = trigger.children[index].text.startsWith("Pick ");
     const empty = initial ? trigger : changed,
       populated = initial ? changed : trigger;
@@ -647,7 +656,23 @@ async function openPicker(page, source, inspect, attachIcons, field) {
     n.y = 0;
     n.w = [0, n.bounds[2]];
   }
+  const label = page.locator("main [data-slot=field-label]");
+  let heading;
+  if (await label.count()) {
+    const parent = await page
+      .locator("main [data-slot=field]")
+      .evaluate(inspect);
+    heading = relative(await label.evaluate(inspect), parent);
+    heading.style.inlineText = true;
+    layout.top = trigger.bounds[1] - parent.bounds[1];
+    // A field can shrink-wrap its trigger. Measure the content-independent
+    // width from both the placeholder and the selected date.
+    const fixed = trigger.bounds[2] - placeholder.bounds[2];
+    if (Math.abs(changedWidth - value.bounds[2] - fixed) < 0.1)
+      layout.fixed = fixed;
+  }
   return {
+    ...(heading ? { heading } : {}),
     trigger,
     hot,
     open,
@@ -667,8 +692,9 @@ export async function captureCalendars(
 ) {
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
-      /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(id) ||
-      /^p-date-picker-(1|2|4|5|6|7|8|9)$/.test(id),
+      /^p-calendar-(1|2|3|6|13|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(
+        id,
+      ) || /^p-date-picker-(1|2|3|4|5|6|7|8|9)$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -714,6 +740,13 @@ export async function captureCalendars(
             ? await openPicker(page, source, inspect, attachIcons, inputPicker)
             : undefined;
           const spec = await defaults(page, source);
+          if (source.includes("captionLayout="))
+            spec.caption = await captureCaption(
+              page,
+              source,
+              inspect,
+              attachIcons,
+            );
           let reset, startOffset, selectsToday;
           const presets =
             picker?.layout.controlled && !inputPicker
@@ -763,6 +796,16 @@ export async function captureCalendars(
             ...presets,
             ...(await measure(page, id, inspect, attachIcons)),
           });
+          if (row.caption) {
+            row.title.unsupported.push(
+              "calendar caption / popup placement, native text and keyboard focus",
+            );
+            for (const control of [row.caption.month, row.caption.year]) {
+              if (control)
+                for (const part of Object.values(control))
+                  row.title.unsupported.push(...part.unsupported);
+            }
+          }
           if (source.includes("md:") && width === 1024) {
             await page.setViewportSize({ width: 700, height: 1240 });
             await page.evaluate((id) => window.show(id, id + "-medium"), id);

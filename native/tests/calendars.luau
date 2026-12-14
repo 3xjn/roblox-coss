@@ -51,7 +51,28 @@ local function tap(n)
 	task.wait(0.055)
 	clicks += 1
 end
-assert(#demos == 17)
+local function editorWithText(parent, value)
+	for _, node in parent:GetDescendants() do
+		if node:IsA("TextBox") and node.Text == value then
+			return node
+		end
+	end
+	error("missing calendar input " .. value)
+end
+local function chooseCaption(parent, from, to)
+	local box = editorWithText(parent, from)
+	tap(box)
+	local overlay = assert(gui.Parent:WaitForChild("CossOverlay", 2), "caption list wasn't opened")
+	box.Text = "zzz"
+	task.wait(0.12)
+	assert(find(overlay, "Message").Text == "No items found.", "empty search")
+	box.Text = to
+	task.wait(0.12)
+	tap(find(overlay, to))
+	assert(not overlay.Parent, "caption list stayed open")
+	return editorWithText(parent, to)
+end
+assert(#demos == 19)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -76,6 +97,23 @@ for _, viewport in { 1024, 390, 700 } do
 			task.wait(0.19)
 			local host = gui:WaitForChild("Host", 3)
 			local month = find(host, "Month1")
+			if no == 6 or no == 13 then
+				chooseCaption(month, "2026", "2030")
+				assert(not find(host, "Next").Interactable, id .. " upper limit")
+				chooseCaption(month, "2030", "1930")
+				if no == 6 then
+					chooseCaption(month, "Dec", "Jan")
+					assert(not find(host, "Previous").Interactable, id .. " lower limit")
+					tap(find(host, "Next"))
+					editorWithText(month, "Feb")
+				else
+					assert(find(month, "MonthName").Text == "Dec")
+					tap(find(host, "Previous"))
+					assert(find(month, "MonthName").Text == "Nov")
+				end
+				checks += 1
+				continue
+			end
 			local title = find(month, "Heading")
 			if no == 15 or no == 16 then
 				assert(title.Text == "November 2026", id .. " initial month")

@@ -34,7 +34,28 @@ local function close()
 	assert(not gui.Parent:FindFirstChild("DatePickerPopup"), "outside press did not dismiss")
 end
 local cases = 0
-assert(#demos == 8)
+local function editorWithText(parent, value)
+	for _, node in parent:GetDescendants() do
+		if node:IsA("TextBox") and node.Text == value then
+			return node
+		end
+	end
+	error("missing calendar input " .. value)
+end
+local function chooseCaption(parent, from, to)
+	local box = editorWithText(parent, from)
+	click(box)
+	local overlay = assert(gui.Parent:WaitForChild("CossOverlay", 2), "caption list wasn't opened")
+	box.Text = "zzz"
+	task.wait(0.12)
+	assert(find(overlay, "Message").Text == "No items found.", "empty search")
+	box.Text = to
+	task.wait(0.12)
+	click(find(overlay, to))
+	assert(not overlay.Parent, "caption list stayed open")
+	return editorWithText(parent, to)
+end
+assert(#demos == 9)
 for _, width in { 1024, 390 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -69,11 +90,14 @@ for _, width in { 1024, 390 } do
 			)
 			assert(
 				(if n == 5 then find(host, "DateField") else trigger).AbsoluteSize
-					== Vector2.new(320, if width == 390 then 36 else 32),
+					== Vector2.new(
+						if n == 3 then (if width == 390 then 128 else 116) else 320,
+						if width == 390 then 36 else 32
+					),
 				id
 			)
 			local function open()
-				click(trigger)
+				click(if n == 3 then find(host, "LabelHit") else trigger)
 				local popup = assert(gui.Parent:WaitForChild("DatePickerPopup", 2), id)
 				local surface = find(popup, "Surface")
 				assert(
@@ -83,7 +107,7 @@ for _, width in { 1024, 390 } do
 							else surface.AbsolutePosition.X
 								+ surface.AbsoluteSize.X / 2
 								- trigger.AbsolutePosition.X
-								- 160
+								- trigger.AbsoluteSize.X / 2
 					) < 2,
 					id .. " placement"
 				)
@@ -93,6 +117,26 @@ for _, width in { 1024, 390 } do
 				return grid, find(grid, "Month1")
 			end
 			local grid, month = open()
+			if n == 3 then
+				assert(find(host, "FieldLabel").Text == "Start date")
+				assert(not find(grid, "Next").Interactable, "current month limit")
+				chooseCaption(month, "2026", "2024")
+				chooseCaption(month, "Dec", "Feb")
+				expect("Pick a date")
+				click(find(month, "Cell33"))
+				expect("February 29th, 2024")
+				assert(
+					trigger.AbsoluteSize.X > 145 and trigger.AbsoluteSize.X < 260,
+					"date width " .. trigger.AbsoluteSize.X
+				)
+				close()
+				grid, month = open()
+				editorWithText(month, "2024")
+				editorWithText(month, "Feb")
+				close()
+				cases += 1
+				continue
+			end
 			assert(find(month, "Heading").Text == "December 2026")
 			local function day(d)
 				local cell = find(month, "Cell" .. (d + 2))

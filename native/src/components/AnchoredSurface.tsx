@@ -77,8 +77,14 @@ export function AnchoredSurface({
         if (
           input.KeyCode === Enum.KeyCode.Escape ||
           input.KeyCode === Enum.KeyCode.ButtonB
-        )
-          dismiss();
+        ) {
+          // Let a nested search list consume the first dismissal.
+          const inner = game
+            .GetService("Players")
+            .LocalPlayer.FindFirstChildOfClass("PlayerGui")
+            ?.FindFirstChild("CossOverlay");
+          if (!inner?.IsA("ScreenGui") || inner.DisplayOrder <= 100) dismiss();
+        }
       }),
     ];
     return () => listeners.forEach((c) => c.Disconnect());

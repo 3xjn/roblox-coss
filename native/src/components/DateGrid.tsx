@@ -1,4 +1,5 @@
 import React from "@rbxts/react";
+import { CalendarCaption, CaptionRules, CaptionPlan } from "./CalendarCaption";
 import { AnchoredSurface } from "./AnchoredSurface";
 import { FieldScope } from "./Editor";
 import { BelowMd } from "./shared";
@@ -38,6 +39,8 @@ type CalendarField = {
 type PickerLayout = {
   format: "PPP" | "LLL dd, y" | "MMM d" | "yyyy-MM-dd";
   badges?: { widths: number[]; limit: number; gap: number; right: number };
+  top?: number;
+  fixed?: number;
   alignOffset: number;
   gap: number;
   x: number;
@@ -49,8 +52,10 @@ type PickerLayout = {
 type PickerRules = Record<"trigger" | "icon" | "open" | "surface", Rule> & {
   value?: Rule;
   placeholder?: Rule;
+  heading?: Rule;
 };
 export interface CalendarPlan {
+  caption?: CaptionPlan;
   picker?: PickerLayout;
   field?: CalendarField;
   panel?: {
@@ -278,6 +283,7 @@ function useHover() {
   };
 }
 function ArrowButton({
+  disabled,
   name,
   arrow,
   position,
@@ -285,6 +291,7 @@ function ArrowButton({
 }: {
   name: string;
   arrow: Arrow;
+  disabled?: boolean;
   position?: number[];
   go: () => void;
 }) {
@@ -294,6 +301,7 @@ function ArrowButton({
     <textbutton
       key={name}
       {...colors(s, over)}
+      Interactable={!disabled}
       Text=""
       AutoButtonColor={false}
       Position={position ? UDim2.fromOffset(position[0], position[1]) : s.pos}
@@ -509,6 +517,9 @@ function PickerTrigger({
   const s = open ? picker.open : picker.trigger;
   const text = selection.isEmpty() ? picker.placeholder : picker.value;
   const iconOnly = !picker.placeholder;
+  const [contentSize, resize] = React.useBinding(s.size);
+  const intrinsic = layout.fixed !== undefined;
+  const grow = intrinsic && !selection.isEmpty();
   return (
     <textbutton
       key="DateTrigger"
@@ -516,8 +527,20 @@ function PickerTrigger({
       {...colors(s, open ? undefined : over)}
       Text=""
       AutoButtonColor={false}
-      Size={iconOnly ? s.size : new UDim2(1, 0, 0, s.size.Y.Offset)}
-      Position={iconOnly ? s.pos : undefined}
+      Size={
+        grow
+          ? contentSize
+          : iconOnly || intrinsic
+            ? s.size
+            : new UDim2(1, 0, 0, s.size.Y.Offset)
+      }
+      Position={
+        iconOnly
+          ? s.pos
+          : layout.top !== undefined
+            ? UDim2.fromOffset(0, layout.top)
+            : undefined
+      }
       ZIndex={iconOnly ? 2 : undefined}
       Change={change}
       Event={{ Activated: activate }}
@@ -545,7 +568,23 @@ function PickerTrigger({
                     .join(" - ")
             }
             Position={text.pos}
-            Size={text.size}
+            Size={grow ? UDim2.fromOffset(0, text.size.Y.Offset) : text.size}
+            AutomaticSize={
+              grow ? Enum.AutomaticSize.X : Enum.AutomaticSize.None
+            }
+            Change={
+              grow
+                ? {
+                    AbsoluteSize: (box) =>
+                      resize(
+                        UDim2.fromOffset(
+                          box.AbsoluteSize.X + layout.fixed!,
+                          s.size.Y.Offset,
+                        ),
+                      ),
+                  }
+                : undefined
+            }
             TextXAlignment={Enum.TextXAlignment.Left}
           >
             <Decor s={text} />
@@ -556,6 +595,7 @@ function PickerTrigger({
 }
 
 export function DateGrid({
+  caption,
   picker,
   onSelect,
   order,
@@ -569,6 +609,7 @@ export function DateGrid({
   renderField,
   week,
 }: {
+  caption?: CaptionRules;
   picker?: PickerRules;
   onSelect?: (d: DateTime) => void;
   order?: number;
@@ -592,9 +633,12 @@ export function DateGrid({
     );
   }, [fixed]);
   const panel = plan.panel;
+  const lastMonth = plan.caption?.end ?? monthOf(today);
   const [lineX, lineY, lineW, lineH] = panel?.divider.box ?? [];
   const [month, navigate] = React.useState(() =>
-    monthOf(today + (plan.startOffset ?? 0)),
+    plan.caption
+      ? math.clamp(monthOf(today), plan.caption.start, lastMonth)
+      : monthOf(today + (plan.startOffset ?? 0)),
   );
   const [selection, update] = React.useState(() =>
     plan.initial.map((i) => today + i),
@@ -684,6 +728,7 @@ export function DateGrid({
       )}
       <ArrowButton
         name="Previous"
+        disabled={plan.caption !== undefined && month <= plan.caption.start}
         arrow={arrows[0]}
         position={
           panel
@@ -697,6 +742,7 @@ export function DateGrid({
       />
       <ArrowButton
         name="Next"
+        disabled={plan.caption !== undefined && month >= lastMonth}
         arrow={arrows[1]}
         position={
           panel
@@ -781,21 +827,31 @@ export function DateGrid({
             )}
             BackgroundTransparency={1}
           >
-            <textlabel
-              key="Heading"
-              {...colors(title)}
-              {...label(title)}
-              Text={heading}
-              TextXAlignment={
-                title.leading !== undefined
-                  ? Enum.TextXAlignment.Left
-                  : Enum.TextXAlignment.Center
-              }
-              Position={title.pos}
-              Size={title.size}
-            >
-              <Decor s={title} />
-            </textlabel>
+            {caption && plan.caption ? (
+              <CalendarCaption
+                rules={caption}
+                plan={plan.caption}
+                month={month}
+                lastMonth={lastMonth}
+                navigate={navigate}
+              />
+            ) : (
+              <textlabel
+                key="Heading"
+                {...colors(title)}
+                {...label(title)}
+                Text={heading}
+                TextXAlignment={
+                  title.leading !== undefined
+                    ? Enum.TextXAlignment.Left
+                    : Enum.TextXAlignment.Center
+                }
+                Position={title.pos}
+                Size={title.size}
+              >
+                <Decor s={title} />
+              </textlabel>
+            )}
             {weekdays.map((s, i) => (
               <Region key={"Header" + i} name={"Header" + i} s={s} />
             ))}
@@ -806,6 +862,11 @@ export function DateGrid({
     </frame>
   );
   if (!picker || !layout) return grid();
+  function activate(button: TextButton) {
+    if (!layout!.controlled)
+      navigate(monthOf((layout!.badges ? undefined : selection[0]) ?? today));
+    setAnchor(button);
+  }
   const trigger = (
     <PickerTrigger
       picker={picker}
@@ -813,18 +874,36 @@ export function DateGrid({
       selection={selection}
       order={order}
       open={anchor !== undefined}
-      activate={(button) => {
-        if (!layout.controlled)
-          navigate(
-            monthOf((layout.badges ? undefined : selection[0]) ?? today),
-          );
-        setAnchor(button);
-      }}
+      activate={activate}
     />
   );
   return (
     <>
-      {plan.field ? (
+      {picker.heading ? (
+        <frame
+          key="LabeledDate"
+          LayoutOrder={order}
+          Size={new UDim2(1, 0, 0, layout.top! + picker.trigger.size.Y.Offset)}
+          BackgroundTransparency={1}
+        >
+          <Region name="FieldLabel" s={picker.heading}>
+            <textbutton
+              key="LabelHit"
+              Text=""
+              BackgroundTransparency={1}
+              Size={UDim2.fromScale(1, 1)}
+              Event={{
+                Activated: (button) => {
+                  const trigger =
+                    button.Parent?.Parent?.FindFirstChild("DateTrigger");
+                  if (trigger?.IsA("TextButton")) activate(trigger);
+                },
+              }}
+            />
+          </Region>
+          {trigger}
+        </frame>
+      ) : plan.field ? (
         <frame
           key="DateField"
           LayoutOrder={order}

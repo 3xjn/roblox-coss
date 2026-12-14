@@ -317,6 +317,8 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     1: [0],
     2: [0],
     3: [0, 7],
+    6: [0],
+    13: [0],
     7: [],
     8: [-17, 2, 6, 8],
     9: [0],
@@ -334,8 +336,8 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
   };
   for (const [mode, entries] of Object.entries(data)) {
     const compact = mode.endsWith("compact");
-    assert.equal(Object.keys(entries).length, Object.keys(expected).length + 8);
-    for (const n of [1, 2, 4, 5, 6, 7, 8, 9]) {
+    assert.equal(Object.keys(entries).length, Object.keys(expected).length + 9);
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       const g = entries["p-date-picker-" + n];
       const { trigger, icon, layout, placeholder, surface, value } = g.picker;
       const range = n === 2 || n === 9;
@@ -389,6 +391,37 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
           [0, 1, 3, 7],
         );
         assert.equal(g.panel.x === 0, compact);
+      }
+    }
+    for (const id of ["p-calendar-6", "p-calendar-13", "p-date-picker-3"]) {
+      const g = entries[id],
+        c = g.caption;
+      const picker = !!g.picker;
+      assert.equal(c.spec.start, (picker ? 1900 : 1930) * 12);
+      assert.equal(c.spec.end, picker ? undefined : 2030 * 12 + 11);
+      if (picker) {
+        assert.equal(g.picker.heading.text, "Start date");
+        assert.equal(g.picker.layout.top, compact ? 26 : 24);
+        assert.equal(g.picker.layout.fixed, compact ? 46 : 44);
+      }
+      if (id === "p-calendar-13") assert.equal(c.label.text, "Dec");
+      else
+        assert.deepEqual(
+          c.spec.months,
+          "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "),
+        );
+      for (const k of c.month ? ["month", "year"] : ["year"]) {
+        const control = c[k];
+        assert.equal(
+          control.field.style.editor.value,
+          k === "year" ? "2026" : "Dec",
+        );
+        assert.equal(control.empty.text, "No items found.");
+        assert.equal(control.normal.style.border, 1);
+        assert.equal(control.focus.style.ring.width, 3);
+        assert.ok(control.icon.runs.length && control.check.runs.length);
+        assert.ok(control.hot.style.bg[3] > control.row.style.bg[3]);
+        assert.ok(c.spec[k].cap > 0 && c.spec[k].gap > 0);
       }
     }
     for (const [number, days] of Object.entries(expected)) {

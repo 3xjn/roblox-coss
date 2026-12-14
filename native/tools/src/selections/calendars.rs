@@ -67,11 +67,38 @@ impl Sheet {
                 editor = format!("renderField={{(i)=>{tree}}}");
             }
             let mut picker_props = String::new();
+            if let Some(caption) = group.get("caption") {
+                plan.insert("caption".into(), caption["spec"].clone());
+                picker_props.push_str("caption={{");
+                if let Some(label) = caption.get("label") {
+                    let slot = self.slot(&[label], &[]);
+                    write!(picker_props, "label:p[{slot}][0],").unwrap();
+                }
+                for name in ["month", "year"] {
+                    let Some(parts) = caption.get(name) else {
+                        continue;
+                    };
+                    write!(picker_props, "{name}:{{").unwrap();
+                    for (key, node) in parts.as_object().unwrap() {
+                        if key == "hot" {
+                            continue;
+                        }
+                        let slot = if key == "row" {
+                            self.slot(&[node], &[&parts["hot"]])
+                        } else {
+                            self.slot(&[node], &[])
+                        };
+                        write!(picker_props, "{key}:p[{slot}][0],").unwrap();
+                    }
+                    picker_props.push_str("},");
+                }
+                picker_props.push_str("}} ");
+            }
             if let Some(picker) = group.get("picker") {
                 plan.insert("picker".into(), picker["layout"].clone());
                 let trigger = self.slot(&[&picker["trigger"]], &[&picker["hot"]]);
                 write!(picker_props, "picker={{{{trigger:p[{trigger}][0],").unwrap();
-                for name in ["icon", "open", "placeholder", "value", "surface"] {
+                for name in ["icon", "open", "placeholder", "value", "surface", "heading"] {
                     if picker.get(name).is_none() {
                         continue;
                     }

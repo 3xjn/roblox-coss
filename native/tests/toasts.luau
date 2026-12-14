@@ -51,17 +51,13 @@ for i, pair in examples do
 	}, { e(pair[2]) })
 end
 local function render(dark)
-	root:render(
+	root:render(e(provider, { dark = dark, viewport = if dark then 1024 else 390 }, {
 		e(
-			provider,
-			{ dark = dark, viewport = if dark then 1024 else 390 },
-			{ e(
-				host,
-				{ key = tostring(dark) },
-				{ e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, controls) }
-			) }
-		)
-	)
+			host,
+			{ key = tostring(dark) },
+			{ e("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, controls) }
+		),
+	}))
 	task.wait(0.8)
 end
 local function stack()
@@ -128,6 +124,15 @@ local function run()
 end
 if snapshot then
 	render(true)
+	if snapshot == "cancelled" then
+		click(text(gui, "Download"))
+		task.wait(0.6)
+		click(text(stack(), "Cancel"))
+		mouse:SendMousePosition(Vector2.new(200, 200))
+		task.wait(0.7)
+		text(stack(), "Cancelled")
+		return { cancelled = true }
+	end
 	for _, name in { "Success Toast", "Error Toast", "Info Toast" } do
 		click(text(gui, name))
 	end
@@ -162,6 +167,20 @@ render(false)
 run()
 click(text(gui, "Warning Toast"))
 text(stack(), "Warning!")
+click(text(gui, "Download"))
+task.wait(0.65)
+local button = assert(gui:FindFirstChild("Report", true))
+assert(not button.Interactable and tonumber(button.Progress.Text:match("%d+")) > 0, "live report progress")
+local list = stack()
+text(list, "Generating report…")
+click(text(list, "Cancel"))
+text(list, "Cancelled")
+assert(button.Interactable, "download not restored after cancel")
+click(text(gui, "Download"))
+task.wait(4.3)
+assert(button.Interactable, "download not restored after completion")
+assert(pcall(text, list, "Failed to generate report") or pcall(text, list, "Download started"), "download result")
+assert(not pcall(text, list, "Generating report…"), "pending report after completion")
 root:unmount()
 gui:Destroy()
 return { modes = 2, blocked = blocked, examples = #examples }

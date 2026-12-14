@@ -10,20 +10,22 @@ It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
 ## Compiled toast examples
 
-**Examples → Toasts** includes upstream 1–6, 10 and 11. Chromium clicks
+**Examples → Toasts** includes upstream 1–6 and 9–11. Chromium clicks
 the original triggers inside the Coss provider and measures both collapsed
 and expanded stacks. It captures the Undo result, both promise outcomes,
 four message lengths and the success/error replay keyframes. The native
 host shares a queue across the examples, pauses expiration during hover,
-and accepts right or down swipes. Anchored notifications and the download
-progress example are still pending. Narrow width reflow, keyboard focus,
+and accepts right or down swipes. The report demo follows the upstream
+simulated progress, cancellation and randomized result. It does not transfer a file.
+Anchored notifications are still pending. Narrow width reflow, keyboard focus,
 touch cancellation, typography, shadows and transitions need more checks.
 
 Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/toasts.luau`
 for interactions. `node tools/toast-compare.mjs` compares dark desktop
-stacks with three notifications and saves both screenshots and a pixel
-difference image in `dist/toast-grid`. The Controls page still exercises
-the separate public `useToasts` API below.
+stacks with three notifications and the cancelled report. Pass `cancelled` to
+check just the report. Each comparison saves both screenshots and a pixel
+difference image in `dist/toast-grid`. Controls, form feedback and Examples share
+one compiled host. The separate public `useToasts` API remains available.
 
 ## Calendars
 
@@ -528,7 +530,7 @@ and hover over Tooltip and PreviewCard. Switch themes on Controls.
 These examples cover the main interaction for each family. They do not
 implement every upstream prop, variant, keyboard or touch interaction.
 For example, Composer supports text and mentions, Drawer uses buttons
-for dismissal, and the Controls page toast stack shows separate rows. The browser
+for dismissal, and the separate public ToastStack shows individual rows. The browser
 comparison below only measures selected styles and states.
 
 Each press of **Default Toast** adds a notification. The gallery keeps the

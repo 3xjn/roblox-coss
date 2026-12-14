@@ -64,9 +64,10 @@ local before=b.Notify.AbsolutePosition.Y
 result.accordion=click(b.Accordion.Item3.Trigger,function() return b.Accordion.Item3.Panel.AbsoluteSize.Y==0 end)
 task.wait(.25)
 assert(math.abs(b.Notify.AbsolutePosition.Y-before+36)<1,"accordion reflow")
-local stack=gallery.Toasts
+local stack
 result.toast=click(b.Notify,function()
-    local newest=stack:FindFirstChild("Toast1")
+    stack=game.Players.LocalPlayer.PlayerGui:FindFirstChild("CossToasts")
+    local newest=stack and stack:FindFirstChild("Toast1")
     return newest and newest.GroupTransparency<1
 end)
 for i=2,4 do
@@ -76,11 +77,22 @@ task.wait(.6)
 assert(not stack:FindFirstChild("Toast1") and #stack:GetChildren()==3,"toast limit")
 assert(stack.Toast4.GroupTransparency==0,"toast enter")
 assert(stack.Toast2.AbsolutePosition.Y<stack.Toast3.AbsolutePosition.Y and stack.Toast3.AbsolutePosition.Y<stack.Toast4.AbsolutePosition.Y,"stack order")
-click(stack.Toast3.Close,function() return stack.Toast3.GroupTransparency>0 end)
+mouse:SendMousePosition(center(stack.Toast4))
+task.wait(.65)
+assert(stack.Toast4.AbsolutePosition.Y-stack.Toast3.AbsolutePosition.Y>=79,"stack did not expand")
+local p=center(stack.Toast3)
+press(p)
+for i=1,6 do
+    mouse:SendMousePosition(p+Vector2.new(12*i,0))
+    task.wait(.03)
+end
+local moved=center(stack.Toast3).X-p.X
+mouse:SendMouseButton(p+Vector2.new(72,0),button,false,0)
+assert(moved>40,"swipe moved "..moved)
 task.wait(.6)
 assert(not stack:FindFirstChild("Toast3") and stack:FindFirstChild("Toast2") and stack:FindFirstChild("Toast4"),"independent dismiss")
 result.theme=click(b.Theme,function() return gallery.BackgroundColor3.R>.8 end)
-task.wait(5)
-assert(#stack:GetChildren()==0,"toast exit")
+task.wait(5.8)
+assert(not stack.Parent,"toast exit")
 assert(maxError<1.6,"held pointer error "..maxError)
 return result

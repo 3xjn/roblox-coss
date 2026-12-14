@@ -17,7 +17,7 @@ export async function captureToasts(
   attachIcons,
 ) {
   const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-toast-(1|2|3|4|5|6|10|11)$/.test(id),
+    /^p-toast-(1|2|3|4|5|6|9|10|11)$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -27,6 +27,7 @@ import {ToastProvider,toastManager} from "@/registry/default/ui/toast";
 const root=createRoot(document.querySelector("main"));
 const add=toastManager.add.bind(toastManager);
 toastManager.add=(args)=>{window.meta={id:args.id,timeout:args.timeout};return add(args)};
+window.titleOnly=()=>add({title:"Notification"});
 window.show=(id,key)=>{const Demo=items[id];window.meta={};flushSync(()=>root.render(<ToastProvider key={key}><Demo/></ToastProvider>))};
 window.fire=(i,r,delay)=>{
   const random=Math.random, later=window.setTimeout;
@@ -177,8 +178,11 @@ window.fire=(i,r,delay)=>{
             const texts = source
               .match(/const TEXTS = (\[[\s\S]*?\]);/)?.[1]
               .match(/"[^"]+"/g);
-            const promise = source.includes("toastManager.promise");
-            const delay = promise ? Number(source.match(/}, (\d+)\);/)[1]) : 0;
+            const report = source.includes("toastManager.update(");
+            const promise = report || source.includes("toastManager.promise");
+            const delay = promise
+              ? Number(source.match(/setTimeout\([\s\S]*?}, (\d+)\);/)[1])
+              : 0;
             const threshold = promise
               ? Number(source.match(/Math.random\(\) > ([\d.]+)/)[1])
               : 0;
@@ -191,20 +195,76 @@ window.fire=(i,r,delay)=>{
               await settle(p);
               button.hot = await el.evaluate(inspect);
               const views = [];
+              let download;
+              if (report) {
+                await attachIcons(el, button);
+                const icon = relative(
+                  button.children.find((n) => n.tag === "svg"),
+                  button.bounds,
+                );
+                const label = relative(
+                  button.children.find((n) => n.slot === "text"),
+                  button.bounds,
+                );
+                const [_, cap, range, base, tick] = source.match(
+                  /Math.min\((\d+), prev \+ Math.round\(Math.random\(\) \* (\d+) \+ (\d+)\)\),\s*\);\s*}, (\d+)\)/,
+                );
+                download = {
+                  icon,
+                  label,
+                  cap: +cap,
+                  range: +range,
+                  base: +base,
+                  tick: +tick / 1000,
+                };
+              }
               for (let k = 0; k < (texts?.length ?? (promise ? 2 : 1)); k++) {
                 await mount(id);
-                await fire(i, (k + 0.5) / (texts?.length ?? 2), delay);
+                await fire(
+                  i,
+                  promise
+                    ? k
+                      ? 0.99
+                      : 0.01
+                    : (k + 0.5) / (texts?.length ?? 2),
+                  delay,
+                );
                 if (!promise || !k) views.push(await capture());
+                if (download && !k) {
+                  const busy = relative(await el.evaluate(inspect), [0, 0]);
+                  const [loading, percent] = busy.children;
+                  download.busy = busy;
+                  download.loading = relative(loading, busy.bounds);
+                  download.percent = relative(percent, busy.bounds);
+                }
                 if (promise) {
                   await p.evaluate(() => window.finish());
+                  await p.waitForFunction(
+                    () =>
+                      document.querySelector("[data-slot=toast-title]")?.dataset
+                        .type !== "loading",
+                  );
                   await settle(p);
                   views.push(await capture());
                 }
-                if (views[0].action) {
+                if (views[0].action && !report) {
                   await list.first().locator("button").click();
                   await settle(p);
                   views.push(await capture());
                 }
+              }
+              if (report) {
+                await mount(id);
+                await fire(i, 0.5, delay);
+                await list.first().locator("button").click();
+                await settle(p);
+                views.push(await capture());
+              }
+              if (id === "p-toast-1") {
+                await mount(id);
+                await p.evaluate(() => window.titleOnly());
+                await list.first().waitFor();
+                views.push(await capture());
               }
               if (texts) {
                 for (const [k, v] of views.entries())
@@ -250,6 +310,7 @@ window.fire=(i,r,delay)=>{
                 views,
                 delay: delay / 1000,
                 threshold,
+                download,
                 sequence: !!texts,
               });
             }

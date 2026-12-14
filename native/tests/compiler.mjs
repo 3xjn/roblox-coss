@@ -49,7 +49,7 @@ test("toast captures preserve measured layers, timers, clicks and replay frames"
     const g = (i) => groups["p-toast-" + i];
     const first = (i) => g(i).buttons[0];
     const view = (i) => first(i).views[0];
-    assert.equal(Object.keys(groups).length, 8);
+    assert.equal(Object.keys(groups).length, 9);
     assert.equal(g(1).stack.inset, mode.endsWith("wide") ? 32 : 16);
     assert.deepEqual(
       [g(1).stack.gap, g(1).stack.expandedGap, g(1).stack.limit],
@@ -57,6 +57,29 @@ test("toast captures preserve measured layers, timers, clicks and replay frames"
     );
     assert.equal(g(1).layers.length, 3);
     assert.deepEqual(g(1).stack.curve, [0.22, 1, 0.36, 1]);
+    assert.equal(first(1).views[1].description, undefined);
+    assert.equal(first(1).views[1].box.style.height, 46);
+    assert.equal(first(9).delay, 4);
+    assert.equal(first(9).threshold, 0.2);
+    assert.equal(first(9).download.tick, 0.3);
+    assert.equal(first(9).download.cap, 99);
+    assert.ok(first(9).download.icon.runs.length);
+    assert.equal(first(9).download.loading.text, "Loading…");
+    assert.deepEqual(
+      first(9).views.map((v) => v.title.text),
+      [
+        "Generating report…",
+        "Failed to generate report",
+        "Download started",
+        "Cancelled",
+      ],
+    );
+    assert.equal(view(9).action.text, "Cancel");
+    assert.ok(
+      first(9)
+        .views.slice(1)
+        .every((v) => v.timeout === 5 && !v.action),
+    );
     assert.equal(view(1).timeout, 5);
     assert.equal(view(1).box.style.height, 68);
     assert.deepEqual(
@@ -2170,9 +2193,8 @@ test("gallery includes every upstream component family", () => {
     }
     visit(source);
   }
-  // ToastStack renders one Toast per notification.
   if (examples.has("Calendar1")) examples.add("Calendar");
-  if (examples.has("ToastStack")) examples.add("Toast");
+  if (examples.has("Toast1")) examples.add("Toast");
   for (const file of readdirSync("../upstream").filter((file) =>
     file.endsWith(".tsx"),
   )) {

@@ -18,6 +18,11 @@ impl Sheet {
             plan["layers"] = json!(self.slot(&layers, &[]));
             for b in plan["buttons"].as_array_mut().unwrap() {
                 b["button"] = json!(self.slot(&[&b["button"]], &[&b["button"]["hot"]]));
+                if let Some(d) = b.get_mut("download") {
+                    for key in ["icon", "label", "busy", "loading", "percent"] {
+                        d[key] = json!(self.slot(&[&d[key]], &[]));
+                    }
+                }
                 for v in b["views"].as_array_mut().unwrap() {
                     for key in ["box", "title", "description", "action", "icon"] {
                         if let Some(n) = v.get(key) {
@@ -27,10 +32,11 @@ impl Sheet {
                 }
             }
             plans.insert(id.clone(), plan);
-            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const mode=React.useContext(Context).mode;return <ToastDemo order={{order}} plan={{plans[mode][{id:?}]}} rules={{tables[mode]()}}/>;}}").unwrap();
+            writeln!(self.jsx,"export function {label}({{order,name}}:{{order?:number;name?:string}}){{const mode=React.useContext(Context).mode;return <ToastDemo name={{name}} order={{order}} plan={{plans[mode][{id:?}]}} rules={{tables[mode]()}}/>;}}").unwrap();
             list.push(format!("[{id:?},{label}]"));
         }
         writeln!(self.jsx,"export const toastExamples:[string,React.FunctionComponent<{{order?:number}}>][]=[{}];",list.join(",")).unwrap();
+        self.jsx.push_str("export function useGalleryToast(){const mode=React.useContext(Context).mode;return useMessage(plans[mode]['p-toast-1'],tables[mode]());}\n");
         Value::Object(plans)
     }
 }

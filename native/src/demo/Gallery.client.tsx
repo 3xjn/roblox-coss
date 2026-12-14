@@ -9,12 +9,11 @@ import {
   Button,
   Badge,
   Separator as Divider,
-  ToastStack,
-  useToasts,
   SegmentedControl,
   Select,
 } from "../components";
 import { Context, full, PageActive } from "../components/shared";
+import { Toast1, useGalleryToast } from "../components/generated/toasts";
 import { ToastHost } from "../components/ToastDemo";
 import { Catalog, groups } from "./Catalog";
 
@@ -42,7 +41,7 @@ function Caption({ text, order }: { text: string; order: number }) {
 }
 function Gallery({ toggle }: { toggle: () => void }) {
   const t = React.useContext(Context);
-  const notifications = useToasts();
+  const push = useGalleryToast();
   const [page, setPage] = React.useState("Controls");
   const initialSection = React.useRef("Buttons & badges");
   const [current, show] = React.useBinding("Controls");
@@ -51,7 +50,6 @@ function Gallery({ toggle }: { toggle: () => void }) {
     show(destination);
     setPage(destination);
   };
-  const { push } = notifications;
 
   const [small, resize] = React.useState(false);
   // Keep the element trees stable when only navigation or the toast queue changes.
@@ -139,18 +137,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
           <Divider order={3} />
           <Caption order={4} text="Accordion" />
           <Accordion key="Accordion" order={5} />
-          <Button
-            key="Notify"
-            order={6}
-            text="Default Toast"
-            variant="outline"
-            onClick={() =>
-              push({
-                title: "Changes saved",
-                description: "Your preferences have been updated.",
-              })
-            }
-          />
+          <Toast1 key="Notify" name="Notify" order={6} />
           <Button
             key="Button"
             text="Button"
@@ -210,7 +197,6 @@ function Gallery({ toggle }: { toggle: () => void }) {
       <PageActive.Provider value={page === "Controls"}>
         {controls}
       </PageActive.Provider>
-      <ToastStack key="Toasts" manager={notifications} />
     </frame>
   );
 }

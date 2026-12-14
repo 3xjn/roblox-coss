@@ -1166,7 +1166,7 @@ pub fn compile(particles: &Value) {
         serde_json::from_str(&fs::read_to_string("dist/toasts.json").unwrap()).unwrap();
     let mut toast_plans = serde_json::Map::new();
     let mut toast_common = None;
-    let mut toast_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ToastDemo,ToastPlan} from '../ToastDemo';\n");
+    let mut toast_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ToastDemo,ToastPlan,useMessage} from '../ToastDemo';\n");
     let mut calendar_plans = serde_json::Map::new();
     let mut calendar_common = None;
     let mut calendar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {DateGrid,CalendarPlan} from '../DateGrid';\n");

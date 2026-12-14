@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML, fonts, settle } from "./browser.mjs";
 const { code, css } = await browserBundle(
-  ["p-toast-2"],
+  ["p-toast-2", "p-toast-9"],
   `
 import {ToastProvider} from "@/registry/default/ui/toast";
-const Demo=items["p-toast-2"];
+const Demo=items[window.demo];
 createRoot(document.querySelector("main")).render(<ToastProvider><Demo/></ToastProvider>);`,
 );
 const browser = await chromium.launch({
@@ -16,7 +16,11 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1024, height: 679 },
   });
-  for (const state of ["collapsed", "expanded"]) {
+  const states = ["collapsed", "expanded", "cancelled"];
+  const chosen = process.argv[2];
+  if (chosen && !states.includes(chosen))
+    throw Error("Unknown toast state " + chosen);
+  for (const state of chosen ? [chosen] : states) {
     const dir = "dist/toast-grid/" + state;
     mkdirSync(dir, { recursive: true });
     const test = readFileSync("tests/toasts.luau", "utf8").replace(
@@ -42,10 +46,21 @@ try {
     await page.setContent(
       documentHTML("dark", await fonts(), css + "main{width:256px}"),
     );
+    await page.evaluate(
+      (id) => (window.demo = id),
+      state === "cancelled" ? "p-toast-9" : "p-toast-2",
+    );
     await page.addScriptTag({ content: code });
-    for (const i of [0, 1, 2]) {
+    for (const i of state === "cancelled" ? [0] : [0, 1, 2]) {
       await page.locator("main button").nth(i).click({ timeout: 3000 });
       await settle(page);
+    }
+    if (state === "cancelled") {
+      await page.locator("[data-slot=toast-action]").click({ timeout: 3000 });
+      await page.mouse.move(20, 200);
+      await page
+        .getByText("Cancelled", { exact: true })
+        .waitFor({ timeout: 3000 });
     }
     if (state === "expanded")
       await page.locator("[role=dialog]").first().hover();

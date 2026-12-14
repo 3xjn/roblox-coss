@@ -583,4 +583,8 @@ move(notify)
 assert(notify.BackgroundTransparency ~= resting, "hover paint missing")
 move(nil)
 assert(notify.BackgroundTransparency == resting, "hover paint stuck")
+click(gallery.Scroll.Panels.Button)
+local feedback=text(assert(root:WaitForChild("CossToasts",2)),"Button clicked")
+local card=assert(feedback:FindFirstAncestorWhichIsA("CanvasGroup"))
+assert(card.AbsoluteSize.Y==46,"title-only toast height")
 return { families = total, clicks = clicks }

@@ -14,7 +14,19 @@ interface View {
   dedup?: string;
   replay?: { duration: number; curve: number[]; frames: number[][] };
 }
+interface Download {
+  icon: number;
+  label: number;
+  busy: number;
+  loading: number;
+  percent: number;
+  tick: number;
+  cap: number;
+  base: number;
+  range: number;
+}
 interface Trigger {
+  download?: Download;
   button: number;
   views: View[];
   sequence: boolean;
@@ -37,7 +49,13 @@ export interface ToastPlan {
     inset: number;
   };
 }
+interface Message {
+  title: string;
+  description?: string;
+}
 interface Request {
+  message?: Message;
+  abort?: () => void;
   plan: ToastPlan;
   rules: Rule[][];
   trigger: Trigger;
@@ -49,11 +67,114 @@ interface Entry extends Request {
   closing?: boolean;
   revision?: number;
 }
-const Dispatch = React.createContext<(request: Request) => void>(() =>
-  error("Missing ToastHost"),
-);
+const Dispatch = React.createContext<
+  (request: Request) => (view: View) => void
+>(() => error("Missing ToastHost"));
 function cancel(timer: thread) {
   if (coroutine.status(timer) !== "dead") task.cancel(timer);
+}
+export function useMessage(plan: ToastPlan, rules: Rule[][]) {
+  const send = React.useContext(Dispatch);
+  return React.useCallback(
+    (message: Message) => {
+      send({ plan, rules, trigger: plan.buttons[0], count: 0, message });
+    },
+    [send, plan, rules],
+  );
+}
+function Report({
+  plan,
+  rules,
+  trigger,
+  download,
+}: {
+  plan: ToastPlan;
+  rules: Rule[][];
+  trigger: Trigger;
+  download: Download;
+}) {
+  const send = React.useContext(Dispatch);
+  const [busy, setBusy] = React.useState(false);
+  const [percent, setPercent] = React.useBinding("");
+  const stop = React.useRef<() => void>();
+  const [hot, setHot] = React.useBinding(false);
+  React.useEffect(() => () => stop.current?.(), []);
+  function begin() {
+    if (stop.current) return;
+    setBusy(true);
+    setPercent(" 0%");
+    const result = math.random() > trigger.threshold ? 2 : 1;
+    const timer = task.delay(trigger.delay, () => finish(result));
+    const ticker = task.spawn(() => {
+      let value = 0;
+      while (value < download.cap) {
+        task.wait(download.tick);
+        value = math.min(
+          download.cap,
+          value + math.round(math.random() * download.range + download.base),
+        );
+        setPercent((value < 10 ? " " : "") + value + "%");
+      }
+    });
+    const replace = send({
+      plan,
+      rules,
+      trigger,
+      count: 0,
+      abort: () => finish(3),
+    });
+    stop.current = () => finish(3, true);
+    function finish(i: number, unmount = false) {
+      if (!stop.current) return;
+      stop.current = undefined;
+      if (i === 3) cancel(timer);
+      cancel(ticker);
+      if (!unmount) setBusy(false);
+      replace(trigger.views[i]);
+    }
+  }
+  const s = rules[busy ? download.busy : trigger.button][0];
+  const line = rules[busy ? download.loading : download.label][0];
+  const progress = rules[download.percent][0];
+  return (
+    <textbutton
+      key="Report"
+      {...colors(s, busy ? undefined : hot)}
+      Text=""
+      Size={s.size}
+      Position={s.pos}
+      Interactable={!busy}
+      AutoButtonColor={false}
+      Event={{ Activated: begin }}
+      Change={{
+        GuiState: (n) =>
+          setHot(
+            n.GuiState === Enum.GuiState.Hover ||
+              n.GuiState === Enum.GuiState.Press,
+          ),
+      }}
+    >
+      <Decor s={s} />
+      {!busy && <Glyph s={rules[download.icon][0]} />}
+      <textlabel
+        key="Caption"
+        {...label(line)}
+        BackgroundTransparency={1}
+        Position={line.pos}
+        Size={line.size}
+      />
+      {busy && (
+        <textlabel
+          key="Progress"
+          {...label(progress)}
+          Text={percent}
+          BackgroundTransparency={1}
+          Position={progress.pos}
+          Size={progress.size}
+        />
+      )}
+    </textbutton>
+  );
 }
 function Button({
   s,
@@ -87,10 +208,12 @@ function Button({
   );
 }
 export function ToastDemo({
+  name,
   plan,
   rules,
   order,
 }: {
+  name?: string;
   plan: ToastPlan;
   rules: Rule[][];
   order?: number;
@@ -98,9 +221,13 @@ export function ToastDemo({
   const dispatch = React.useContext(Dispatch);
   const count = React.useRef(0);
   function trigger(t: Trigger) {
+    if (t.download)
+      return (
+        <Report plan={plan} rules={rules} trigger={t} download={t.download} />
+      );
     return (
       <Button
-        key={"Trigger" + t.button}
+        key={name ?? "Trigger" + t.button}
         s={rules[t.button][0]}
         order={order}
         click={() =>
@@ -244,11 +371,13 @@ function Notice({
     remaining.current = view.timeout;
   }, [view, entry.id, entry.revision]);
   React.useEffect(() => {
-    if (entry.closing) {
-      const timer = task.delay(stack.duration, remove);
-      return () => cancel(timer);
-    }
-    if (expanded || view.timeout === 0) return;
+    // A hover change may pause expiration, but must never restart an exit.
+    if (!entry.closing) return;
+    const timer = task.delay(stack.duration, remove);
+    return () => cancel(timer);
+  }, [entry.closing, entry.id, stack.duration]);
+  React.useEffect(() => {
+    if (entry.closing || expanded || view.timeout === 0) return;
     const start = os.clock();
     const timer = task.delay(math.max(0, remaining.current), close);
     return () => {
@@ -257,7 +386,12 @@ function Notice({
     };
   }, [entry.closing, expanded, view, entry.id, entry.revision]);
   React.useEffect(() => {
-    if (trigger.delay <= 0 || view !== trigger.views[0] || entry.closing)
+    if (
+      trigger.download ||
+      trigger.delay <= 0 ||
+      view !== trigger.views[0] ||
+      entry.closing
+    )
       return;
     const timer = task.delay(trigger.delay, () =>
       replace(trigger.views[math.random() > trigger.threshold ? 2 : 1]),
@@ -320,17 +454,21 @@ function Notice({
             text={
               trigger.sequence
                 ? title.text.gsub("1", tostring(entry.count))[0]
-                : undefined
+                : entry.message?.title
             }
           />
           {view.description !== undefined && (
-            <Copy key="Description" s={rules[view.description][0]} />
+            <Copy
+              key="Description"
+              s={rules[view.description][0]}
+              text={entry.message?.description}
+            />
           )}
           {view.action !== undefined && (
             <Button
               key="Action"
               s={rules[view.action][0]}
-              click={() => replace(trigger.views[1])}
+              click={entry.abort ?? (() => replace(trigger.views[1]))}
             />
           )}
         </>
@@ -352,7 +490,11 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
   const push = React.useCallback((r: Request) => {
     const view =
       r.trigger.views[
-        r.trigger.sequence ? math.random(1, r.trigger.views.size()) - 1 : 0
+        r.message && r.message.description === undefined
+          ? 1
+          : r.trigger.sequence
+            ? math.random(1, r.trigger.views.size()) - 1
+            : 0
       ];
     const id = ++serial.current;
     set((old) => {
@@ -372,6 +514,10 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
       }
       return items;
     });
+    return (nextView: View) =>
+      set((old) =>
+        old.map((e) => (e.id === id ? { ...e, view: nextView } : e)),
+      );
   }, []);
   function hover(active: boolean) {
     if (leave.current) cancel(leave.current);

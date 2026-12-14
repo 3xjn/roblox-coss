@@ -9,6 +9,8 @@ type MenuSpec = {
   gap: number;
   align: string;
   labels: string[];
+  initial?: boolean[];
+  radio?: boolean;
   context: boolean;
   hover?: number;
 };
@@ -34,7 +36,8 @@ const Group = React.createContext<{
 const Menu = React.createContext<{
   cursor: React.Binding<number>;
   highlight: (index: number) => void;
-  close: () => void;
+  changed: React.Binding<boolean[]>;
+  activate: (index: number) => void;
 }>(undefined!);
 
 export function Joined({
@@ -182,8 +185,25 @@ export function JoinedButton({
     </textbutton>
   );
 }
+export function MenuIndicator({
+  index,
+  changed,
+  children,
+}: React.PropsWithChildren<{ index: number; changed: boolean }>) {
+  const menu = React.useContext(Menu);
+  return (
+    <frame
+      key={changed ? "Alternate" : "Default"}
+      BackgroundTransparency={1}
+      Size={full}
+      Visible={menu.changed.map((flags) => (flags[index] ?? false) === changed)}
+    >
+      {children}
+    </frame>
+  );
+}
 export function MenuRow({ s, index, children }: React.PropsWithChildren<Cell>) {
-  const { cursor, highlight, close } = React.useContext(Menu);
+  const { cursor, highlight, activate } = React.useContext(Menu);
   const over = cursor.map((v) => v === index);
   return (
     <textbutton
@@ -199,7 +219,7 @@ export function MenuRow({ s, index, children }: React.PropsWithChildren<Cell>) {
         MouseMoved: () => {
           if (cursor.getValue() !== index) highlight(index);
         },
-        Activated: close,
+        Activated: () => activate(index),
       }}
     >
       <Decor s={s} />
@@ -240,6 +260,21 @@ function Popup({
       ? below
       : math.max(5, p.Y - height - spec.gap);
   const [cursor, highlight] = React.useBinding(-1);
+  const [changed, setChanged] = React.useBinding<boolean[]>([]);
+  function activate(index: number) {
+    const initial = spec.initial;
+    if (!initial) return close();
+    const prev = changed.getValue();
+    setChanged(
+      initial.map((checked, i) =>
+        spec.radio
+          ? (i === index) !== checked
+          : i === index
+            ? !prev[i]
+            : (prev[i] ?? false),
+      ),
+    );
+  }
   React.useLayoutEffect(() => {
     let prefix = "",
       last = 0;
@@ -260,7 +295,7 @@ function Popup({
         code === Enum.KeyCode.Space ||
         code === Enum.KeyCode.ButtonA
       ) {
-        if (i >= 0) close();
+        if (i >= 0) activate(i);
         return;
       }
       if (code === Enum.KeyCode.Up || code === Enum.KeyCode.DPadUp)
@@ -341,7 +376,7 @@ function Popup({
         ZIndex={2}
       >
         <Decor s={panel} />
-        <Menu.Provider value={{ cursor, highlight, close }}>
+        <Menu.Provider value={{ cursor, highlight, changed, activate }}>
           {children}
         </Menu.Provider>
       </textbutton>

@@ -24,6 +24,15 @@ local function click(node)
 	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, false, 0)
 	task.wait(0.1)
 end
+local function outside()
+	local p = Vector2.new(80, 180)
+	mouse:SendMousePosition(p)
+	frame:Wait()
+	mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, true, 0)
+	frame:Wait()
+	mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, false, 0)
+	task.wait(0.12)
+end
 local function press(k)
 	mouse:SendKey(true, k, false)
 	frame:Wait()
@@ -45,7 +54,37 @@ local function send(node, button)
 	mouse:SendMouseButton(p, button, false, 0)
 	task.wait(0.09)
 end
-assert(#examples == 20)
+assert(#examples == 26)
+local choices = {
+	["p-menu-3"] = "check",
+	["p-context-menu-4"] = "check",
+	["p-menu-4"] = "radio",
+	["p-context-menu-7"] = "radio",
+	["p-menu-9"] = "switch",
+	["p-context-menu-8"] = "switch",
+}
+local function checked(panel, i, kind)
+	local row = assert(panel:FindFirstChild("Item" .. i, true))
+	local label = assert(row:FindFirstChildWhichIsA("TextLabel", true))
+	assert(label.TextXAlignment == Enum.TextXAlignment.Left, "menu label alignment")
+	if kind ~= "switch" then
+		local icon = assert(row:FindFirstChild("Icon", true))
+		return icon.Parent.Parent.Visible
+	end
+	for _, n in row:GetDescendants() do
+		if
+			n:IsA("Frame")
+			and n.AbsoluteSize.X == n.AbsoluteSize.Y
+			and n.AbsoluteSize.X >= 12
+			and n.Parent:IsA("Frame")
+			and n.Parent.Parent.Visible
+			and n.Parent.AbsoluteSize.X > n.AbsoluteSize.X
+		then
+			return n.AbsolutePosition.X - n.Parent.AbsolutePosition.X > 2
+		end
+	end
+	error("missing switch thumb")
+end
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local compact = mode:find("compact") ~= nil
 	local hosts = {}
@@ -110,7 +149,33 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			assert(first.BackgroundTransparency < normal, id .. " arrow")
 			press(Enum.KeyCode.Down)
 			assert(second.BackgroundTransparency < normal and first.BackgroundTransparency == normal, id .. " next")
-			if id == "p-menu-8" then
+			local kind = choices[id]
+			if kind then
+				local radio = kind == "radio"
+				assert(checked(panel, 1, kind) == not radio and not checked(panel, 2, kind), id .. " initial")
+				if radio then
+					assert(checked(panel, 3, kind), id .. " default")
+				end
+				local indicator = second:FindFirstChild("Icon", true)
+				press(Enum.KeyCode.Return)
+				if indicator then
+					assert(indicator == second:FindFirstChild("Icon", true), id .. " indicator remounted")
+				end
+				assert(overlay.Parent and checked(panel, 2, kind), id .. " enter")
+				if radio then
+					assert(not checked(panel, 3, kind), id .. " exclusive")
+				end
+				press(Enum.KeyCode.Space)
+				assert(checked(panel, 2, kind) == radio, id .. " repeat")
+				click(panel:FindFirstChild("Item1", true))
+				assert(checked(panel, 1, kind) == radio and not checked(panel, 2, kind), id .. " click")
+				outside()
+				send(trigger, if context then Enum.UserInputType.MouseButton2 else Enum.UserInputType.MouseButton1)
+				local fresh = assert(playerGui:WaitForChild("CossOverlay", 1)).Surface
+				assert(checked(fresh, 1, kind) == not radio and not checked(fresh, 2, kind), id .. " reset")
+				outside()
+				opened += 1
+			elseif id == "p-menu-8" then
 				press(Enum.KeyCode.Return)
 			elseif hover then
 				mouse:SendMousePosition(point(second))
@@ -131,13 +196,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				assert(edge.AbsolutePosition.X + edge.AbsoluteSize.X <= gui.AbsoluteSize.X, id .. " clamp")
 				press(Enum.KeyCode.B)
 				assert(edge:FindFirstChild("Item2", true).BackgroundTransparency < normal, id .. " typeahead")
-				local clickAtOutside = Vector2.new(80, 180)
-				mouse:SendMousePosition(clickAtOutside)
-				frame:Wait()
-				mouse:SendMouseButton(clickAtOutside, Enum.UserInputType.MouseButton1, true, 0)
-				frame:Wait()
-				mouse:SendMouseButton(clickAtOutside, Enum.UserInputType.MouseButton1, false, 0)
-				task.wait(0.12)
+				outside()
 				assert(not playerGui:FindFirstChild("CossOverlay"), id .. " outside")
 			end
 			opened += 1

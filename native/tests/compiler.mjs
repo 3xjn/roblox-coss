@@ -742,8 +742,8 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");
   const ids = {
     group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 16, 17, 20, 22],
-    menu: [2, 6, 8],
-    "context-menu": [1, 5, 6],
+    menu: [2, 3, 4, 6, 8, 9],
+    "context-menu": [1, 4, 5, 6, 7, 8],
   };
   const expected = Object.entries(ids)
     .flatMap(([group, ns]) => ns.map((n) => "p-" + group + "-" + n))
@@ -782,6 +782,49 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
           (n, i) => n.joinItem === i && n.hover.style.bg[3] > n.style.bg[3],
         ),
       );
+      const selectable = [
+        "p-menu-3",
+        "p-menu-4",
+        "p-menu-9",
+        "p-context-menu-4",
+        "p-context-menu-7",
+        "p-context-menu-8",
+      ].includes(id);
+      assert.equal(!!menu.spec.initial, selectable);
+      if (menu.spec.initial) {
+        const radio = ["p-menu-4", "p-context-menu-7"].includes(id);
+        const switches = ["p-menu-9", "p-context-menu-8"].includes(id);
+        assert.equal(menu.spec.radio, radio);
+        assert.deepEqual(
+          menu.spec.initial,
+          radio
+            ? [false, false, true]
+            : id === "p-menu-9"
+              ? [true, false, true]
+              : [true, false],
+        );
+        for (const [i, n] of rows.entries()) {
+          const [on, off] = menu.spec.initial[i]
+            ? [n, n.alternate]
+            : [n.alternate, n];
+          assert.equal(n.alternate.joinItem, i);
+          for (const state of [on, off]) {
+            const label = state.children.find((child) => child.text);
+            assert.equal(label.text, menu.spec.labels[i]);
+            assert.equal(label.style.inlineText, true);
+          }
+          assert.ok(n.alternate.hover.style.bg[3] > n.alternate.style.bg[3]);
+          if (switches) {
+            const track = on.children.at(-1),
+              idle = off.children.at(-1);
+            assert.ok(track.children[0].x[1] > idle.children[0].x[1]);
+            assert.notDeepEqual(track.style.bg, idle.style.bg);
+          } else {
+            assert.ok(flat(on).some((n) => n.runs?.length));
+            assert.ok(!flat(off).some((n) => n.runs?.length));
+          }
+        }
+      }
       assert.equal(menu.spec.gap, 4);
       assert.equal(menu.spec.context, id.startsWith("p-context-menu-"));
       if (id.startsWith("p-group-")) assert.equal(menu.spec.align, "end");

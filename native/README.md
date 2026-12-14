@@ -55,11 +55,14 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/numbers.luau`
 for the interaction suite and `node tools/tab-grid.mjs darkwide numbers`
 for the browser comparison.
 
-The Groups section contains 14 Group examples, three standalone Menu examples
-and three Context Menu examples. The compiler measures each button's effect
+The Groups section contains 14 Group examples, six standalone Menu examples
+and six Context Menu examples. The compiler measures each button's effect
 on the adjacent separators and each editor's focus state. It opens action
-menus in Chromium to record their placement, row styles and icons. Menus with
-nested popups, links, switches or persistent selection still need adapters.
+menus in Chromium to record their placement, row styles and icons. For selection menus, it
+clicks each item to capture both indicator states, checks radio exclusivity
+and confirms that reopening restores the upstream defaults. The native popup
+shares one activation path for keyboard and pointer input. Nested popups,
+links and menus mixing multiple selection groups still need adapters.
 The native context trigger uses a solid border and supports right-click.
 Touch long-press and browser popup transitions remain open.
 

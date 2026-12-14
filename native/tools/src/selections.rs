@@ -523,6 +523,39 @@ impl Sheet {
                 .all(|v| v["style"]["layers"] == n["style"]["layers"]));
             assert_eq!(children, 1);
             assert_eq!(n["children"][0]["tag"], "svg");
+        } else if let Some(alt) = n.get("alternate") {
+            // Keep the shared label and row mounted. Only indicator visibility
+            // changes, including when a checkmark is absent in one state.
+            let index = n["joinItem"].as_u64().unwrap();
+            let mut label = None;
+            for (changed, row) in [(false, n), (true, alt)] {
+                assert_eq!(row["style"], n["style"]);
+                assert_eq!(row["hover"]["style"], n["hover"]["style"]);
+                let mut indicators = 0;
+                for (j, child) in row["children"].as_array().unwrap().iter().enumerate() {
+                    let hot = &row["hover"]["children"][j];
+                    if child["text"] != "" {
+                        if changed {
+                            assert_eq!(label, Some((child, hot)));
+                        } else {
+                            assert!(label.is_none());
+                            label = Some((child, hot));
+                            self.node(vec![child], vec![hot], tips, false);
+                        }
+                    } else {
+                        indicators += 1;
+                        assert_eq!(indicators, 1);
+                        writeln!(
+                            self.jsx,
+                            "<MenuIndicator index={{{index}}} changed={{{changed}}}>"
+                        )
+                        .unwrap();
+                        self.node(vec![child], vec![hot], tips, false);
+                        self.jsx.push_str("</MenuIndicator>");
+                    }
+                }
+            }
+            assert!(label.is_some());
         } else {
             for j in 0..children {
                 self.node(
@@ -860,7 +893,7 @@ pub fn compile() {
     let joined: Value =
         serde_json::from_str(&fs::read_to_string("dist/joined.json").unwrap()).unwrap();
     let mut joined_common = None;
-    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {Joined,JoinedButton,JoinedLine,MenuRow,JoinedNumber} from '../Joined';\n");
+    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();

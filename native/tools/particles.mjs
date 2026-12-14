@@ -753,6 +753,14 @@ export async function particles(browser, faces, inventory) {
         );
         if (g.menu) {
           visit(g.menu.panel);
+          if (g.menu.spec.initial) {
+            function visitAlternates(node) {
+              if (node.alternate) visit(node.alternate);
+              node.children.forEach(visitAlternates);
+            }
+            visitAlternates(g.menu.panel);
+            gaps.add("menu / instantaneous selection indicator transitions");
+          }
           gaps.add("menu / native popup transitions and collision handling");
           if (g.menu.spec.context)
             gaps.add("context-menu / dashed stroke and touch long press");

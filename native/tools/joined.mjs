@@ -5,8 +5,7 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
 import { defaults } from "./numbers.mjs";
 
-// Only lower stateless action menus here. Stateful and nested popups need
-// their own selection and ownership semantics.
+// Reject custom event handlers and nested popups until their behavior can be lowered.
 function plan(id) {
   if (!/^p-(group|menu|context-menu)-\d+$/.test(id)) return;
   const source = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
@@ -22,7 +21,7 @@ function plan(id) {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(ast);
       if (
-        !/^(div|Group(Text|Separator)?|Input|Label|NumberField(Input|Group)?|Button|\w+Icon|(Context)?Menu(Trigger|Popup|Item|Group|GroupLabel|Separator|Shortcut)?)$/.test(
+        !/^(div|Group(Text|Separator)?|Input|Label|NumberField(Input|Group)?|Button|\w+Icon|(Context)?Menu(Trigger|Popup|Item|Group|GroupLabel|Separator|Shortcut|CheckboxItem|RadioGroup|RadioItem)?)$/.test(
           tag,
         )
       )
@@ -58,7 +57,13 @@ function prepare(n, opacity = 1) {
     n.text
   )
     n.style.inlineText = true;
-  for (const child of n.children) prepare(child, n.style.opacity);
+  for (const child of n.children) {
+    prepare(child, n.style.opacity);
+    if (/^menuitem(checkbox|radio)$/.test(n.role) && child.text)
+      child.style.inlineText = ["start", "left"].includes(
+        child.style.textAlign,
+      );
+  }
   return n;
 }
 export async function captureJoined(
@@ -221,8 +226,20 @@ export async function captureJoined(
             const align = await popup.getAttribute("data-align");
             const gap =
               panel.bounds[1] - anchor.y - anchor.height * (context ? 0.5 : 1);
-            const items = flat(panel).filter((n) => n.role === "menuitem");
-            const nodes = popup.locator("[role=menuitem]");
+            const rows = (n) =>
+              flat(n).filter((c) => /^menuitem(checkbox|radio)?$/.test(c.role));
+            const items = rows(panel);
+            const nodes = popup.locator("[role^=menuitem]");
+            const role = items[0]?.role;
+            if (items.some((n) => n.role !== role))
+              throw Error("Mixed menu requires selection groups");
+            const selection = role !== "menuitem";
+            const checks = () =>
+              nodes.evaluateAll((ns) =>
+                ns.map((n) => n.getAttribute("aria-checked") === "true"),
+              );
+            const initial = selection ? await checks() : undefined;
+            const radio = role === "menuitemradio";
             if (!items.length || items.length !== (await nodes.count()))
               throw Error("Unsupported menu roles");
             const labels = [];
@@ -246,17 +263,72 @@ export async function captureJoined(
               )
                 throw Error("Missing row highlight");
             }
+            if (selection) {
+              // Capture the opposite state of each row independently, including
+              // indicator insertion/removal. Check the browser's group semantics.
+              for (const [i, n] of items.entries()) {
+                const target = radio && initial[i] ? (i + 1) % items.length : i;
+                await nodes.nth(target).click();
+                await page.mouse.move(2, 740);
+                await settle(page);
+                const actual = await checks();
+                if (
+                  actual.length !== items.length ||
+                  actual.some(
+                    (value, k) =>
+                      value !==
+                      (radio
+                        ? k === target
+                        : k === i
+                          ? !initial[i]
+                          : initial[k]),
+                  )
+                )
+                  throw Error("Unexpected selection " + actual);
+                const updated = prepare(await popup.evaluate(inspect));
+                geometry(updated, updated, updated.bounds, updated.bounds);
+                await attachIcons(popup, updated);
+                const alt = rows(updated)[i];
+                if (alt.bounds.some((v, j) => Math.abs(v - n.bounds[j]) > 0.01))
+                  throw Error("Menu layout changed");
+                await nodes.nth(i).hover();
+                await settle(page);
+                alt.hover = await nodes.nth(i).evaluate(inspect);
+                if (alt.hover.style.bg[3] <= alt.style.bg[3])
+                  throw Error("Missing alternate highlight");
+                alt.joinItem = i;
+                n.alternate = alt;
+                if (!radio) {
+                  await nodes.nth(i).click();
+                  if ((await checks())[i] !== initial[i])
+                    throw Error("Checkbox did not toggle back");
+                }
+              }
+              // Leave one value changed before dismissing to test remount.
+              await nodes
+                .nth(radio ? (initial.indexOf(true) + 1) % items.length : 0)
+                .click();
+              await page.keyboard.press("Escape");
+              await popup.waitFor({ state: "detached" });
+              await trigger.click({ button: context ? "right" : "left" });
+              await popup.waitFor();
+              if (JSON.stringify(await checks()) !== JSON.stringify(initial))
+                throw Error("Menu persisted after remount");
+            }
             g.menu = {
               panel,
               spec: {
                 labels,
+                initial,
+                radio: selection ? radio : undefined,
                 gap,
                 context,
                 align,
                 hover: plans.get(id).hover ? hoverDelay : undefined,
               },
             };
-            await nodes.last().click();
+            if (selection) await page.keyboard.press("Escape");
+            else await nodes.last().click();
             await popup.waitFor({ state: "detached" });
           }
         } catch (e) {

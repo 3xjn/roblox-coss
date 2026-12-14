@@ -10,6 +10,16 @@ const inputs = game.GetService("UserInputService");
 // Keep pointer updates and both transitions off React's render path.
 export function useOverlayMotion(popup: Popup, close: () => void) {
   const [progress, update] = React.useBinding(0);
+  const [peek, setPeek] = React.useBinding(0);
+  const expanded = React.useRef(false);
+  function resize(node: GuiObject) {
+    const height = node.AbsoluteSize.Y;
+    if (height <= 0 || !popup.peek) return;
+    const fraction = math.min(1, popup.peek / height);
+    setPeek(fraction);
+    if (!expanded.current && !closing.current && !release.current)
+      animate(fraction);
+  }
   const tween = React.useRef<RBXScriptConnection>();
   const release = React.useRef<() => void>();
   const closing = React.useRef(false);
@@ -45,7 +55,9 @@ export function useOverlayMotion(popup: Popup, close: () => void) {
   }, [popup, close]);
   React.useLayoutEffect(() => {
     closing.current = false;
-    animate(1);
+    if (!popup.peek) animate(1);
+    else if (peek.getValue() > 0)
+      animate(expanded.current ? 1 : peek.getValue());
     return () => {
       stop();
       release.current?.();
@@ -66,6 +78,7 @@ export function useOverlayMotion(popup: Popup, close: () => void) {
     if (size <= 0) return;
     // The offscreen transform also travels through the outer inset. During
     // a drag, the visible edge must still follow the pointer pixel for pixel.
+    const rest = popup.peek && !expanded.current ? peek.getValue() : 1;
     const travel = size + math.abs(vertical ? axis[3] : axis[2]);
     const panel = node.FindFirstChild("Panel", true);
     if (vertical && panel?.IsA("ScrollingFrame")) {
@@ -91,16 +104,34 @@ export function useOverlayMotion(popup: Popup, close: () => void) {
         return;
       }
       delta = distance(event) - origin;
-      if (!dragging && delta < 4) return;
+      if (!dragging && (popup.peek ? math.abs(delta) : delta) < 4) return;
       dragging = true;
       stop();
-      update(1 - math.clamp(delta / travel, 0, 1));
+      update(math.clamp(rest - delta / travel, 0, 1));
     });
     function finish(cancel: boolean) {
       release.current?.();
       if (!dragging || closing.current) return;
       // Base UI DrawerViewport uses half the extent (min 10 px) or 0.5 px/ms.
       const speed = delta / math.max(50, (os.clock() - start) * 1000);
+      if (popup.peek) {
+        const low = peek.getValue();
+        const visible = progress.getValue();
+        if (cancel) {
+          animate(rest);
+          return;
+        }
+        // Base UI sequential snaps advance one stop on a flick. Slow
+        // releases settle on the nearest stop, including dismissal.
+        const flick = math.abs(speed) >= 0.5;
+        if (visible < low / 2 || (flick && speed > 0 && !expanded.current)) {
+          dismiss();
+          return;
+        }
+        expanded.current = flick ? speed < 0 : visible >= (low + 1) / 2;
+        animate(expanded.current ? 1 : low);
+        return;
+      }
       if (!cancel && (delta > math.max(10, size * 0.5) || speed >= 0.5))
         dismiss();
       else animate(1);
@@ -121,5 +152,17 @@ export function useOverlayMotion(popup: Popup, close: () => void) {
       release.current = undefined;
     };
   }
-  return { progress, dismiss, begin };
+  const opacity = popup.peek
+    ? React.joinBindings({ progress, peek }).map(
+        ({ progress: t, peek: low }) => {
+          if (low >= 1) return t;
+          if (t <= low) return (popup.peekOpacity * t) / math.max(low, 0.001);
+          return (
+            popup.peekOpacity +
+            ((1 - popup.peekOpacity) * (t - low)) / (1 - low)
+          );
+        },
+      )
+    : progress;
+  return { progress, opacity, dismiss, begin, resize };
 }

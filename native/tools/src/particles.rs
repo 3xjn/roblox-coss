@@ -58,7 +58,9 @@ impl Template<'_> {
         }
         write!(
             self.styles,
-            "scrollFade:{},startX:{},anchorX:{},gutter:{},fillHeight:{},",
+            "peek:{},peekOpacity:{},scrollFade:{},startX:{},anchorX:{},gutter:{},fillHeight:{},",
+            s["snap"]["peek"].as_f64().unwrap_or(0.),
+            s["snap"]["opacity"].as_f64().unwrap_or(0.),
             s["scrollFade"].as_f64().unwrap_or(0.),
             s["enter"]["dx"].as_f64().unwrap_or(0.),
             s["anchorX"].as_f64().unwrap_or(0.5),

@@ -151,9 +151,11 @@ needs review.
 
 ## Drawers
 
-Overlays includes the first six Drawer particles. Default has a drag handle,
+Overlays includes Drawer particles 1 through 6 and 9. Default has a drag handle,
 Plain omits it, Right includes a close icon, Inset and Straight each have
-four edge triggers, and Scroll contains the upstream 48 rows. The compiler
+four edge triggers, and Scroll contains the upstream 48 rows. The Snap points
+example uses the initial visible height measured at two viewport sizes and
+the expanded geometry captured after a browser swipe. The compiler
 reads the starting transform, corner radii and handle pseudo-element from
 Chromium. The drawer and sheet scroll panels use the captured CSS mask size
 and native bindings to fade only the edges with remaining scroll distance.
@@ -164,16 +166,16 @@ generic overlay.
 Run `node tests/drawer-browser.mjs` to replay short and long mouse drags,
 horizontal swipes and scrolling in the upstream examples. Then run
 `stud exec -p dist/native.rbxlx --play --timeout 180s tests/drawers.luau`
-for the corresponding native interactions and all 48 layout cases. The
+for the corresponding native interactions and all 52 layout cases. The
 frame samples cover a virtual pointer path while dragging and the same
 motion after dismissal. Real input and Player performance remain separate
 checks. For screenshots use `node tools/modal-compare.mjs darkwide drawer default`.
-Other variants are `plain`, `right`, `scroll`, `inset-Left` and
+Other variants are `plain`, `right`, `scroll`, `snap`, `inset-Left` and
 `straight-Bottom` with all four directions available for the last two.
 
 Release velocity sampling, gesture handoff at scroll boundaries, overscroll
 effects, focus trapping and backdrop blur still need comparison. Nested
-drawers and snap points are outside the first six examples.
+drawers and more than two snap positions are still unsupported.
 
 ## Customize the theme
 

@@ -1328,7 +1328,7 @@ test("pinned registry accounts for each example and distinguishes generation fro
         assert.equal(form.views.length, 3);
         assert.equal(form.children[1].children[1].submit, true);
       }
-      for (let num = 1; num <= 6; num++) {
+      for (const num of [1, 2, 3, 4, 5, 6, 9]) {
         const id = "p-drawer-" + num;
         const demo = theme[id];
         const drawers = demo.branches ?? [demo];
@@ -1357,13 +1357,20 @@ test("pinned registry accounts for each example and distinguishes generation fro
           const popup = viewport.children[0];
           assert.equal(popup.style.durations[0], 0.45);
           const bar = popup.children.find((n) => n.slot === "drawer-bar");
-          assert.equal(!!bar, num === 1 || num === 6);
+          assert.equal(!!bar, num === 1 || num === 6 || num === 9);
           if (bar)
             assert.deepEqual(
               [bar.style.handle.width, bar.style.handle.height],
               [48, 4],
             );
-          if (num === 6) {
+          if (num === 9) {
+            assert.deepEqual(popup.style.snap, { peek: 300, opacity: 0 });
+            const copy = popup.children[0].children.find(
+              (n) => n.slot === "drawer-description",
+            );
+            assert.ok(copy.style.breaks.some((row) => row.some((n) => n < 0)));
+          }
+          if (num === 6 || num === 9) {
             const scroll = popup.children[1];
             assert.equal(popup.style.fillHeight, true);
             assert.equal(popup.style.scrollFade, 24);

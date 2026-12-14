@@ -73,7 +73,7 @@ local function sweep(origin, surface)
 	table.sort(samples)
 	return { fps = math.round(180000 / total), p95ms = samples[171], maxms = samples[180], travel = peak }
 end
-local function drag(surface, from, offset, shouldClose)
+local function drag(surface, from, offset, shouldClose, targetY)
 	local start = surface.AbsolutePosition
 	mouse:SendMousePosition(from)
 	frame:Wait()
@@ -91,6 +91,11 @@ local function drag(surface, from, offset, shouldClose)
 	task.wait(0.54)
 	if shouldClose then
 		assert(not surface.Parent, "long drag did not dismiss")
+	elseif targetY then
+		assert(
+			surface.Parent and math.abs(surface.AbsolutePosition.Y - targetY) < 1,
+			"snap expected " .. targetY .. " actual " .. surface.AbsolutePosition.Y
+		)
 	else
 		assert(surface.Parent and (surface.AbsolutePosition - start).Magnitude < 1, "short drag did not restore")
 	end
@@ -99,7 +104,7 @@ end
 for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 	local compact = mode:find("compact") ~= nil
 	local width = if compact then 390 else 1024
-	for _, variant in { "default", "plain", "right", "scroll", "inset", "straight" } do
+	for _, variant in { "default", "plain", "right", "scroll", "snap", "inset", "straight" } do
 		local grouped = variant == "inset" or variant == "straight"
 		local directions = if grouped
 			then { "Right", "Left", "Top", "Bottom" }
@@ -117,8 +122,14 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 				}, { [key] = e(Coss.Drawer, { variant = variant }) }),
 			}))
 			task.wait(0.18)
-			local trigger =
-				find(gui, if grouped then side elseif variant == "scroll" then "Scrollable content" else "Open drawer")
+			local trigger = find(
+				gui,
+				if grouped
+					then side
+					elseif variant == "snap" then "With snap points"
+					elseif variant == "scroll" then "Scrollable content"
+					else "Open drawer"
+			)
 			click(point(trigger))
 			local overlay = assert(gui.Parent:WaitForChild("CossOverlay", 1), key .. " missing overlay")
 			local viewport = find(overlay, "Viewport")
@@ -143,17 +154,20 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 			local w = if horizontal then math.min(448, width - 48) else width - 2 * pad
 			local h = if horizontal
 				then height - 2 * pad
-				elseif variant == "scroll" then height - 8
+				elseif variant == "scroll" or variant == "snap" then height - 8
 				elseif grouped then (if compact then 109 elseif pad == 16 then 106 else 105)
 				else (if compact then 165 else 169) + (if variant == "default" then 8 else 0)
 			local target = Vector2.new(
 				if side == "Right" then width - w - pad else pad,
-				if side == "Bottom" then height - h - pad else pad
+				if variant == "snap" then height - 300 elseif side == "Bottom" then height - h - pad else pad
 			)
 			assert(surface.AbsoluteSize == Vector2.new(w, h), key .. " size " .. tostring(surface.AbsoluteSize))
 			assert((pos - target).Magnitude < 1.1, key .. " position " .. tostring(pos))
 			local handle = surface:FindFirstChild("Handle")
-			assert((handle ~= nil) == (variant == "default" or variant == "scroll"), key .. " handle")
+			assert(
+				(handle ~= nil) == (variant == "default" or variant == "scroll" or variant == "snap"),
+				key .. " handle"
+			)
 			if handle then
 				assert(handle:FindFirstChildOfClass("Frame").AbsoluteSize == Vector2.new(48, 4), key .. " grip")
 			end
@@ -180,7 +194,36 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 				assert(top.AbsoluteSize.Y == 24 and bottom.AbsoluteSize.Y == 0, key .. " end fade")
 				assert(panel.CanvasPosition.Y > 2000 and footer.AbsolutePosition.Y == y, key .. " scroll")
 			end
-			if mode == "darkwide" and variant == "default" then
+			if variant == "snap" then
+				local base = viewport.AbsolutePosition.Y
+				local backdrop = find(overlay, "Backdrop")
+				local panel = find(surface, "Panel")
+				local function checkScrollEdge()
+					assert(
+						math.abs(panel.AbsolutePosition.Y + panel.AbsoluteSize.Y - base - height) < 1,
+						key .. " snap panel edge " .. tostring(panel.AbsoluteSize)
+					)
+					assert(find(surface, "FadeBottom").AbsoluteSize.Y == 24, key .. " snap fade")
+				end
+				checkScrollEdge()
+				assert(backdrop.BackgroundTransparency > 0.99, key .. " backdrop")
+				local description = find(surface, "drawer-description").Text
+				assert(description.TextFits, key .. " description")
+				if compact then
+					viewport.Size = UDim2.fromOffset(438, height - 90)
+					task.wait(0.54)
+					assert(description.Text:find("full-\nheight", 1, true), key .. " lost hyphen " .. description.Text)
+					assert(math.abs(surface.AbsolutePosition.Y - base - height + 390) < 1, key .. " resized peek")
+					viewport.Size = UDim2.fromOffset(width, height)
+					task.wait(0.54)
+				end
+				drag(surface, point(handle), Vector2.new(0, -300), false, base + 8)
+				assert(backdrop.BackgroundTransparency < 0.99, key .. " expanded backdrop")
+				checkScrollEdge()
+				drag(surface, point(handle), Vector2.new(0, 300), false, base + height - 300)
+				checkScrollEdge()
+				drag(surface, point(handle), Vector2.new(0, 200), true)
+			elseif mode == "darkwide" and variant == "default" then
 				local start = point(handle)
 				timing.drag = sweep(start, surface)
 				drag(surface, start, Vector2.new(0, 20), false)

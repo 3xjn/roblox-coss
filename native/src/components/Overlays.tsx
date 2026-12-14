@@ -23,6 +23,7 @@ import {
   PDrawer4,
   PDrawer5,
   PDrawer6,
+  PDrawer9,
   PDialog1,
   PDialog6,
   PAlertDialog1,
@@ -319,6 +320,7 @@ const drawers = {
   inset: PDrawer4,
   straight: PDrawer5,
   scroll: PDrawer6,
+  snap: PDrawer9,
 };
 export function Drawer(
   props: DialogProps | { variant?: keyof typeof drawers },

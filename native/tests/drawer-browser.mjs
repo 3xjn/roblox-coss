@@ -3,7 +3,7 @@ import { browserBundle, documentHTML, fonts } from "../tools/browser.mjs";
 import assert from "node:assert/strict";
 
 // Replay the same mouse paths as tests/drawers.luau against pinned Base UI.
-const ids = ["p-drawer-1", "p-drawer-4", "p-drawer-6"];
+const ids = ["p-drawer-1", "p-drawer-4", "p-drawer-6", "p-drawer-9"];
 const { code, css } = await browserBundle(
   ids,
   `const Demo=items[window.id];createRoot(document.querySelector("main")).render(<Demo/>);`,
@@ -22,7 +22,7 @@ try {
     await page.evaluate((id) => (window.id = id), id);
     await page.addScriptTag({ content: code });
     const popup = page.locator("[data-slot=drawer-popup]");
-    async function swipe(from, delta, close) {
+    async function swipe(from, delta, close, target) {
       const start = await popup.boundingBox();
       await page.mouse.move(...from);
       await page.mouse.down();
@@ -42,7 +42,7 @@ try {
       else {
         await page.waitForTimeout(540);
         const settled = await popup.boundingBox();
-        assert.ok(Math.abs(settled.y - start.y) < 1);
+        assert.ok(Math.abs(settled.y - (target ?? start.y)) < 1);
       }
     }
     for (const button of id === ids[1] ? ["Right", "Left"] : [null]) {
@@ -53,7 +53,21 @@ try {
       ).click();
       await popup.waitFor();
       await page.waitForTimeout(550);
-      if (button) {
+      if (id === ids[3]) {
+        const edge = async () => {
+          const panel = await page
+            .locator("[data-slot=scroll-area-viewport]")
+            .boundingBox();
+          assert.equal(panel.y + panel.height, 679);
+        };
+        assert.equal((await popup.boundingBox()).y, 379);
+        await edge();
+        await swipe([512, 395], [0, -300], false, 8);
+        await edge();
+        await swipe([512, 24], [0, 300], false, 379);
+        await edge();
+        await swipe([512, 395], [0, 200], true);
+      } else if (button) {
         const header = await page
           .locator("[data-slot=drawer-header]")
           .boundingBox();

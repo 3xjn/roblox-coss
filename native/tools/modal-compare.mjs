@@ -12,6 +12,7 @@ const samples = {
     plain: 2,
     right: 3,
     scroll: 6,
+    snap: 9,
     ...Object.fromEntries(
       ["Right", "Left", "Top", "Bottom"].flatMap((side) => [
         ["inset-" + side, 4],
@@ -93,9 +94,9 @@ try {
   const [nx, ny] = pair(info.screen),
     [nw, nh] = pair(info.size);
   const result = await page.evaluate(
-    async ({ images, box, nx, ny, nw, nh }) => {
+    async ({ images, box, nx, ny, nw, nh, clipHeight }) => {
       const w = Math.min(nw, Math.round(box.width)),
-        h = Math.min(nh, Math.round(box.height));
+        h = Math.min(nh, Math.round(box.height), clipHeight);
       const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
@@ -130,6 +131,8 @@ try {
         b.toString("base64"),
       ),
       box,
+      clipHeight:
+        variant === "snap" ? height - Math.max(y, Math.round(box.y)) : nh,
       nx,
       ny,
       nw,

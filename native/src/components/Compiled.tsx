@@ -261,8 +261,9 @@ export function Paragraph({ s, name, text }: ElementProps & { text: string }) {
           const lines = new Array<string>();
           let start = 1;
           for (let i = 2; i < row.size(); i++) {
-            lines.push(text.sub(start, row[i] - 1));
-            start = row[i] + 1;
+            const boundary = math.abs(row[i]);
+            lines.push(text.sub(start, boundary - 1));
+            start = boundary + (row[i] > 0 ? 1 : 0);
           }
           lines.push(text.sub(start));
           return lines.join("\n");
@@ -527,7 +528,13 @@ function Surface({
   handle,
   dismiss: close,
 }: ModalProps & { dismiss: () => void }) {
-  const { progress: enter, dismiss, begin } = useOverlayMotion(popup, close);
+  const {
+    progress: enter,
+    opacity,
+    dismiss,
+    begin,
+    resize,
+  } = useOverlayMotion(popup, close);
   const slide = popup.slide;
   const corners = popup.corners;
   const y = viewport.anchor;
@@ -556,7 +563,7 @@ function Surface({
         key="Backdrop"
         Event={dismissOutside ? { Activated: dismiss } : undefined}
         {...backdrop.surface}
-        BackgroundTransparency={enter.map(
+        BackgroundTransparency={opacity.map(
           (t) => 1 - (1 - backdrop.surface.BackgroundTransparency) * t,
         )}
         AutoButtonColor={false}
@@ -575,6 +582,7 @@ function Surface({
           {...popup.surface}
           Active
           Event={slide ? { InputBegan: begin } : undefined}
+          Change={popup.peek ? { AbsoluteSize: resize } : undefined}
           AnchorPoint={
             slide
               ? enter.map(
@@ -628,7 +636,17 @@ function Surface({
               popup.fillHeight ? Enum.AutomaticSize.None : Enum.AutomaticSize.Y
             }
           >
-            <uipadding {...popup.padding} />
+            <uipadding
+              {...popup.padding}
+              PaddingBottom={
+                popup.peek
+                  ? enter.map(
+                      (t) =>
+                        new UDim(1 - t, popup.padding.PaddingBottom.Offset),
+                    )
+                  : popup.padding.PaddingBottom
+              }
+            />
             <uilistlayout {...popup.layout} />
             {render(dismiss)}
           </frame>

@@ -27,7 +27,7 @@ const drivers = {
     trigger: "[data-slot=drawer-trigger]",
     root: "[data-slot=drawer-popup]",
     open: "click",
-    examples: Array.from({ length: 6 }, (_, i) => "p-drawer-" + (i + 1)),
+    examples: [1, 2, 3, 4, 5, 6, 9].map((i) => "p-drawer-" + i),
   },
   sheet: {
     trigger: "[data-slot=sheet-trigger]",
@@ -468,6 +468,42 @@ async function checkDialogSubmit(popup, buttons, actions, page) {
 
 // Read placement from the CSS grid or flex container. Measure the width
 // subtraction below max-width, including the inset variant's outer padding.
+// Resolve the initial visible extent and the expanded position from Base UI.
+async function captureSnap(page, popup, backdrop) {
+  const offset = () =>
+    popup.evaluate((el) =>
+      parseFloat(el.style.getPropertyValue("--drawer-snap-point-offset")),
+    );
+  if (!((await offset()) > 0)) return;
+  const { width, height } = page.viewportSize();
+  async function measure() {
+    await page.waitForTimeout(550);
+    const box = await popup.boundingBox();
+    const peek = page.viewportSize().height - box.y;
+    if (Math.abs(box.height - peek - (await offset())) > 0.5)
+      throw Error("Unsupported drawer snap geometry");
+    return peek;
+  }
+  const peek = await measure();
+  const opacity = await backdrop.evaluate((el) =>
+    Number(getComputedStyle(el).opacity),
+  );
+  await page.setViewportSize({ width, height: height + 100 });
+  if ((await measure()) !== peek)
+    throw Error("Unsupported relative drawer snap point");
+  await page.setViewportSize({ width, height });
+  await measure();
+  const bar = await popup.locator("[data-slot=drawer-bar]").boundingBox();
+  await page.mouse.move(width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(width / 2, 30, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(550);
+  if ((await offset()) !== 0) throw Error("Expected full drawer snap point");
+  await page.mouse.move(width - 1, 1);
+  return { peek, opacity };
+}
+
 async function captureDock(popup, tree) {
   const v = tree.style,
     s = tree.children[0].style;
@@ -610,6 +646,10 @@ export async function captureParticles(browser, faces, inventory) {
               driver.root.replace("-popup]", "-viewport]"),
             );
             const backdrop = page.locator("[data-slot$=-backdrop]");
+            const snap =
+              driver === drivers.drawer
+                ? await captureSnap(page, popup, backdrop)
+                : undefined;
             const tree = await capture(viewport);
             const docked =
               driver === drivers.sheet || driver === drivers.drawer;
@@ -640,6 +680,9 @@ export async function captureParticles(browser, faces, inventory) {
               );
             if (docked) {
               await captureDock(popup, tree);
+              if (snap) tree.children[0].style.snap = snap;
+              else if (name === "p-drawer-9")
+                throw Error("Missing initial drawer snap point");
               const paragraphs = popup.locator(
                 "[data-slot$=-description], [data-slot$=-panel] > p",
               );
@@ -658,15 +701,23 @@ export async function captureParticles(browser, faces, inventory) {
                     p.style.breaks = tables
                       .shift()
                       .map(([min, height, text]) => {
-                        if (text.replaceAll("\n", " ") !== p.text)
-                          throw Error("Non-space word break");
                         let start = 0;
-                        const offsets = text
-                          .split("\n")
-                          .slice(0, -1)
-                          .map(
-                            (line) => (start += Buffer.byteLength(line) + 1),
-                          );
+                        const offsets = [];
+                        for (const line of text.split("\n")) {
+                          if (!p.text.startsWith(line, start))
+                            throw Error("Unmatched paragraph break");
+                          start += line.length;
+                          if (start === p.text.length) break;
+                          const boundary =
+                            Buffer.byteLength(p.text.slice(0, start)) + 1;
+                          // Positive replaces a space. Negative inserts a break without consuming a byte.
+                          if (p.text[start] === " ") {
+                            offsets.push(boundary);
+                            start++;
+                          } else offsets.push(-boundary);
+                        }
+                        if (start !== p.text.length)
+                          throw Error("Truncated paragraph");
                         return [min, height, ...offsets];
                       });
                   }

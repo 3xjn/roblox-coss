@@ -299,6 +299,7 @@ function examples(page: string, report: Report): Example[][] {
           ["Drawer · Inset", <C.Drawer variant="inset" />],
           ["Drawer · Straight", <C.Drawer variant="straight" />],
           ["Drawer · Scroll", <C.Drawer variant="scroll" />],
+          ["Drawer · Snap points", <C.Drawer variant="snap" />],
           ["Sheet", <C.Sheet />],
           ["Sheet · Inset", <C.Sheet variant="inset" />],
           ["Sheet · Sides", <C.Sheet variant="sides" />],

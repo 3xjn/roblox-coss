@@ -4,6 +4,7 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 import { captureAutocomplete } from "./autocomplete.mjs";
 import { captureSelects } from "./selects.mjs";
 import { captureCommands } from "./commands.mjs";
+import { captureOTP } from "./otp.mjs";
 import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
 import { captureSliders } from "./sliders.mjs";
@@ -137,26 +138,39 @@ export function inspect(el) {
     }
     if (c.textDecorationLine !== "none")
       unsupported.push("text-decoration-line");
+    function measuredText(parts) {
+      const range = document.createRange();
+      let previous;
+      const lines = [""];
+      for (const part of parts) {
+        let start = 0;
+        for (const word of part.textContent.matchAll(/\S+/g)) {
+          range.setStart(part, word.index);
+          range.setEnd(part, word.index + word[0].length);
+          const top = range.getBoundingClientRect().top;
+          if (previous !== undefined && top !== previous) {
+            lines[lines.length - 1] += part.textContent.slice(
+              start,
+              word.index,
+            );
+            lines.push("");
+            start = word.index;
+          }
+          previous = top;
+        }
+        lines[lines.length - 1] += part.textContent.slice(start);
+      }
+      return lines.map((s) => s.trim().replace(/\s+/g, " ")).join("\n");
+    }
     let text = children.length ? "" : node.textContent.trim();
     // Preserve the browser's balanced line breaks for fixed-width text leaves.
     if (
       text &&
       (c.textWrapStyle === "balance" ||
         node.hasAttribute("data-measure-lines")) &&
-      node.childNodes.length === 1
+      [...node.childNodes].every((c) => c.nodeType === 3)
     ) {
-      const range = document.createRange();
-      const lines = [];
-      let previous;
-      for (const word of node.textContent.matchAll(/\S+/g)) {
-        range.setStart(node.firstChild, word.index);
-        range.setEnd(node.firstChild, word.index + word[0].length);
-        const top = range.getBoundingClientRect().top;
-        if (top !== previous) lines.push([]);
-        lines.at(-1).push(word[0]);
-        previous = top;
-      }
-      text = lines.map((line) => line.join(" ")).join("\n");
+      text = measuredText(node.childNodes);
     }
     if (c.backdropFilter !== "none") unsupported.push("backdrop-filter");
     if (c.boxShadow !== "none") unsupported.push("box-shadow");
@@ -217,7 +231,9 @@ export function inspect(el) {
               {
                 slot: "text",
                 tag: "#text",
-                text: child.textContent.trim(),
+                text: node.hasAttribute("data-measure-lines")
+                  ? measuredText([child])
+                  : child.textContent.trim(),
                 children: [],
                 unsupported: [],
                 bounds: [r.x, r.y, r.width, r.height],
@@ -549,6 +565,7 @@ export async function particles(browser, faces, inventory) {
     inspect,
     attachIcons,
   );
+  const otp = await captureOTP(browser, faces, inventory, inspect);
   const fields = await captureFields(
     browser,
     faces,
@@ -570,6 +587,7 @@ export async function particles(browser, faces, inventory) {
       (key) =>
         result[key][name] ||
         selections[key][name] ||
+        otp[key][name] ||
         fields[key][name] ||
         disclosures[key][name] ||
         binary[key][name] ||
@@ -688,6 +706,14 @@ export async function particles(browser, faces, inventory) {
         disclosures[key][name].views.forEach(visit);
         gaps.add("accordion-trigger / narrow title wrapping");
         gaps.add("accordion-trigger / keyboard traversal uses native arrows");
+      } else if (otp[key][name]) {
+        otp[key][name].states.flat().forEach(visit);
+        gaps.add(
+          "otp-field / native text metrics, selection and focus animations",
+        );
+        gaps.add(
+          "otp-field / platform autofill and screen reader announcements",
+        );
       } else if (fields[key][name]) {
         fields[key][name].views.forEach(visit);
         gaps.add(

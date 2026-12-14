@@ -7,25 +7,25 @@ import { geometry, settle } from "./tabs.mjs";
 export function intervals(root, [min, max] = [180, 1536]) {
   const main = root.parentElement;
   const nodes = [root, ...root.querySelectorAll("*:not(svg *)")];
-  const leaves = nodes.filter(
-    (n) =>
-      !n.children.length &&
-      n.firstChild?.nodeType === 3 &&
-      n.textContent.trim(),
+  const leaves = nodes.filter((n) =>
+    [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()),
   );
   for (const leaf of leaves) leaf.dataset.measureLines = "";
+  const fragments = nodes.flatMap((n) =>
+    [...n.childNodes].filter((c) => c.nodeType === 3 && c.textContent.trim()),
+  );
   const memo = new Map();
   function key(w) {
     if (memo.has(w)) return memo.get(w);
     main.style.width = w + "px";
     const boxes = nodes.map((n) => n.getBoundingClientRect());
-    const lines = leaves.map((el) => {
+    const lines = fragments.map((el) => {
       const range = document.createRange(),
         breaks = [];
       let previous;
       for (const word of el.textContent.matchAll(/\S+/g)) {
-        range.setStart(el.firstChild, word.index);
-        range.setEnd(el.firstChild, word.index + word[0].length);
+        range.setStart(el, word.index);
+        range.setEnd(el, word.index + word[0].length);
         const y = range.getBoundingClientRect().y;
         if (previous !== y) breaks.push(word.index);
         previous = y;

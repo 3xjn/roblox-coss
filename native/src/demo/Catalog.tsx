@@ -1,5 +1,7 @@
 import {
   fieldExamples,
+  otpExamples,
+  OtpField1 as OtpField,
   Field1 as Field,
   Fieldset1 as Fieldset,
   InputGroup1 as InputGroup,
@@ -64,7 +66,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Combobox: comboboxExamples,
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
-  Fields: fieldExamples,
+  Fields: [...fieldExamples, ...otpExamples],
   Accordion: accordionExamples,
   Toggles: [...binaryExamples, ...groupExamples],
 };
@@ -255,10 +257,7 @@ function examples(page: string, report: Report): Example[][] {
           ["RadioGroup", <RadioGroup />],
           ["InputGroup", <InputGroup />],
           ["NumberField", <C.NumberField defaultValue={0} min={-100} />],
-          [
-            "OtpField",
-            <C.OtpField onComplete={() => report("Six digits entered")} />,
-          ],
+          ["OtpField", <OtpField />],
         ],
       ];
     case "Pickers":

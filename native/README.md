@@ -39,6 +39,13 @@ Use `inputs`, `textareas` or `input-groups` in place of `fields` for the other g
 Native text rendering, read-only selection, shadows, multiline auto-growth
 and manual resizing remain fidelity gaps.
 
+Fields also includes all nine upstream OTP examples. Run
+`stud exec -p dist/native.rbxlx --play --timeout 120s tests/otp.luau`
+for editing, focus, masking and validation tests, and
+`node tools/tab-grid.mjs lightcompact otp` for a visual comparison.
+These are local demo inputs. They do not submit codes or implement authentication.
+Browser autofill, screen reader announcements and native text selection differ.
+
 ## Customize the theme
 
 Edit `theme.css` and run `npm run place`. The build appends this stylesheet

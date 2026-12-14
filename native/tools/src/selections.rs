@@ -249,6 +249,11 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some(index) = n["otp"].as_u64() {
+            let id = self.slot(&nodes, &[]);
+            writeln!(self.jsx, "<OtpCell index={{{index}}} s={{p[{id}][i]}}/>").unwrap();
+            return;
+        }
         if let Some(action) = n["commandAction"].as_str() {
             let slot = self.slot(&nodes, &[&n["hover"]]);
             if action == "spin" {
@@ -396,6 +401,8 @@ impl Sheet {
             "GroupDivider"
         } else if n["style"].get("editor").is_some() {
             "Editor"
+        } else if n["otpLabel"] == true {
+            "OtpLabel"
         } else if n["counter"] == true {
             "FieldCounter"
         } else if n["editorIndex"].is_number() {
@@ -468,6 +475,57 @@ impl Sheet {
     }
 }
 impl Sheet {
+    fn codes(&mut self, groups: &Value) -> Vec<String> {
+        let mut list = vec![];
+        for (id, g) in groups.as_object().unwrap() {
+            let label = format!("OtpField{}", id.strip_prefix("p-otp-field-").unwrap());
+            let spec = &g["spec"];
+            let mut props = format!(
+                "length={{{}}} mask={{{}}} reject={}",
+                spec["length"], spec["mask"], spec["reject"]
+            );
+            for prop in ["expected", "pulse"] {
+                if let Some(value) = spec.get(prop) {
+                    write!(props, " {prop}={{{value}}}").unwrap();
+                }
+            }
+            for key in ["focus", "invalid"] {
+                if let Some(style) = g.get(key) {
+                    let cell = serde_json::json!({"style":style,"text":""});
+                    write!(props, " {key}={{p[{}][0]}}", self.slot(&[&cell], &[])).unwrap();
+                }
+            }
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <OtpScope {props} order={{order}} render={{state=>").unwrap();
+            let states = g["states"].as_array().unwrap();
+            for (state, layouts) in states.iter().enumerate() {
+                if state > 0 {
+                    self.jsx.push(':');
+                }
+                if state + 1 < states.len() {
+                    write!(self.jsx, "state==={state}?").unwrap();
+                }
+                let root = self.slots.len();
+                writeln!(
+                    self.jsx,
+                    "<Responsive order={{order}} rules={{p[{root}]}} render={{i=>"
+                )
+                .unwrap();
+                let mut views = layouts.as_array().unwrap().clone();
+                for view in &mut views {
+                    for child in view["children"].as_array_mut().unwrap() {
+                        if child["tag"] == "label" {
+                            child["otpLabel"] = Value::Bool(true);
+                        }
+                    }
+                }
+                self.node(views.iter().collect(), vec![], &[], false);
+                self.jsx.push_str("}/>");
+            }
+            self.jsx.push_str("}/>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        list
+    }
     fn content(&mut self, groups: &Value) {
         let mut list = Vec::new();
         for (id, layouts) in groups.as_object().unwrap() {
@@ -673,11 +731,12 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/disclosures.json").unwrap()).unwrap();
     let modes: Value =
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
+    let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
@@ -758,6 +817,8 @@ pub fn compile() {
                 sheet.jsx.push_str("}/>;}\n");
                 fields_list.push(format!("[{id:?},{label}]"));
             }
+            let otp_list = sheet.codes(&codes[mode]);
+            writeln!(sheet.jsx,"export const otpExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",otp_list.join(",")).unwrap();
             writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
             emit_sheet("field", mode, sheet, &mut field_common, &mut field_imports);
         }

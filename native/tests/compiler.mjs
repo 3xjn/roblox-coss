@@ -737,6 +737,62 @@ test("accordion replay captures every reachable state and action in all four mod
   }
 });
 
+test("OTP layouts, filtering and validation come from all pinned upstream examples", () => {
+  const read = (name) => JSON.parse(readFileSync("dist/" + name + ".json"));
+  const ids = Object.keys(read("registry").examples).filter((n) =>
+    n.startsWith("p-otp-field-"),
+  );
+  const result = read("otp");
+  assert.equal(ids.length, 9);
+  assert.equal(Object.keys(result).length, 4);
+  const source = readFileSync("src/components/generated/fields.tsx", "utf8");
+  for (const mode of Object.values(result)) {
+    assert.deepEqual(Object.keys(mode), ids);
+    for (const id of ids) {
+      assert.ok(source.includes(JSON.stringify(id)));
+      const { spec, states, focus, invalid } = mode[id];
+      assert.equal(
+        spec.length,
+        ["p-otp-field-2", "p-otp-field-4"].includes(id) ? 4 : 6,
+      );
+      assert.equal(spec.mask, id === "p-otp-field-10");
+      assert.ok(focus.ring);
+      if (spec.expected || spec.pulse)
+        assert.notDeepEqual(invalid.ring, focus.ring);
+      for (const layouts of states) {
+        assert.equal(layouts[0].style.minContainer, 180);
+        for (const view of layouts) {
+          const row = view.children.find((n) => n.slot === "otp-field");
+          const cells = row.children.filter(
+            (n) => n.slot === "otp-field-input",
+          );
+          assert.deepEqual(
+            cells.map((n) => n.otp),
+            Array.from({ length: spec.length }, (_, i) => i),
+          );
+          assert.ok(cells.every((n) => n.style.editor.value === ""));
+          assert.equal(
+            row.children.some((n) => n.slot === "separator"),
+            id === "p-otp-field-3",
+          );
+        }
+      }
+    }
+    assert.equal(mode["p-otp-field-6"].spec.pulse, 0.4);
+    assert.equal(mode["p-otp-field-7"].spec.expected, "123456");
+    assert.equal(
+      mode["p-otp-field-7"].states[1][0].children.at(-1).slot,
+      "field-error",
+    );
+    assert.equal(
+      mode["p-otp-field-7"].states[2][0].children.at(-1).text,
+      "Code verified.",
+    );
+    assert.equal(mode["p-otp-field-8"].spec.reject, "[^a-zA-Z0-9]");
+    assert.ok(mode["p-otp-field-8"].states[0].length > 1);
+  }
+});
+
 test("native field views follow the upstream editor plans and capture focus rings", () => {
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));

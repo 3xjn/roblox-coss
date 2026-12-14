@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { readTip } from "./tips.mjs";
 import { registry } from "./registry.mjs";
 import { browserBundle, documentHTML, settle } from "./browser.mjs";
 
@@ -17,18 +18,21 @@ export async function captureToasts(
   attachIcons,
 ) {
   const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-toast-(1|2|3|4|5|6|9|10|11)$/.test(id),
+    /^p-toast-\d+$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
     `
 import {flushSync} from "react-dom";
-import {ToastProvider,toastManager} from "@/registry/default/ui/toast";
+import {ToastProvider,toastManager,AnchoredToastProvider,anchoredToastManager} from "@/registry/default/ui/toast";
 const root=createRoot(document.querySelector("main"));
 const add=toastManager.add.bind(toastManager);
 toastManager.add=(args)=>{window.meta={id:args.id,timeout:args.timeout};return add(args)};
+const anchoredAdd=anchoredToastManager.add.bind(anchoredToastManager);
+anchoredToastManager.add=args=>{window.meta={id:args.id,timeout:args.timeout};return anchoredAdd(args)};
+Object.defineProperty(navigator,"clipboard",{value:{writeText:async value=>{window.copied=value}}});
 window.titleOnly=()=>add({title:"Notification"});
-window.show=(id,key)=>{const Demo=items[id];window.meta={};flushSync(()=>root.render(<ToastProvider key={key}><Demo/></ToastProvider>))};
+window.show=(id,key,anchor)=>{const Demo=items[id];window.copied=undefined;const Provider=anchor?AnchoredToastProvider:ToastProvider;document.querySelector("main").style.cssText=anchor?"position:absolute;top:300px;left:125px":"";window.meta={};flushSync(()=>root.render(<Provider key={key}><Demo/></Provider>))};
 window.fire=(i,r,delay)=>{
   const random=Math.random, later=window.setTimeout;
   Math.random=()=>r;
@@ -61,12 +65,15 @@ window.fire=(i,r,delay)=>{
             ),
           );
           await p.addScriptTag({ content: code });
-          const list = p.locator("[data-slot=toast-viewport] [role=dialog]");
+          const list = p.locator("[data-slot^=toast-viewport] [role=dialog]");
           const buttons = p.locator("main button");
           let key = 0;
-          async function mount(id) {
+          async function mount(id, anchor = false) {
             await p.mouse.move(1, 600);
-            await p.evaluate(([id, k]) => window.show(id, k), [id, ++key]);
+            await p.evaluate(
+              ([id, k, a]) => window.show(id, k, a),
+              [id, ++key, anchor],
+            );
             await p.evaluate(() => document.fonts.ready);
             await settle(p);
           }
@@ -74,6 +81,39 @@ window.fire=(i,r,delay)=>{
             await p.evaluate((args) => window.fire(...args), [i, r, delay]);
             await list.first().waitFor();
             await settle(p);
+          }
+          async function captureReplay(i, views) {
+            if (views[0].dedup) {
+              await p.evaluate((i) => window.fire(i, 0.5, 0), i);
+              await p.waitForFunction(() =>
+                document
+                  .getAnimations()
+                  .some((a) => a.animationName?.startsWith("toast-")),
+              );
+              views[0].replay = await p.evaluate(() => {
+                const animation = document
+                  .getAnimations()
+                  .find((a) => a.animationName?.startsWith("toast-"));
+                const timing = animation.effect.getTiming();
+                return {
+                  duration: timing.duration / 1000,
+                  curve: animation.effect
+                    .getKeyframes()[0]
+                    .easing.match(/cubic-bezier\(([^)]+)\)/)[1]
+                    .split(",")
+                    .map(Number),
+                  frames: animation.effect
+                    .getKeyframes()
+                    .map((f) => [
+                      f.computedOffset,
+                      parseFloat(f.scale ?? "1"),
+                      parseFloat(f.translate ?? "0"),
+                    ]),
+                };
+              });
+              if ((await list.count()) !== 1)
+                throw Error("Duplicate toast ID created multiple entries");
+            }
           }
           async function capture() {
             await settle(p);
@@ -170,11 +210,12 @@ window.fire=(i,r,delay)=>{
             rootSource.match(/const REVERSE_CANCEL_THRESHOLD = (\d+)/)[1],
           );
           for (const id of ids) {
-            await mount(id);
             const source = readFileSync(
               registry + "/particles/" + id + ".tsx",
               "utf8",
             );
+            const anchored = source.includes("anchoredToastManager");
+            await mount(id, anchored);
             const texts = source
               .match(/const TEXTS = (\[[\s\S]*?\]);/)?.[1]
               .match(/"[^"]+"/g);
@@ -188,13 +229,119 @@ window.fire=(i,r,delay)=>{
               : 0;
             const group = (rows[id] = { stack, layers, buttons: [] });
             for (let i = 0; i < (await buttons.count()); i++) {
-              await mount(id);
+              await mount(id, anchored);
               const el = buttons.nth(i);
               const button = relative(await el.evaluate(inspect), [0, 0]);
               await el.hover();
               await settle(p);
               button.hot = await el.evaluate(inspect);
               const views = [];
+              if (anchored) {
+                relative(button, button.bounds);
+                const anchor = {};
+                if (source.includes("TooltipTrigger")) {
+                  await attachIcons(el, button);
+                  anchor.icon = relative(
+                    button.children.find((n) => n.tag === "svg"),
+                    button.bounds,
+                  );
+                  anchor.tip = await readTip(p, id, inspect);
+                  const explicit = source.match(
+                    /<TooltipTrigger\s+delay=\{(\d+)\}/,
+                  );
+                  if (explicit)
+                    anchor.tip.hint.delay = Number(explicit[1]) / 1000;
+                  relative(anchor.tip, anchor.tip.bounds);
+                }
+                await p.mouse.move(1, 600);
+                const wait = Number(
+                  source.match(/setTimeout\([\s\S]*?}, (\d+)\);/)?.[1] ?? 0,
+                );
+                await p.evaluate((ms) => window.fire(0, 0.5, ms), wait);
+                await settle(p);
+                if (wait || source.includes("useCopyToClipboard")) {
+                  await p.waitForFunction(
+                    () => document.querySelector("main button").disabled,
+                  );
+                  const busy = await el.evaluate(inspect);
+                  await attachIcons(el, busy);
+                  anchor.busy = relative(busy, busy.bounds);
+                  const parts = flat(busy);
+                  anchor.busyIcon = relative(
+                    parts.find((n) => n.tag === "svg"),
+                    busy.bounds,
+                  );
+                  const label = parts.find((n) => n.slot === "text");
+                  if (label) anchor.busyLabel = relative(label, busy.bounds);
+                  anchor.period = await el
+                    .locator("svg")
+                    .evaluate(
+                      (n) =>
+                        (n.getAnimations()[0]?.effect.getTiming().duration ??
+                          0) / 1000,
+                    );
+                  anchor.copy = await p.evaluate(() => window.copied);
+                  if (wait) await p.evaluate(() => window.finish());
+                }
+                await list.first().waitFor();
+                await p.waitForTimeout(100);
+                const view = await capture();
+                const point = await el.boundingBox();
+                const side = await p
+                  .locator("[data-slot=toast-positioner]")
+                  .getAttribute("data-side");
+                if (side !== "top")
+                  throw Error("Unexpected anchor side " + side);
+                anchor.gap = Math.round(
+                  point.y - view.box.bounds[1] - view.box.bounds[3],
+                );
+                anchor.duration = await list
+                  .first()
+                  .evaluate((n) =>
+                    parseFloat(getComputedStyle(n).transitionDuration),
+                  );
+                const popup = list.first();
+                const motion = await popup.evaluate((n) => {
+                  const curve = getComputedStyle(n)
+                    .transitionTimingFunction.match(
+                      /cubic-bezier\(([^)]+)\)/,
+                    )[1]
+                    .split(",")
+                    .map(Number);
+                  const start = n.cloneNode(true);
+                  start.style.transition = "none";
+                  start.setAttribute("data-starting-style", "");
+                  n.after(start);
+                  const scale = parseFloat(getComputedStyle(start).scale);
+                  start.remove();
+                  if (!Number.isFinite(scale))
+                    throw Error("Missing anchored toast scale");
+                  return { curve, scale };
+                });
+                Object.assign(anchor, motion);
+                if (anchor.copy) {
+                  await popup
+                    .locator("[data-slot=toast-title]")
+                    .evaluate(
+                      (title, url) => (title.textContent = url),
+                      anchor.copy,
+                    );
+                  await settle(p);
+                  const manual = await popup.evaluate(inspect);
+                  anchor.manualSize = relative(manual, manual.bounds);
+                }
+                views.push(view);
+                await captureReplay(i, views);
+                group.buttons.push({
+                  button,
+                  views,
+                  anchor,
+                  delay: wait / 1000,
+                  threshold: 0,
+                  sequence: false,
+                });
+                continue;
+              }
               let download;
               if (report) {
                 await attachIcons(el, button);
@@ -274,37 +421,7 @@ window.fire=(i,r,delay)=>{
                   )
                     throw Error("Uncaptured toast variation");
               }
-              if (views[0].dedup) {
-                await p.evaluate((i) => window.fire(i, 0.5, 0), i);
-                await p.waitForFunction(() =>
-                  document
-                    .getAnimations()
-                    .some((a) => a.animationName?.startsWith("toast-")),
-                );
-                views[0].replay = await p.evaluate(() => {
-                  const animation = document
-                    .getAnimations()
-                    .find((a) => a.animationName?.startsWith("toast-"));
-                  const timing = animation.effect.getTiming();
-                  return {
-                    duration: timing.duration / 1000,
-                    curve: animation.effect
-                      .getKeyframes()[0]
-                      .easing.match(/cubic-bezier\(([^)]+)\)/)[1]
-                      .split(",")
-                      .map(Number),
-                    frames: animation.effect
-                      .getKeyframes()
-                      .map((f) => [
-                        f.computedOffset,
-                        parseFloat(f.scale ?? "1"),
-                        parseFloat(f.translate ?? "0"),
-                      ]),
-                  };
-                });
-                if ((await list.count()) !== 1)
-                  throw Error("Duplicate toast ID created multiple entries");
-              }
+              await captureReplay(i, views);
               group.buttons.push({
                 button,
                 views,

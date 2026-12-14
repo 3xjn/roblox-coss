@@ -18,6 +18,13 @@ impl Sheet {
             plan["layers"] = json!(self.slot(&layers, &[]));
             for b in plan["buttons"].as_array_mut().unwrap() {
                 b["button"] = json!(self.slot(&[&b["button"]], &[&b["button"]["hot"]]));
+                if let Some(a) = b.get_mut("anchor") {
+                    for key in ["icon", "tip", "busy", "busyIcon", "busyLabel", "manualSize"] {
+                        if let Some(n) = a.get(key) {
+                            a[key] = json!(self.slot(&[n], &[]));
+                        }
+                    }
+                }
                 if let Some(d) = b.get_mut("download") {
                     for key in ["icon", "label", "busy", "loading", "percent"] {
                         d[key] = json!(self.slot(&[&d[key]], &[]));

@@ -298,6 +298,29 @@ export function HintGroup({ children }: React.PropsWithChildren<{}>) {
   return <Warm.Provider value={clock}>{children}</Warm.Provider>;
 }
 
+export function anchorPosition(
+  button: GuiButton,
+  s: Rule,
+  spec: { side: "top" | "right"; gap: number },
+) {
+  const screen = game.GetService("Workspace").CurrentCamera!.ViewportSize;
+  const [inset] = game.GetService("GuiService").GetGuiInset();
+  const pos = button.AbsolutePosition.add(inset),
+    size = button.AbsoluteSize;
+  const w = s.size.X.Offset,
+    h = s.size.Y.Offset;
+  const margin = 5;
+  let x = pos.X + (size.X - w) / 2,
+    y = pos.Y - h - spec.gap;
+  if (spec.side === "right") {
+    x = pos.X + size.X + spec.gap;
+    if (x + w > screen.X - margin) x = pos.X - w - spec.gap;
+    y = pos.Y + (size.Y - h) / 2;
+  } else if (y < margin) y = pos.Y + size.Y + spec.gap;
+  x = math.clamp(x, margin, math.max(margin, screen.X - w - margin));
+  y = math.clamp(y, margin, math.max(margin, screen.Y - h - margin));
+  return UDim2.fromOffset(math.round(x), math.round(y));
+}
 export function Hint({ s }: { s: Rule }) {
   const marker = React.useRef<Frame>();
   const clock = React.useContext(Warm);
@@ -358,22 +381,7 @@ export function Hint({ s }: { s: Rule }) {
     };
   }, [active, s, clock]);
   function popup(button: GuiButton) {
-    const screen = game.GetService("Workspace").CurrentCamera!.ViewportSize;
-    const [inset] = game.GetService("GuiService").GetGuiInset();
-    const pos = button.AbsolutePosition.add(inset),
-      size = button.AbsoluteSize;
-    const w = s.size.X.Offset,
-      h = s.size.Y.Offset;
-    const margin = 5;
-    let x = pos.X + (size.X - w) / 2,
-      y = pos.Y - h - spec.gap;
-    if (spec.side === "right") {
-      x = pos.X + size.X + spec.gap;
-      if (x + w > screen.X - margin) x = pos.X - w - spec.gap;
-      y = pos.Y + (size.Y - h) / 2;
-    } else if (y < margin) y = pos.Y + size.Y + spec.gap;
-    x = math.clamp(x, margin, math.max(margin, screen.X - w - margin));
-    y = math.clamp(y, margin, math.max(margin, screen.Y - h - margin));
+    const position = anchorPosition(button, s, spec);
     return createPortal(
       <screengui
         key="CossTooltip"
@@ -387,7 +395,7 @@ export function Hint({ s }: { s: Rule }) {
           {...colors(s)}
           {...label(s)}
           Size={s.size}
-          Position={UDim2.fromOffset(math.round(x), math.round(y))}
+          Position={position}
         >
           <Decor s={s} />
         </textlabel>

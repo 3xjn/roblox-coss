@@ -963,7 +963,13 @@ export async function particles(browser, faces, inventory) {
     }
     for (const key of modes) {
       if (toasts[key][name]) {
-        for (const { button, views } of toasts[key][name].buttons) {
+        for (const { button, views, anchor } of toasts[key][name].buttons) {
+          if (anchor?.tip) visit(anchor.tip);
+          if (anchor?.busy) visit(anchor.busy);
+          if (anchor?.copy)
+            gaps.add(
+              "clipboard / Player uses selectable text unless a copy adapter confirms success",
+            );
           visit(button);
           for (const view of views) visit(view.box);
         }

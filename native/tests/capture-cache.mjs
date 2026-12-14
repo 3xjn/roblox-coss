@@ -36,6 +36,11 @@ test("capture reuse checks source dependencies, inputs, artifacts and interrupte
   ])
     writeFileSync("tools/" + name + ".mjs", "");
   writeFileSync("tools/fields.mjs", 'import { readTip } from "./tips.mjs";');
+  writeFileSync(
+    "tools/actions.mjs",
+    'import pins from "./avatar-assets.json" with { type:"json" };',
+  );
+  writeFileSync("tools/avatar-assets.json", "{}");
   let calls = 0;
   const browser = { version: () => "test" };
   function run(name, reuse = true) {
@@ -74,6 +79,14 @@ test("capture reuse checks source dependencies, inputs, artifacts and interrupte
     /failed/,
   );
   assert.notDeepEqual(await run("actions"), repaired);
+  const inFlight = captureCache(browser, "font", { revision: "test" }, false);
+  writeFileSync("tools/tips.mjs", "// edit before fields pass");
+  const stale = await inFlight.run("fields", async () => {
+    const result = { id: ++calls };
+    writeFileSync("dist/fields.json", JSON.stringify(result));
+    return result;
+  });
+  assert.notDeepEqual(await run("fields"), stale);
   const tabs = await run("tabs");
   assert.deepEqual(await run("tabs"), tabs);
   rmSync("dist/tabs.luau");

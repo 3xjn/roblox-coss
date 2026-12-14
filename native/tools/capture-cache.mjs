@@ -6,7 +6,7 @@ import {
   writeFileSync,
   rmSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import ts from "typescript";
 import { themeSheet } from "./browser.mjs";
 
@@ -19,14 +19,16 @@ function hash(...parts) {
 
 // Follow each driver's local imports, including nested controls. particles.mjs
 // dispatches every driver but contributes shared inspection code to all of them.
-function sources(file, seen = new Set()) {
+function sources(snapshot, file, seen = new Set()) {
+  file = normalize(file);
   if (seen.has(file)) return [];
   seen.add(file);
-  const source = readFileSync(file, "utf8");
+  const source = snapshot.get(file);
+  if (source === undefined) throw Error("Missing capture dependency " + file);
   const files = [file, source];
   for (const { fileName } of ts.preProcessFile(source).importedFiles) {
     if (fileName.startsWith("."))
-      files.push(...sources(join(dirname(file), fileName), seen));
+      files.push(...sources(snapshot, join(dirname(file), fileName), seen));
   }
   return files;
 }
@@ -57,6 +59,16 @@ function outputs(name) {
 }
 
 export function captureCache(browser, faces, inventory, reuse) {
+  // Drivers are imported before the browser passes begin. A late driver must
+  // never stamp an old capture with the hash of edits made during earlier passes.
+  const snapshot = new Map(
+    readdirSync("tools")
+      .filter((f) => /\.(?:[cm]?js|json)$/.test(f))
+      .map((f) => {
+        const path = join("tools", f);
+        return [path, readFileSync(path, "utf8")];
+      }),
+  );
   const common = hash(
     JSON.stringify(inventory),
     themeSheet(),
@@ -73,9 +85,9 @@ export function captureCache(browser, faces, inventory, reuse) {
       "tools/capture-cache.mjs",
       "tools/resolve.mjs",
     ].map((f) => readFileSync(f)),
-    ...sources("tools/wrapping.mjs"),
-    ...sources("tools/browser.mjs"),
-    ...sources("tools/tabs.mjs"),
+    ...sources(snapshot, "tools/wrapping.mjs"),
+    ...sources(snapshot, "tools/browser.mjs"),
+    ...sources(snapshot, "tools/tabs.mjs"),
   );
   const hits = [];
   return {
@@ -85,7 +97,9 @@ export function captureCache(browser, faces, inventory, reuse) {
       const key = hash(
         common,
         name,
-        ...(name === "particles" ? [] : sources("tools/" + driver + ".mjs")),
+        ...(name === "particles"
+          ? []
+          : sources(snapshot, "tools/" + driver + ".mjs")),
         ...(probes.has(name) ? [readFileSync("tests/" + name + ".luau")] : []),
       );
       const stamp = "dist/" + name + ".capture";

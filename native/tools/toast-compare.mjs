@@ -3,11 +3,12 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML, fonts, settle } from "./browser.mjs";
 const { code, css } = await browserBundle(
-  ["p-toast-2", "p-toast-9"],
+  ["p-toast-2", "p-toast-9", "p-toast-8"],
   `
-import {ToastProvider} from "@/registry/default/ui/toast";
+import {ToastProvider,AnchoredToastProvider} from "@/registry/default/ui/toast";
 const Demo=items[window.demo];
-createRoot(document.querySelector("main")).render(<ToastProvider><Demo/></ToastProvider>);`,
+const Provider=window.demo==="p-toast-8"?AnchoredToastProvider:ToastProvider;
+createRoot(document.querySelector("main")).render(<Provider><Demo/></Provider>);`,
 );
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL ?? "chrome",
@@ -16,14 +17,18 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1024, height: 679 },
   });
-  const states = ["collapsed", "expanded", "cancelled"];
+  const states = ["collapsed", "expanded", "cancelled", "anchored"];
   const chosen = process.argv[2];
   if (chosen && !states.includes(chosen))
     throw Error("Unknown toast state " + chosen);
   for (const state of chosen ? [chosen] : states) {
     const dir = "dist/toast-grid/" + state;
     mkdirSync(dir, { recursive: true });
-    const test = readFileSync("tests/toasts.luau", "utf8").replace(
+    const anchored = state === "anchored";
+    const test = readFileSync(
+      anchored ? "tests/anchored-toasts.luau" : "tests/toasts.luau",
+      "utf8",
+    ).replace(
       "local snapshot = nil",
       "local snapshot = " + JSON.stringify(state),
     );
@@ -44,16 +49,31 @@ try {
     );
     await page.goto("about:blank");
     await page.setContent(
-      documentHTML("dark", await fonts(), css + "main{width:256px}"),
+      documentHTML(
+        "dark",
+        await fonts(),
+        css +
+          (anchored
+            ? "main{position:absolute;left:430px;top:250px;width:256px;display:flex}"
+            : "main{width:256px}"),
+      ),
     );
     await page.evaluate(
       (id) => (window.demo = id),
-      state === "cancelled" ? "p-toast-9" : "p-toast-2",
+      anchored
+        ? "p-toast-8"
+        : state === "cancelled"
+          ? "p-toast-9"
+          : "p-toast-2",
     );
     await page.addScriptTag({ content: code });
-    for (const i of state === "cancelled" ? [0] : [0, 1, 2]) {
+    for (const i of anchored || state === "cancelled" ? [0] : [0, 1, 2]) {
       await page.locator("main button").nth(i).click({ timeout: 3000 });
       await settle(page);
+    }
+    if (anchored) {
+      await page.mouse.move(205, 150);
+      await page.locator("[data-slot=toast-popup]").waitFor({ timeout: 4000 });
     }
     if (state === "cancelled") {
       await page.locator("[data-slot=toast-action]").click({ timeout: 3000 });
@@ -67,7 +87,7 @@ try {
     await page.waitForTimeout(650);
     const reference = await page.screenshot({ path: dir + "/browser.png" });
     const result = await page.evaluate(
-      async (images) => {
+      async ({ images, anchored }) => {
         const w = 420,
           h = 300;
         const canvas = document.createElement("canvas");
@@ -81,7 +101,8 @@ try {
           await img.decode();
           if (img.width < w || img.height < h)
             throw Error("Truncated toast capture");
-          ctx.drawImage(img, w - img.width, h - img.height);
+          if (anchored) ctx.drawImage(img, -260, -120);
+          else ctx.drawImage(img, w - img.width, h - img.height);
           data.push(ctx.getImageData(0, 0, w, h).data);
         }
         let changed = 0,
@@ -98,9 +119,12 @@ try {
         ctx.putImageData(diff, 0, 0);
         return { changed, over10, png: canvas.toDataURL().split(",")[1] };
       },
-      [reference, readFileSync(dir + "/native.png")].map((b) =>
-        b.toString("base64"),
-      ),
+      {
+        anchored,
+        images: [reference, readFileSync(dir + "/native.png")].map((b) =>
+          b.toString("base64"),
+        ),
+      },
     );
     writeFileSync(dir + "/diff.png", Buffer.from(result.png, "base64"));
     console.log({ state, changed: result.changed, over10: result.over10 });

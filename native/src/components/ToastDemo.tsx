@@ -1,7 +1,16 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
-import { colors, Decor, Glyph, label, Rule, Spinner } from "./Selection";
-import { ease, useMotion } from "./shared";
+import {
+  anchorPosition,
+  Hint,
+  colors,
+  Decor,
+  Glyph,
+  label,
+  Rule,
+  Spinner,
+} from "./Selection";
+import { PageActive, ease, useMotion } from "./shared";
 
 interface View {
   box: number;
@@ -25,7 +34,22 @@ interface Download {
   base: number;
   range: number;
 }
+interface Anchor {
+  busy?: number;
+  busyLabel?: number;
+  busyIcon?: number;
+  period?: number;
+  icon?: number;
+  tip?: number;
+  copy?: string;
+  manualSize?: number;
+  duration: number;
+  gap: number;
+  curve: number[];
+  scale: number;
+}
 interface Trigger {
+  anchor?: Anchor;
   download?: Download;
   button: number;
   views: View[];
@@ -221,6 +245,15 @@ export function ToastDemo({
   const dispatch = React.useContext(Dispatch);
   const count = React.useRef(0);
   function trigger(t: Trigger) {
+    if (t.anchor)
+      return (
+        <AnchorButton
+          trigger={t}
+          anchor={t.anchor}
+          rules={rules}
+          order={order}
+        />
+      );
     if (t.download)
       return (
         <Report plan={plan} rules={rules} trigger={t} download={t.download} />
@@ -269,6 +302,270 @@ function Copy({ s, text }: { s: Rule; text?: string }) {
     </>
   );
 }
+function useReplay(view: View, revision?: number) {
+  const [replay, animate] = React.useBinding(new Vector2(1, 0));
+  React.useLayoutEffect(() => {
+    const motion = view.replay;
+    if (!motion || !revision) return;
+    const start = os.clock();
+    const c = game.GetService("RunService").PreRender.Connect(() => {
+      const time = (os.clock() - start) / motion.duration;
+      if (time >= 1) {
+        animate(new Vector2(1, 0));
+        c.Disconnect();
+        return;
+      }
+      let i = 1;
+      while (motion.frames[i][0] < time) i++;
+      const a = motion.frames[i - 1],
+        b = motion.frames[i];
+      const t = ease((time - a[0]) / (b[0] - a[0]), motion.curve);
+      animate(new Vector2(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t));
+    });
+    return () => c.Disconnect();
+  }, [revision, view]);
+  return replay;
+}
+// A host can opt in to confirming an actual clipboard write. Player falls
+// back to a selected, editable URL without claiming it reached the clipboard.
+export const CopyLink = React.createContext<
+  ((value: string) => boolean) | undefined
+>(undefined);
+
+function AnchoredPopup({
+  button,
+  anchor,
+  rules,
+  view,
+  revision,
+  manual,
+  hide,
+  done,
+  open,
+}: {
+  button: TextButton;
+  anchor: Anchor;
+  rules: Rule[][];
+  view: View;
+  revision: number;
+  manual?: string;
+  hide: () => void;
+  done: () => void;
+  open: boolean;
+}) {
+  const box = rules[view.box][0];
+  const title = rules[view.title][0];
+  const input = React.useRef<TextBox>();
+  const surface = React.useMemo(
+    () =>
+      manual
+        ? {
+            ...box,
+            size:
+              anchor.manualSize !== undefined
+                ? rules[anchor.manualSize][0].size
+                : box.size,
+          }
+        : box,
+    [box, manual, rules, anchor],
+  );
+  const [point, place] = React.useBinding(
+    anchorPosition(button, surface, { side: "top", gap: anchor.gap }),
+  );
+  const [over, hover] = React.useState(false);
+  const motion = anchor;
+  const amount = useMotion(open ? 1 : 0, motion, 0);
+  const replay = useReplay(view, revision > 1 ? revision : undefined);
+  React.useLayoutEffect(() => {
+    const camera = game.GetService("Workspace").CurrentCamera!;
+    function align() {
+      place(anchorPosition(button, surface, { side: "top", gap: anchor.gap }));
+    }
+    align();
+    const events = [
+      button.GetPropertyChangedSignal("AbsolutePosition").Connect(align),
+      button.GetPropertyChangedSignal("AbsoluteSize").Connect(align),
+      camera.GetPropertyChangedSignal("ViewportSize").Connect(align),
+    ];
+    return () => {
+      for (const e of events) e.Disconnect();
+    };
+  }, [button, surface, anchor]);
+  React.useEffect(() => {
+    if (!manual || !open) return;
+    const box = input.current!;
+    box.CaptureFocus();
+    box.CursorPosition = manual.size() + 1;
+    box.SelectionStart = 1;
+  }, [manual, open, revision]);
+  React.useEffect(() => {
+    if (!open) {
+      const handle = task.delay(anchor.duration, done);
+      return () => cancel(handle);
+    }
+    if (over || manual) return;
+    const handle = task.delay(view.timeout, hide);
+    return () => cancel(handle);
+  }, [open, over, revision, manual]);
+  return createPortal(
+    <screengui
+      key="CossAnchoredToast"
+      DisplayOrder={120}
+      ScreenInsets={Enum.ScreenInsets.None}
+      ResetOnSpawn={false}
+      ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
+    >
+      <canvasgroup
+        key="Popup"
+        {...colors(box)}
+        Size={surface.size}
+        Position={React.joinBindings({ point, replay }).map(
+          ({ point: p, replay: r }) => p.add(UDim2.fromOffset(r.Y, 0)),
+        )}
+        GroupTransparency={amount.map((a) => 1 - a)}
+        Event={{
+          MouseEnter: () => hover(true),
+          MouseLeave: () => hover(false),
+        }}
+      >
+        <uiscale
+          Scale={React.joinBindings({ amount, replay }).map(
+            ({ amount: a, replay: r }) =>
+              (anchor.scale + (1 - anchor.scale) * a) * r.X,
+          )}
+        />
+        <Decor s={box} />
+        <textbutton
+          key="Block"
+          ZIndex={0}
+          Text=""
+          BackgroundTransparency={1}
+          Size={UDim2.fromScale(1, 1)}
+          Selectable={false}
+          AutoButtonColor={false}
+        />
+        {manual ? (
+          <textbox
+            key="Link"
+            ref={input}
+            {...label(title)}
+            BackgroundTransparency={1}
+            ClearTextOnFocus={false}
+            Text={manual}
+            Size={UDim2.fromScale(1, 1)}
+            Event={{ FocusLost: hide }}
+          />
+        ) : (
+          <Copy key="Title" s={title} />
+        )}
+        {view.icon !== undefined && <Glyph s={rules[view.icon][0]} />}
+        {view.description !== undefined && (
+          <Copy key="Description" s={rules[view.description][0]} />
+        )}
+      </canvasgroup>
+    </screengui>,
+    game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+  );
+}
+function AnchorButton({
+  trigger,
+  anchor,
+  rules,
+  order,
+}: {
+  trigger: Trigger;
+  anchor: Anchor;
+  rules: Rule[][];
+  order?: number;
+}) {
+  const active = React.useContext(PageActive);
+  const copy = React.useContext(CopyLink);
+  const button = React.useRef<TextButton>();
+  const [revision, update] = React.useState(0);
+  const [open, show] = React.useState(false);
+  const [busy, disable] = React.useState(false);
+  const [manual, setManual] = React.useState<string>();
+  const pending = React.useRef<thread>();
+  const [hot, setHot] = React.useBinding(false);
+  React.useEffect(
+    () => () => {
+      if (pending.current) cancel(pending.current);
+    },
+    [],
+  );
+  function publish() {
+    update((n) => n + 1);
+    show(true);
+  }
+  function activate() {
+    if (busy) return;
+    if (trigger.delay > 0) {
+      show(false);
+      disable(true);
+      pending.current = task.delay(trigger.delay, () => {
+        disable(false);
+        publish();
+      });
+    } else if (anchor.copy) {
+      const copied = copy?.(anchor.copy) === true;
+      setManual(copied ? undefined : anchor.copy);
+      disable(copied);
+      publish();
+    } else publish();
+  }
+  const s = rules[busy ? anchor.busy! : trigger.button][0];
+  const icon = busy ? anchor.busyIcon : anchor.icon;
+  return (
+    <textbutton
+      key="Anchor"
+      ref={button}
+      LayoutOrder={order}
+      {...colors(s, busy ? undefined : hot)}
+      {...label(s)}
+      Size={s.size}
+      Interactable={!busy}
+      AutoButtonColor={false}
+      Event={{ Activated: activate }}
+      Change={{
+        GuiState: (n) =>
+          setHot(
+            n.GuiState === Enum.GuiState.Hover ||
+              n.GuiState === Enum.GuiState.Press,
+          ),
+      }}
+    >
+      <Decor s={s} />
+      {icon !== undefined &&
+        (busy && anchor.period ? (
+          <Spinner s={rules[icon][0]} period={anchor.period} />
+        ) : (
+          <Glyph s={rules[icon][0]} />
+        ))}
+      {busy && anchor.busyLabel !== undefined && (
+        <Copy s={rules[anchor.busyLabel][0]} />
+      )}
+      {anchor.tip !== undefined && !busy && !open && (
+        <Hint s={rules[anchor.tip][0]} />
+      )}
+      {active && revision > 0 && button.current && (
+        <AnchoredPopup
+          button={button.current}
+          view={trigger.views[0]}
+          anchor={anchor}
+          rules={rules}
+          revision={revision}
+          open={open}
+          manual={manual}
+          hide={() => show(false)}
+          done={() => {
+            update(0);
+            if (anchor.copy) disable(false);
+          }}
+        />
+      )}
+    </textbutton>
+  );
+}
 function Notice({
   entry,
   index,
@@ -299,27 +596,7 @@ function Notice({
   const shift = useMotion(y, stack);
   const scale = useMotion(hidden ? 1 - index * stack.shrink : 1, stack);
   const h = useMotion(height, stack);
-  const [replay, animate] = React.useBinding(new Vector2(1, 0));
-  React.useLayoutEffect(() => {
-    const motion = view.replay;
-    if (!motion || !entry.revision) return;
-    const start = os.clock();
-    const c = game.GetService("RunService").PreRender.Connect(() => {
-      const time = (os.clock() - start) / motion.duration;
-      if (time >= 1) {
-        animate(new Vector2(1, 0));
-        c.Disconnect();
-        return;
-      }
-      let i = 1;
-      while (motion.frames[i][0] < time) i++;
-      const a = motion.frames[i - 1],
-        b = motion.frames[i];
-      const t = ease((time - a[0]) / (b[0] - a[0]), motion.curve);
-      animate(new Vector2(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t));
-    });
-    return () => c.Disconnect();
-  }, [entry.revision, view]);
+  const replay = useReplay(view, entry.revision);
   const [drag, move] = React.useBinding(Vector2.zero);
   const release = React.useRef<() => void>();
   React.useEffect(() => () => release.current?.(), []);

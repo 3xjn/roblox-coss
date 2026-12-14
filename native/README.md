@@ -10,19 +10,24 @@ It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
 ## Compiled toast examples
 
-**Examples → Toasts** includes upstream 1–6 and 9–11. Chromium clicks
+**Examples → Toasts** includes all 13 pinned examples. Chromium clicks
 the original triggers inside the Coss provider and measures both collapsed
 and expanded stacks. It captures the Undo result, both promise outcomes,
 four message lengths and the success/error replay keyframes. The native
 host shares a queue across the examples, pauses expiration during hover,
 and accepts right or down swipes. The report demo follows the upstream
 simulated progress, cancellation and randomized result. It does not transfer a file.
-Anchored notifications are still pending. Narrow width reflow, keyboard focus,
+The save and submit demos anchor notifications to their triggers. The copy
+example selects the link for manual copying in Player. A host that can perform
+a clipboard write may provide `CopyLink.Provider` from `ToastDemo` with a
+callback returning true only on success. The gallery cannot verify a system
+clipboard write itself. Narrow width reflow, keyboard focus,
 touch cancellation, typography, shadows and transitions need more checks.
 
 Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/toasts.luau`
-for interactions. `node tools/toast-compare.mjs` compares dark desktop
-stacks with three notifications and the cancelled report. Pass `cancelled` to
+for stack interactions and `stud exec -p dist/native.rbxlx --play --timeout 120s tests/anchored-toasts.luau`
+for anchored notifications. `node tools/toast-compare.mjs` compares dark desktop
+stacks with three notifications, the cancelled report and the anchored form error. Pass `cancelled` to
 check just the report. Each comparison saves both screenshots and a pixel
 difference image in `dist/toast-grid`. Controls, form feedback and Examples share
 one compiled host. The separate public `useToasts` API remains available.

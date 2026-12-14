@@ -49,7 +49,26 @@ test("toast captures preserve measured layers, timers, clicks and replay frames"
     const g = (i) => groups["p-toast-" + i];
     const first = (i) => g(i).buttons[0];
     const view = (i) => first(i).views[0];
-    assert.equal(Object.keys(groups).length, 9);
+    assert.equal(Object.keys(groups).length, 13);
+    for (const i of [7, 8, 12, 13]) {
+      const { anchor: a } = first(i);
+      assert.equal(a.gap, i < 10 ? 4 : 6);
+      assert.equal(a.scale, 0.98);
+      assert.equal(a.duration, 0.15);
+      assert.deepEqual(a.curve, [0.4, 0, 0.2, 1]);
+      assert.equal(view(i).timeout, i === 8 ? 5 : 2);
+      assert.equal(view(i).box.style.height, i === 8 ? 88 : 26);
+      if (i !== 8) {
+        assert.ok(a.icon.runs.length);
+        assert.equal(a.tip.hint.delay, i === 7 ? 0.6 : 0);
+      }
+    }
+    assert.equal(first(7).anchor.copy, "https://coss.com");
+    assert.ok(first(7).anchor.manualSize.style.width > view(7).box.style.width);
+    assert.equal(first(8).delay, 2);
+    assert.equal(first(8).anchor.busyLabel.text, "Submitting…");
+    assert.equal(view(12).replay.duration, 0.32);
+    assert.equal(view(13).replay.duration, 0.28);
     assert.equal(g(1).stack.inset, mode.endsWith("wide") ? 32 : 16);
     assert.deepEqual(
       [g(1).stack.gap, g(1).stack.expandedGap, g(1).stack.limit],

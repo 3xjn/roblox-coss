@@ -43,7 +43,12 @@ controls.Behind = e("TextButton", {
 		blocked += 1
 	end,
 })
-for i, pair in examples do
+local i = 0
+for _, pair in examples do
+	if table.find({ "p-toast-7", "p-toast-8", "p-toast-12", "p-toast-13" }, pair[1]) then
+		continue
+	end
+	i += 1
 	controls[pair[1]] = e("Frame", {
 		Position = UDim2.fromOffset(205 + (i - 1) % 2 * 310, 90 + math.floor((i - 1) / 2) * 105),
 		Size = UDim2.fromOffset(256, 100),
@@ -183,4 +188,4 @@ assert(pcall(text, list, "Failed to generate report") or pcall(text, list, "Down
 assert(not pcall(text, list, "Generating report…"), "pending report after completion")
 root:unmount()
 gui:Destroy()
-return { modes = 2, blocked = blocked, examples = #examples }
+return { modes = 2, blocked = blocked, examples = i }

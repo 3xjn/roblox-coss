@@ -5,6 +5,7 @@ mod calendars;
 mod cards;
 mod commands;
 mod flights;
+pub(super) mod schedules;
 mod selects;
 mod sliders;
 mod toasts;

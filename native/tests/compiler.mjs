@@ -250,6 +250,48 @@ test("tooltip probes retain popup content, provider timing and placement", () =>
   }
 });
 
+test("weekly availability shares handlers but retains each responsive structure", () => {
+  const { module, cases, views } = JSON.parse(
+    readFileSync("dist/schedules.json"),
+  );
+  assert.equal(
+    readFileSync("src/components/generated/schedule.ts", "utf8"),
+    module,
+  );
+  const ids = ["p-switch-7", "p-switch-8", "p-switch-9"];
+  assert.deepEqual(Object.keys(cases), ids);
+  for (const id of ids) {
+    assert.deepEqual(cases[id], cases[ids[0]]);
+    const steps = cases[id];
+    assert.equal(steps.length, 9);
+    assert.equal(steps[0].days[1].ranges.length, 4);
+    assert.equal(steps[1].days[0].enabled, false);
+    assert.equal(steps[4].options.length, 95);
+    assert.equal(steps[5].options[0], "5:30 PM");
+    assert.deepEqual(steps[6].days[6].ranges, steps[6].days[0].ranges);
+    assert.equal(steps.at(-1).days[0].disabled, true);
+    for (const theme of ["dark", "light"]) {
+      for (const [mode, y] of [
+        ["wide", 0],
+        ["medium", 44],
+        ["compact", 48],
+      ]) {
+        const days = views[theme + mode][id].children;
+        assert.equal(days.length, 7);
+        assert.equal(days[0].children[1].y, y);
+        assert.equal(days[0].children[0].children[0].slot, "switch");
+        const range = days[0].children[1].children[0].children[0];
+        const first = range.children[0];
+        assert.equal(
+          first.slot,
+          id === "p-switch-7" ? "combobox-trigger" : "group",
+        );
+        if (id === "p-switch-9") assert.equal(first.children[0].text, "From");
+      }
+    }
+  }
+});
+
 test("calendar compiler captures day modifiers, initial values, geometry and navigation", () => {
   const data = JSON.parse(readFileSync("dist/calendars.json"));
   const expected = {

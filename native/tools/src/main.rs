@@ -108,6 +108,14 @@ fn main() {
         serde_json::from_str(&fs::read_to_string("dist/particles.json").unwrap()).unwrap();
     let mut template = None;
     fs::create_dir_all("src/components/generated").unwrap();
+    let schedules: Value =
+        serde_json::from_str(&fs::read_to_string("dist/schedules.json").unwrap()).unwrap();
+    fs::write(
+        "src/components/generated/schedule.ts",
+        schedules["module"].as_str().unwrap(),
+    )
+    .unwrap();
+    selections::schedules::compile(&schedules);
     selections::compile(&examples);
     let mut imports = String::new();
     let mut names = Vec::new();

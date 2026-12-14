@@ -10,6 +10,7 @@ import { captureJoined } from "./joined.mjs";
 import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
 import { captureToasts } from "./toasts.mjs";
+import { captureSchedules } from "./schedules.mjs";
 import { captureCalendars } from "./calendars.mjs";
 import { captureActions } from "./actions.mjs";
 import { captureCards } from "./cards.mjs";
@@ -945,6 +946,7 @@ export async function particles(browser, faces, inventory) {
   const cards = await run("cards", captureCards);
   const fields = await run("fields", captureFields);
   const toasts = await run("toasts", captureToasts);
+  await run("schedules", captureSchedules);
   const calendars = await run("calendars", captureCalendars);
   const selections = await run("tabs", captureTabs);
   for (const mode of Object.keys(completions))

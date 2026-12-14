@@ -35,6 +35,22 @@ check just the report. Each comparison saves both screenshots and a pixel
 difference image in `dist/toast-grid`. Controls, form feedback and Examples share
 one compiled host. The separate public `useToasts` API remains available.
 
+## Weekly availability
+
+The schedule driver compiles the shared state handlers in upstream switch
+examples 7, 8 and 9. The TypeScript transformer lowers JavaScript array
+lengths and Math calls and renames Luau keywords. Time labels come from
+the original quarter-hour generator. Browser capture also measures the
+three range subtrees at two container widths for each of six combinations
+of theme and viewport. These are internal components pending time and
+copy popup integration. They do not count toward gallery coverage.
+
+After building the place, run `node tests/schedules.mjs`. The first Studio
+session replays browser transitions against the compiled model. The second
+checks native control bounds and clicks the rendered schedule with test
+callbacks for picking a time and choosing copy targets. This does not test
+the popups, tooltip behavior or full visual parity.
+
 ## Calendars
 
 The Calendars section compiles upstream examples 1–3, 7–12, 15–18 and 20–23.

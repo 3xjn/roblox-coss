@@ -61,7 +61,20 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     let mut out=format!("{{pos:new UDim2({},{},0,{}),size:new UDim2({},{width},0,{}),z:{},radius:{},base:{},hot:{},",
       x[0].as_f64().unwrap_or(0.),px(&x[1]),px(&n["y"]),w[0].as_f64().unwrap_or(0.),px(&s["height"]),s["z"],s["radius"],paint(s),paint(hot));
     write!(out,"border:{},edge:{edge},line:{},fade:{},font:new Font('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.{weight}),px:{size},text:{},",
-      s["sides"][edge],color(border),alpha(border),n["text"]).unwrap();
+      s["sides"][edge],color(border),1.-(1.-alpha(border))*s["opacity"].as_f64().unwrap(),n["text"]).unwrap();
+    if let Some(r) = s.get("ring") {
+        write!(
+            out,
+            "ring:{{width:{},color:{},fade:{}}},",
+            r["width"],
+            color(&r["color"]),
+            alpha(&r["color"])
+        )
+        .unwrap();
+    }
+    if let Some(e) = s.get("editor") {
+        write!(out,"editor:{{placeholder:{},value:{},disabled:{},readOnly:{},multi:{},hint:{},fade:{},left:{},right:{},top:{},bottom:{},line:{}}},",e["placeholder"],e["value"],e["disabled"],e["readOnly"],e["multi"],color(&e["hint"]),1.-(1.-alpha(&e["hint"]))*s["opacity"].as_f64().unwrap(),s["x"],s["pr"],s["y"],s["pb"],s["line"]).unwrap();
+    }
     if let Some(id) = mask {
         write!(out, "mask:m[{id}],").unwrap();
     }
@@ -122,6 +135,10 @@ impl Sheet {
         let id = self.slot(&nodes, &hot);
         let kind = if button {
             "Target"
+        } else if n["style"].get("editor").is_some() {
+            "Editor"
+        } else if tag == "label" {
+            "FieldLabel"
         } else if n["slot"] == "tab-indicator" {
             "Indicator"
         } else {
@@ -163,7 +180,9 @@ impl Sheet {
 pub fn compile() {
     let modes: Value =
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator} from '../Selection';\n");
+    let fields: Value =
+        serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -192,6 +211,33 @@ pub fn compile() {
             list.join(",")
         )
         .unwrap();
+        let mut fields_list = vec![];
+        let mut entries = fields[mode].as_object().unwrap().iter().collect::<Vec<_>>();
+        entries.sort_by_key(|(id, _)| {
+            let (family, num) = id.rsplit_once('-').unwrap();
+            (family, num.parse::<usize>().unwrap())
+        });
+        for (id, group) in entries {
+            let (family, num) = id.rsplit_once('-').unwrap();
+            let label = format!(
+                "{}{num}",
+                if family == "p-input" {
+                    "Input"
+                } else {
+                    "Textarea"
+                }
+            );
+            writeln!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope width={{width}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",sheet.slots.len()).unwrap();
+            sheet.node(
+                group["views"].as_array().unwrap().iter().collect(),
+                vec![],
+                &[],
+                false,
+            );
+            sheet.jsx.push_str("}/>;}\n");
+            fields_list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

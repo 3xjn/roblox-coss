@@ -1,7 +1,8 @@
 # Native Coss gallery
 
 This project contains React Roblox TypeScript controls. The registry compiler
-generates both AlertDialog examples, PreviewCard, 15 interactive Tabs examples
+generates both AlertDialog examples, PreviewCard, 15 interactive Tabs examples,
+20 Input and Textarea examples
 and 41 static Badge and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
 `upstream` directory for browser reference components.
@@ -26,6 +27,13 @@ The place uses the component library under `src/components`. See
 pass `dark={false}` for the light theme. Parent layouts own spacing and order.
 The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
+
+The Fields section under Examples uses browser measurements at rest and on
+focus. Roblox TextBox owns editing. Run `stud exec -p dist/native.rbxlx --play
+--timeout 120s tests/fields.luau` to check the four theme and viewport modes.
+Run `node tools/tab-grid.mjs darkwide fields` for a Studio/browser pixel report.
+Native text rendering, read-only selection, shadows, multiline auto-growth
+and manual resizing remain fidelity gaps.
 
 ## Customize the theme
 

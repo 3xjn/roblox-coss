@@ -3,7 +3,7 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 
 // Fit each box against its containing block. Measure a second parent width
 // independently of viewport media queries to distinguish fill and centering.
-function geometry(node, other, a, b) {
+export function geometry(node, other, a, b) {
   if (
     node.slot !== other.slot ||
     node.text !== other.text ||
@@ -34,7 +34,7 @@ function allTabs(root) {
   walk(root);
   return list;
 }
-async function settle(page) {
+export async function settle(page) {
   await page.evaluate(async () => {
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);

@@ -6,21 +6,26 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
-const ids = Object.keys(source().examples)
-  .filter((n) => /^p-tabs-\d+$/.test(n))
+const fields = process.argv[3] === "fields";
+const ids = Object.keys(
+  fields
+    ? JSON.parse(readFileSync("dist/fields.json"))[mode]
+    : source().examples,
+)
+  .filter((n) => fields || /^p-tabs-\d+$/.test(n))
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-const width = 390,
-  height = 134,
-  columns = 3,
+const width = fields ? 280 : 390,
+  height = fields ? 130 : 134,
+  columns = fields ? 4 : 3,
   left = 184,
   top = 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
-const out = "dist/tab-grid/" + mode;
+const out = (fields ? "dist/field-grid/" : "dist/tab-grid/") + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields=${fields}`,
 );
 console.log(
   execFileSync(
@@ -57,14 +62,17 @@ try {
     documentHTML(
       mode.startsWith("dark") ? "dark" : "light",
       await fonts(),
-      css + grid,
+      css + grid + (fields ? "main>div{padding:4px 12px}" : ""),
     ),
   );
   await page.mouse.move(1, 750);
   await page.addScriptTag({ content: code });
   await page.waitForFunction(
-    (n) => document.querySelectorAll("[data-slot=tab-indicator]").length === n,
-    ids.length,
+    ([n, selector]) => document.querySelectorAll(selector).length === n,
+    [
+      ids.length,
+      fields ? "main input,main textarea" : "[data-slot=tab-indicator]",
+    ],
   );
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);

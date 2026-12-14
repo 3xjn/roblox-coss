@@ -6,6 +6,29 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("native field views follow the single-editor source and capture focus rings", () => {
+  const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
+  const fields = JSON.parse(readFileSync("dist/fields.json"));
+  const names = Object.keys(inventory).filter((n) => inventory[n].singleEditor);
+  assert.equal(names.length, 20);
+  assert.ok(!names.includes("p-input-5") && !names.includes("p-input-18"));
+  assert.equal(Object.keys(fields).length, 4);
+  for (const mode of Object.values(fields)) {
+    assert.deepEqual(Object.keys(mode), names);
+    for (const { views } of Object.values(mode)) {
+      const flatten = (n) => [n, ...n.children.flatMap(flatten)];
+      const inputs = flatten(views[0]).filter((n) => n.style.editor);
+      assert.equal(inputs.length, 1);
+      assert.equal(views.length, 2);
+      assert.ok(!flatten(views[0]).some((n) => n.style.ring));
+      assert.equal(
+        flatten(views[1]).some((n) => n.style.ring),
+        !inputs[0].disabled,
+      );
+    }
+  }
+});
+
 test("all upstream tab examples compile every selection in both orientations", () => {
   const read = (name) =>
     JSON.parse(readFileSync("dist/" + name + ".json", "utf8"));

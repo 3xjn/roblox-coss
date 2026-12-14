@@ -24,6 +24,21 @@ export interface Rule {
   duration: number;
   curve: number[];
   mask?: number[][];
+  ring?: { width: number; color: Color3; fade: number };
+  editor?: {
+    placeholder: string;
+    value: string;
+    disabled: boolean;
+    readOnly: boolean;
+    multi: boolean;
+    hint: Color3;
+    fade: number;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+    line: number;
+  };
 }
 interface Props {
   name: string;
@@ -141,6 +156,16 @@ function Decor({ s }: { s: Rule }) {
         />
       )}
       {s.radius > 0 && <uicorner CornerRadius={new UDim(0, s.radius)} />}
+      {s.ring && (
+        <uistroke
+          key="FocusRing"
+          ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
+          BorderStrokePosition={Enum.BorderStrokePosition.Outer}
+          Thickness={s.ring.width}
+          Color={s.ring.color}
+          Transparency={s.ring.fade}
+        />
+      )}
       {s.border > 0 &&
         s.fade < 1 &&
         (s.edge === 0 ? (
@@ -249,6 +274,7 @@ export function Region({
     return (
       <textlabel key={name} {...box} {...label(s, hot)}>
         <Decor s={s} />
+        {children}
       </textlabel>
     );
   return (

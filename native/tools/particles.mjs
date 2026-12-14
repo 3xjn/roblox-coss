@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureFields } from "./fields.mjs";
 import { captureTabs } from "./tabs.mjs";
 
 // Only interaction drivers belong here. The real browser tree supplies children,
@@ -17,7 +18,7 @@ const drivers = {
     root: "[data-slot=alert-dialog-popup]",
   },
 };
-function inspect(el) {
+export function inspect(el) {
   const canvas = document
     .createElement("canvas")
     .getContext("2d", { willReadFrequently: true });
@@ -81,6 +82,25 @@ function inspect(el) {
       bottom: px("borderBottomWidth"),
     };
     const unsupported = [];
+    if (node.matches("input,textarea")) {
+      style.editor = {
+        placeholder: node.placeholder,
+        value: node.value,
+        readOnly: node.readOnly,
+        disabled: node.disabled,
+        multi: node.localName === "textarea",
+        hint: rgba(getComputedStyle(node, "::placeholder").color),
+      };
+      if (c.fieldSizing === "content" && style.editor.multi)
+        unsupported.push("content auto-growth");
+      if (style.editor.multi && c.resize !== "none")
+        unsupported.push("resize handle");
+      if (node.readOnly) unsupported.push("read-only selection");
+    }
+    const ring = c.boxShadow.match(
+      /(rgba?\([^)]+\)|color\([^)]+\)|oklab\([^)]+\)|oklch\([^)]+\)) 0px 0px 0px ([1-9][\d.]*)px/,
+    );
+    if (ring) style.ring = { color: rgba(ring[1]), width: Number(ring[2]) };
     for (const pseudo of ["::before", "::after"]) {
       const ps = getComputedStyle(node, pseudo);
       if (
@@ -381,6 +401,7 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const fields = await captureFields(browser, faces, inventory, inspect);
   const selections = await captureTabs(
     browser,
     faces,
@@ -392,7 +413,7 @@ export async function particles(browser, faces, inventory) {
   const report = { revision: inventory.revision, examples: {} };
   for (const name of Object.keys(inventory.examples)) {
     const modes = Object.keys(result).filter(
-      (key) => result[key][name] || selections[key][name],
+      (key) => result[key][name] || selections[key][name] || fields[key][name],
     );
     const gaps = new Set();
     function visit(node) {
@@ -400,7 +421,8 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (selections[key][name]) {
+      if (fields[key][name]) fields[key][name].views.forEach(visit);
+      else if (selections[key][name]) {
         const group = selections[key][name];
         group.views.forEach(visit);
         group.tips.filter(Boolean).forEach(visit);
@@ -415,11 +437,11 @@ export async function particles(browser, faces, inventory) {
   writeFileSync("dist/coverage.json", JSON.stringify(report, null, 2));
   console.log(
     "Browser examples captured",
-    all.length + Object.keys(selections.darkwide).length,
+    Object.values(report.examples).filter((e) => e.modes.length === 4).length,
     "of",
     Object.keys(inventory.examples).length,
   );
-  for (const name of all)
+  for (const name of Object.keys(report.examples))
     if (report.examples[name].unsupported.length)
       console.warn(
         name,

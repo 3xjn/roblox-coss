@@ -5,8 +5,6 @@ import {
   Slider,
   Switch,
   Checkbox,
-  Input,
-  Textarea,
   Button,
   Badge,
   Separator,
@@ -21,7 +19,11 @@ import { Context, full, PageActive } from "../components/shared";
 import { Catalog, groups } from "./Catalog";
 import { Copy, Stack, Row } from "../components/Parts";
 
-import { Tabs1 as Tabs } from "../components/generated/selections";
+import {
+  Input1 as Input,
+  Textarea1 as Textarea,
+  Tabs1 as Tabs,
+} from "../components/generated/selections";
 const questions = [
   {
     value: "about",
@@ -166,19 +168,9 @@ function Gallery({ toggle }: { toggle: () => void }) {
             value={20}
           />
           <Caption order={9} text="Input" />
-          <Input
-            key="Input"
-            order={10}
-            width={new UDim(0, 256)}
-            placeholder="Enter text"
-          />
+          <Input key="Input" order={10} width={new UDim(0, 256)} />
           <Caption order={11} text="Textarea" />
-          <Textarea
-            key="Textarea"
-            width={new UDim(0, 256)}
-            order={12}
-            placeholder="Type your message here"
-          />
+          <Textarea key="Textarea" width={new UDim(0, 256)} order={12} />
         </frame>
         <frame
           key="Panels"

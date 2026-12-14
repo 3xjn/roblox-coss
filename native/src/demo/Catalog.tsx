@@ -3,7 +3,7 @@ import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill } from "../components/shared";
 import { registryExamples } from "../components/generated/examples";
-import { tabExamples } from "../components/generated/selections";
+import { fieldExamples, tabExamples } from "../components/generated/selections";
 
 export const groups = [
   "Controls",
@@ -575,9 +575,9 @@ export function Catalog({
   const [section, change] = React.useState("Buttons & badges");
   const scroll = React.useRef<ScrollingFrame>();
   if (page === "Examples") {
-    if (section === "Tabs") {
-      tabExamples.forEach(([name, Demo], i) =>
-        columns[i % 2].push([name, <Demo />]),
+    if (section === "Tabs" || section === "Fields") {
+      (section === "Fields" ? fieldExamples : tabExamples).forEach(
+        ([name, Demo], i) => columns[i % 2].push([name, <Demo />]),
       );
     } else {
       for (const row of registryExamples(t.particles)) {
@@ -629,7 +629,7 @@ export function Catalog({
           <C.SegmentedControl
             key="Sections"
             value={section}
-            items={["Buttons & badges", "Tabs"]}
+            items={["Buttons & badges", "Tabs", "Fields"]}
             onValueChange={(value) => {
               if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
               change(value);

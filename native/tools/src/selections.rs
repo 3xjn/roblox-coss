@@ -8,6 +8,7 @@ mod flights;
 pub(super) mod schedules;
 mod selects;
 mod sliders;
+mod strength;
 mod toasts;
 use super::{alpha, color, curve};
 use serde_json::Value;
@@ -231,6 +232,15 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         out.push_str("medium:true,");
     }
     let inline = s["inlineText"] == true
+        || (n["slot"] == "label"
+            && n["editorIndex"].is_number()
+            && n["text"] != ""
+            && n["w"][0] == 1
+            && matches!(
+                s["justify"].as_str(),
+                Some("normal" | "start" | "flex-start")
+            )
+            && matches!(s["textAlign"].as_str(), Some("start" | "left")))
         || (matches!(
             n["slot"].as_str(),
             Some("field-label" | "field-description" | "fieldset-legend")
@@ -1227,7 +1237,7 @@ pub fn compile(particles: &Value) {
     let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {SkeletonStrip,Reveal} from '../Skeleton';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
     field_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
@@ -1292,6 +1302,9 @@ pub fn compile(particles: &Value) {
                     }
                 );
                 let mut props = format!("plan={}", group["plan"]);
+                if let Some(strength) = group.get("strength") {
+                    props.push_str(&sheet.strength_props(strength));
+                }
                 if let Some(width) = group.get("maxWidth") {
                     let mut intrinsic = group["views"][0].clone();
                     intrinsic["w"] = serde_json::json!([0, width]);

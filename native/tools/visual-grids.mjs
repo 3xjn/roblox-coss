@@ -58,6 +58,7 @@ export const visualGrids = (mode) => ({
   "breadcrumb-wrap": [204, 152, 4, "breadcrumb-wrap-grid"],
   menus: [260, 152, 5, "menu-grid"],
   numbers: [280, 182, 4, "number-grid"],
+  passwords: [280, 224, 2, "password-grid"],
   inputs: [280, 130, 4, "input-grid"],
   textareas: [280, 130, 4, "textarea-grid"],
   composers: [384, 180, 3, "composer-grid"],

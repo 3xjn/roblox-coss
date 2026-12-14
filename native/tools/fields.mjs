@@ -53,6 +53,63 @@ export function boxes(n) {
   );
   return n;
 }
+// Translate the small regex vocabulary used by the upstream strength
+// checklist. Reject other constructs rather than testing JS patterns as Lua.
+async function strengthStates(id, root, box, read, attachIcons, large, small) {
+  const source = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
+  const requirements = [
+    ...source.matchAll(/regex:\s*\/([^/]+)\/,\s*text:\s*"([^"]+)"/g),
+  ];
+  const tests = requirements.map(([, pattern]) => {
+    const min = pattern.match(/^\.\{(\d+),\}$/);
+    if (min) return Number(min[1]);
+    if (["[0-9]", "[a-z]", "[A-Z]"].includes(pattern)) return pattern;
+    throw Error("Unsupported requirement " + pattern);
+  });
+  const meter = root.locator('[role="progressbar"]');
+  if (
+    !tests.length ||
+    tests.length !== Number(await meter.getAttribute("aria-valuemax"))
+  )
+    throw Error("Missing strength requirements");
+  const states = [];
+  for (const sample of ["", "a", "aA", "aA1", "aA123456"]) {
+    await box.fill(sample);
+    await box.blur();
+    await settle(root.page());
+    const score = Number(await meter.getAttribute("aria-valuenow"));
+    if (score !== states.length) throw Error("Unexpected strength score");
+    const other = await read(small),
+      view = await read(large);
+    geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);
+    await attachIcons(root, view);
+    const [, bar, description, list] = view.children;
+    const fill = bar.children[0];
+    if (Math.abs(fill.w[0] - score / tests.length) > 0.001 || fill.w[1] !== 0)
+      throw Error("Changed strength width");
+    description.style.inlineText = true;
+    if (list.children.length !== tests.length) throw Error("Checklist changed");
+    for (const [i, row] of list.children.entries()) {
+      const span = row.children[1];
+      const [label, status] = span.children;
+      const [, pattern, text] = requirements[i];
+      const met = new RegExp(pattern).test(sample);
+      if (
+        label.text !== text ||
+        status.text !== (met ? "- Requirement met" : "- Requirement not met")
+      )
+        throw Error("Unexpected requirement " + label.text);
+      span.children = [label];
+      label.style.inlineText = true;
+    }
+    states.push({ bar, description, list });
+  }
+  await box.fill("");
+  await box.blur();
+  await settle(root.page());
+  return { tests, states };
+}
+
 export async function captureFields(
   browser,
   faces,
@@ -175,6 +232,21 @@ export async function captureFields(
           const large = group.maxWidth ?? 512,
             small = plan === "composer" ? 320 : group.maxWidth ? 180 : 256;
           if (plan === "search" || plan === "email") lengths = [0, 1];
+          if (plan === "password") {
+            if (!masked || (await buttons.count()) !== 1)
+              throw Error("Expected password toggle");
+            lengths = [0, 1];
+            if (await root.locator('[role="progressbar"]').count())
+              group.strength = await strengthStates(
+                id,
+                root,
+                box,
+                read,
+                attachIcons,
+                large,
+                small,
+              );
+          }
           const toggles = main.locator("button[aria-pressed]");
           if (plan === "format") {
             if ((await toggles.count()) !== 2)
@@ -182,6 +254,20 @@ export async function captureFields(
             lengths = [0, 1, 2, 3];
           }
           for (const length of lengths) {
+            if (plan === "password") {
+              const type = length ? "text" : "password";
+              if ((await box.getAttribute("type")) !== type)
+                await buttons.click();
+              await page.mouse.move(1, 750);
+              await box.blur();
+              await buttons.evaluate((n) => n.blur());
+              await settle(page);
+              if (
+                (await box.getAttribute("type")) !== type ||
+                (await box.inputValue()) !== initial
+              )
+                throw Error("Visibility state or value mismatch");
+            }
             if (plan === "composer" && length) {
               await box.fill(length === 1 ? "hi" : "hi\nthere");
               await box.blur();
@@ -290,6 +376,7 @@ export async function captureFields(
               geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);
               await resize(large);
               await attachIcons(root, view);
+              if (group.strength) view.children.splice(1);
               let editor = 0,
                 label = 0,
                 icon = 0;
@@ -318,7 +405,7 @@ export async function captureFields(
                   n.editorIndex = 0;
                 if (s.editor) {
                   n.editorIndex = editor++;
-                  if (masked) {
+                  if (masked && !(plan === "password" && length)) {
                     s.editor.masked = true;
                     n.unsupported.push(
                       "visual password mask only / native selection, cursor and clipboard differ",
@@ -371,6 +458,7 @@ export async function captureFields(
                 if (plan === "composer" && !n.disabled)
                   n.fieldAction =
                     n.slot === "composer-submit" ? "send" : "attach";
+                if (plan === "password") n.fieldAction = "reveal";
                 if (plan === "copy") n.fieldAction = "copy";
                 if (plan === "format" && n.slot === "toggle")
                   n.fieldAction = "toggle" + index;
@@ -386,8 +474,9 @@ export async function captureFields(
                     );
                   }
                   if (n.slot === "tooltip-trigger") {
-                    tips[index] ??= await readTip(page, id, inspect);
-                    n.tip = tips[index];
+                    const key = plan === "password" ? length : index;
+                    tips[key] ??= await readTip(page, id, inspect);
+                    n.tip = tips[key];
                   }
                   await page.mouse.down();
                   await settle(page);

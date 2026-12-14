@@ -30,7 +30,7 @@ local popovers = {
 	["p-input-group-7"] = "Min. 8 characters",
 	["p-input-group-12"] = "We'll use this to send you notifications",
 }
-assert(#examples == 66)
+assert(#examples == 68)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -146,6 +146,70 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 						editor.TextTransparency == 1 and editor.Parent.Mask.Text == string.rep(utf8.char(0x2022), 3),
 						"mask"
 					)
+				end
+				if id == "p-input-9" or id == "p-input-group-26" then
+					local function checkFeedback(prefix, fraction)
+						if id == "p-input-group-26" then
+							task.wait(0.6)
+							local label = assert(host:FindFirstChild("StrengthText", true), id)
+							local heading = assert(host:FindFirstChild("label", true), id)
+							assert(
+								heading.Text == "Password" and heading.TextXAlignment == Enum.TextXAlignment.Left,
+								id .. " label alignment"
+							)
+							assert(label.Text:find("^" .. prefix), label.Text)
+							local fill = assert(host:FindFirstChild("Indicator", true), id)
+							assert(math.abs(fill.Size.X.Scale - fraction) < 0.001, tostring(fill.Size))
+						end
+					end
+					editor.Text = "aA1"
+					task.wait(0.1)
+					assert(
+						editor.TextTransparency == 1 and editor.Parent.Mask.Text == string.rep(utf8.char(0x2022), 3),
+						id
+					)
+					checkFeedback("Medium", 0.75)
+					click(assert(host:FindFirstChild("Button", true), id))
+					assert(
+						editor.Text == "aA1"
+							and editor.TextTransparency < 1
+							and not editor.Parent:FindFirstChild("Mask"),
+						id .. " reveal"
+					)
+					editor:CaptureFocus()
+					task.wait(0.1)
+					editor.Text = "aA1234" .. utf8.char(0x1f642)
+					checkFeedback("Strong", 1)
+					click(assert(host:FindFirstChild("Button", true), id))
+					assert(
+						editor.Text == "aA1234" .. utf8.char(0x1f642)
+							and editor.TextTransparency == 1
+							and editor.Parent.Mask.Text == string.rep(utf8.char(0x2022), 7),
+						id .. " hide"
+					)
+					editor.Text = "12345678"
+					checkFeedback("Weak", 0.5)
+					if id == "p-input-group-26" then
+						local function requirementColors()
+							local result = {}
+							for _, child in assert(host:FindFirstChild("Requirements", true)):GetDescendants() do
+								if child:IsA("TextLabel") then
+									result[child.Text] = child.TextColor3
+								end
+							end
+							return result
+						end
+						local digits = requirementColors()
+						editor.Text = "aA"
+						task.wait(0.1)
+						local letters = requirementColors()
+						for _, suffix in { "8 characters", "1 number", "1 lowercase letter", "1 uppercase letter" } do
+							local label = "At least " .. suffix
+							assert(digits[label] and letters[label] and digits[label] ~= letters[label], label)
+						end
+					end
+					editor.Text = ""
+					checkFeedback("Enter", 0)
 				end
 				editor.Text = "Testing"
 				frame:Wait()

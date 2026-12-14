@@ -14,15 +14,11 @@ local root = require(libs.ReactRoblox).createRoot(gui)
 local function render(mode, enabled)
 	local items = {}
 	for i, pair in examples do
-		items[pair[1]] = e(
-			"Frame",
-			{
-				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(200, i * 64),
-				Size = UDim2.fromOffset(if mode:find("compact") then 308 else 512, 60),
-			},
-			{ e(pair[2]) }
-		)
+		items[pair[1]] = e("Frame", {
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(200, i * 64),
+			Size = UDim2.fromOffset(if mode:find("compact") then 308 else 512, 60),
+		}, { e(pair[2]) })
 	end
 	root:render(
 		e(
@@ -31,6 +27,8 @@ local function render(mode, enabled)
 			{ e(page.Provider, { value = enabled }, items) }
 		)
 	)
+	-- Initial React commit can take longer than the layout settling delay on cold Studio starts.
+	assert(gui:WaitForChild("p-progress-1", 5), "progress examples did not mount")
 	task.wait(0.15)
 end
 local count = 0

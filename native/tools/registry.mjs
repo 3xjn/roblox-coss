@@ -54,6 +54,7 @@ function editorPlan(ast, id) {
   if (["p-input-8", "p-input-group-7", "p-input-group-12"].includes(id))
     return "tips";
   if (!/^p-(input|input-group|textarea|field|fieldset)-\d+$/.test(id)) return;
+  if (id === "p-input-9" || id === "p-input-group-26") return "password";
   if (id === "p-input-group-23") return "search";
   if (id === "p-input-group-19") return "format";
   if (id === "p-field-4" || id === "p-field-6") return "email";

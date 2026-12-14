@@ -1,6 +1,6 @@
 import React from "@rbxts/react";
 import { Rule, colors, Decor } from "./Selection";
-import { PageActive, useMotion } from "./shared";
+import { PageActive, useMotion, useTween } from "./shared";
 
 interface GaugeSpec {
   min: number;
@@ -47,6 +47,47 @@ export function Gauge({
     };
   }, [active, period, increment, max]);
   const fraction = useMotion((value - min) / (max - min), bar);
+  return <GaugeTrack track={track} bar={bar} fraction={fraction} />;
+}
+
+export function StrengthBar({ track, fill }: { track: Rule; fill: Rule }) {
+  const target = React.useMemo(
+    () => ({
+      width: fill.size.X.Scale,
+      color: fill.base.bg,
+      fade: fill.base.bt,
+    }),
+    [fill],
+  );
+  const paint = useTween(target, fill, (from, to, t) => ({
+    width: from.width + (to.width - from.width) * t,
+    color: from.color.Lerp(to.color, t),
+    fade: from.fade + (to.fade - from.fade) * t,
+  }));
+  return (
+    <GaugeTrack
+      track={track}
+      bar={fill}
+      fraction={paint.map((v) => v.width)}
+      color={paint.map((v) => v.color)}
+      fade={paint.map((v) => v.fade)}
+    />
+  );
+}
+
+function GaugeTrack({
+  track,
+  bar,
+  fraction,
+  color,
+  fade,
+}: {
+  track: Rule;
+  bar: Rule;
+  fraction: React.Binding<number>;
+  color?: React.Binding<Color3>;
+  fade?: React.Binding<number>;
+}) {
   // Clip a full-width rounded surface. CSS overflow:hidden keeps the
   // leading corners round and the moving edge straight up to the end.
   return (
@@ -67,7 +108,9 @@ export function Gauge({
       >
         <frame
           key="Paint"
-          {...colors(bar)}
+          BorderSizePixel={0}
+          BackgroundColor3={color ?? bar.base.bg}
+          BackgroundTransparency={fade ?? bar.base.bt}
           Size={fraction.map((f) => UDim2.fromScale(f > 0 ? 1 / f : 1, 1))}
         >
           {track.radius > 0 && (

@@ -2121,12 +2121,13 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 66);
+  assert.equal(names.length, 68);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
     assert.deepEqual(Object.keys(mode), names);
-    for (const { views, plan, count, limit } of Object.values(mode)) {
+    assert.ok(mode["p-input-group-26"].strength);
+    for (const { views, plan, count, limit, strength } of Object.values(mode)) {
       const flatten = (n) => [n, ...n.children.flatMap(flatten)];
       const inputs = flatten(views[0]).filter((n) => n.style.editor);
       assert.equal(inputs.length, count);
@@ -2141,7 +2142,7 @@ test("native field views follow the upstream editor plans and capture focus ring
             ? 6
             : plan === "format"
               ? 8
-              : ["clear", "email", "search", "copy"].includes(plan)
+              : ["clear", "email", "search", "copy", "password"].includes(plan)
                 ? 4
                 : count + 1,
       );
@@ -2157,6 +2158,34 @@ test("native field views follow the upstream editor plans and capture focus ring
         );
         if (plan === "counter")
           assert.equal(nodes.filter((n) => n.counter).length, 1);
+      }
+      if (plan === "password") {
+        for (const [index, v] of views.entries()) {
+          const nodes = flatten(v);
+          const editor = nodes.find((n) => n.style.editor).style.editor;
+          assert.equal(editor.value, "");
+          assert.equal(!!editor.masked, index < 2);
+          assert.equal(
+            nodes.filter((n) => n.fieldAction === "reveal").length,
+            1,
+          );
+        }
+        if (strength) {
+          assert.deepEqual(strength.tests, [8, "[0-9]", "[a-z]", "[A-Z]"]);
+          assert.equal(strength.states.length, 5);
+          for (const [
+            score,
+            { bar, description, list },
+          ] of strength.states.entries()) {
+            assert.deepEqual(bar.children[0].w, [score / 4, 0]);
+            assert.ok(
+              description.text.startsWith(
+                ["Enter", "Weak", "Weak", "Medium", "Strong"][score],
+              ),
+            );
+            assert.equal(list.children.length, 4);
+          }
+        }
       }
       if (plan === "composer") {
         for (const [index, v] of views.entries()) {

@@ -166,12 +166,16 @@ pointer travel into the popup and viewport collision padding remain open.
 Studio virtual input reserves Escape, so verify that key manually.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. It includes 59 Input, Textarea, Field, Fieldset and Input Group examples.
+focus. It includes 61 Input, Textarea, Field, Fieldset and Input Group examples.
 Input 8 and Input Groups 7 and 12 compile informational popovers. Hover to
 preview, click to pin and click outside to dismiss. Compare their placement
 with `node tools/tip-compare.mjs darkwide 8` (cases 8, 9 and 10).
-Input Group 7 is a visual demo only. Its bullet mask covers the native
-TextBox. Cursor position, selection and clipboard behavior differ from a
+Input 9 and Input Group 26 compile both visibility states. Group 26 also
+compiles the strength rules, progress bar, messages and checklist icons.
+Compare both examples with `node tools/tab-grid.mjs all passwords`.
+
+These examples and Input Group 7 are visual demos only. The bullet mask
+covers the native TextBox. Cursor position, selection and clipboard behavior differ from a
 browser password input. Use dummy text only.
 The same compiler handles the message composer in Groups. The search field
 uses the timer and spinner period captured from the upstream demo. Formatting

@@ -5,6 +5,7 @@ import { DisplayButton } from "./Responsive";
 
 type Plan =
   | "plain"
+  | "password"
   | "clear"
   | "counter"
   | "fieldset"
@@ -21,6 +22,7 @@ interface ControlledField {
 }
 const Owner = React.createContext<{
   controlled?: ControlledField;
+  password: boolean;
   composer: boolean;
   send: () => void;
   attach: () => void;
@@ -61,6 +63,8 @@ export function FieldScope({
   order,
   height,
   initialFocus,
+  tests,
+  feedback,
   render,
   plan,
   limit,
@@ -78,6 +82,8 @@ export function FieldScope({
   order?: number;
   height: number;
   initialFocus?: number;
+  tests?: (string | number)[];
+  feedback?: (bits: number, score: number) => React.ReactNode;
   plan: Plan;
   limit?: number;
   remaining?: boolean;
@@ -147,7 +153,25 @@ export function FieldScope({
     if (plan === "composer") send();
     if (plan === "email") setVariant(validEmail(text) ? 0 : 1);
   }
+  const [bits, setBits] = React.useState(0);
   function change(box: TextBox) {
+    if (tests) {
+      let length = 0;
+      // JavaScript string length counts UTF-16 code units.
+      for (const [, code] of utf8.codes(box.Text))
+        length += code > 0xffff ? 2 : 1;
+      let flags = 0;
+      tests.forEach((test, index) => {
+        if (
+          typeIs(test, "number")
+            ? length >= test
+            : box.Text.find(test)[0] !== undefined
+        )
+          flags += 2 ** index;
+      });
+      if (flags !== bits) setBits(flags);
+      return;
+    }
     if (plan === "composer") {
       // Roblox inserts a newline into a multiline box before InputBegan.
       // CursorPosition is a 1-based byte offset just after that insertion.
@@ -238,6 +262,7 @@ export function FieldScope({
       <Owner.Provider
         value={{
           controlled,
+          password: plan === "password",
           composer: plan === "composer",
           send,
           attach,
@@ -250,12 +275,16 @@ export function FieldScope({
           submit,
         }}
       >
-        {plan === "tips" ? (
+        {plan === "tips" || plan === "password" ? (
           <HintGroup>{render(active, variant)}</HintGroup>
         ) : (
           render(active, variant)
         )}
       </Owner.Provider>
+      {feedback?.(
+        bits,
+        tests?.filter((_, index) => bit32.btest(bits, 2 ** index)).size() ?? 0,
+      )}
     </frame>
   );
 }
@@ -290,6 +319,7 @@ export function FieldAction({
     | "button"
     | "disabled"
     | "clear"
+    | "reveal"
     | "toggle0"
     | "toggle1";
 }>) {
@@ -314,8 +344,10 @@ export function FieldAction({
               ? owner.copy
               : action === "clear"
                 ? clear
-                : action === "toggle0" || action === "toggle1"
-                  ? () => owner.toggle(action === "toggle0" ? 1 : 2)
+                : action === "reveal" ||
+                    action === "toggle0" ||
+                    action === "toggle1"
+                  ? () => owner.toggle(action === "toggle1" ? 2 : 1)
                   : undefined
       }
     >
@@ -355,7 +387,8 @@ export function FieldLabel({
 // compiled view. The hint has independent alpha, which PlaceholderColor3 lacks.
 export function Editor({ s, name, index }: Props) {
   const e = s.editor!;
-  const { boxes, focus, change, submit, controlled } = React.useContext(Owner);
+  const { boxes, focus, change, submit, controlled, password } =
+    React.useContext(Owner);
   const box = React.useCallback(
     (node: TextBox | undefined) => {
       if (node) boxes.set(index, node);
@@ -412,7 +445,7 @@ export function Editor({ s, name, index }: Props) {
             if (controlled) controlled.change(b.Text);
             else change(b);
             setEmpty(b.Text === "");
-            if (e.masked)
+            if (e.masked || password)
               setMask(string.rep(utf8.char(0x2022), utf8.len(b.Text)[0] || 0));
           },
         }}

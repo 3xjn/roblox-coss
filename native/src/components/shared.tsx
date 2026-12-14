@@ -159,6 +159,20 @@ export function useMotion(
   style: Pick<Style, "duration" | "curve">,
   initial = target,
 ) {
+  return useTween(
+    target,
+    style,
+    (from, to, t) => from + (to - from) * t,
+    initial,
+  );
+}
+
+export function useTween<T>(
+  target: T,
+  style: Pick<Style, "duration" | "curve">,
+  interpolate: (from: T, to: T, t: number) => T,
+  initial = target,
+) {
   const [binding, update] = React.useBinding(initial);
   React.useLayoutEffect(() => {
     const from = binding.getValue();
@@ -170,7 +184,11 @@ export function useMotion(
     const start = os.clock();
     const connection = game.GetService("RunService").PreRender.Connect(() => {
       const elapsed = (os.clock() - start) / style.duration;
-      update(from + (target - from) * ease(elapsed, style.curve));
+      update(
+        elapsed >= 1
+          ? target
+          : interpolate(from, target, ease(elapsed, style.curve)),
+      );
       if (elapsed >= 1) connection.Disconnect();
     });
     return () => connection.Disconnect();

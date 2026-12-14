@@ -94,6 +94,7 @@ const fields =
     "inputs",
     "textareas",
     "input-groups",
+    "passwords",
     "composers",
     "field-states",
   ].includes(process.argv[3]);
@@ -176,7 +177,8 @@ const names = Object.keys(
                   numbers: /^p-number-field-/,
                   inputs: /^p-input-\d/,
                   textareas: /^p-textarea-/,
-                  "input-groups": /^p-input-group-/,
+                  "input-groups": /^p-input-group-(?!26$)/,
+                  passwords: /^p-input-(9|group-26)$/,
                   "field-states":
                     /^p-(field-[46]|input-group-(19|23)|textarea-12|group-(2|12))$/,
                 }[process.argv[3]].test(n)

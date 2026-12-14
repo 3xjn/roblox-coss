@@ -1256,6 +1256,12 @@ export async function particles(browser, faces, inventory) {
         );
       } else if (fields[key][name]) {
         fields[key][name].views.forEach(visit);
+        for (const { bar, description, list } of fields[key][name].strength
+          ?.states ?? []) {
+          visit(bar);
+          visit(description);
+          visit(list);
+        }
         if (fields[key][name].plan === "composer")
           gaps.add(
             "composer / narrow reflow, automatic wrapping, scrolling and platform input methods",

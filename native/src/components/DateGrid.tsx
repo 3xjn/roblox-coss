@@ -1,4 +1,5 @@
 import React from "@rbxts/react";
+import { FieldScope } from "./Editor";
 import { BelowMd } from "./shared";
 import { colors, Decor, Glyph, label, Region, Rule } from "./Selection";
 
@@ -25,7 +26,16 @@ type DateExpr = {
   days: number;
   edge?: "startOfMonth" | "endOfMonth" | "startOfYear" | "endOfYear";
 };
+type CalendarField = {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  type: "date" | "time";
+  initial: string;
+};
 export interface CalendarPlan {
+  field?: CalendarField;
   panel?: {
     width: number;
     height: number;
@@ -62,6 +72,98 @@ function monthOf(day: number) {
   const date = DateTime.fromUnixTimestamp(day * seconds).ToUniversalTime();
   return date.Year * 12 + date.Month - 1;
 }
+function displayDay(day?: number) {
+  if (day === undefined) return "";
+  const d = DateTime.fromUnixTimestamp(day * seconds).ToUniversalTime();
+  return string.format("%02d/%02d/%04d", d.Month, d.Day, d.Year);
+}
+
+function parseDay(text: string) {
+  let [y, m, d] = text.match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$");
+  if (!y) [m, d, y] = text.match("^(%d%d?)/(%d%d?)/(%d%d%d%d)$");
+  if (!y) return;
+  const year = tonumber(y)!,
+    month = tonumber(m)!,
+    day = tonumber(d)!;
+  // Leave room on both sides for adjacent months in the six-week grid.
+  if (year < 1401 || year > 9998 || month < 1 || month > 12 || day < 1) return;
+  const index = year * 12 + month - 1;
+  const result = firstDay(index) + day - 1;
+  return result < firstDay(index + 1) ? result : undefined;
+}
+
+function displayTime(text: string) {
+  const [h, m, s, suffix] = text
+    .upper()
+    .match("^(%d%d?):(%d%d):(%d%d)%s*([AP]?M?)$");
+  if (!h || !typeIs(suffix, "string")) return;
+  const hour = tonumber(h)!,
+    minute = tonumber(m)!,
+    second = tonumber(s)!;
+  if (minute > 59 || second > 59) return;
+  if (
+    suffix === ""
+      ? hour > 23
+      : (suffix !== "AM" && suffix !== "PM") || hour < 1 || hour > 12
+  )
+    return;
+  return string.format(
+    "%02d:%02d:%02d %s",
+    ((hour + 11) % 12) + 1,
+    minute,
+    second,
+    suffix === "" ? (hour < 12 ? "AM" : "PM") : suffix,
+  );
+}
+
+function CalendarInput({
+  field,
+  render,
+  selected,
+  onDayChange,
+}: {
+  field: CalendarField;
+  render: (index: number) => React.ReactNode;
+  selected?: number;
+  onDayChange: (day?: number) => void;
+}) {
+  const date = field.type === "date";
+  const [time, setTime] = React.useState(() =>
+    date ? "" : displayTime(field.initial)!,
+  );
+  const text = date ? displayDay(selected) : time;
+  function change(input: string) {
+    if (date) {
+      const day = parseDay(input);
+      if (input === "" || day !== undefined) onDayChange(day);
+    } else {
+      const value = displayTime(input);
+      if (input === "" || value !== undefined) setTime(value ?? "");
+    }
+  }
+  return (
+    <frame
+      key="CalendarField"
+      BackgroundTransparency={1}
+      Position={UDim2.fromOffset(field.x, field.y)}
+      Size={UDim2.fromOffset(field.width, field.height - field.y)}
+    >
+      <FieldScope
+        plan="plain"
+        height={field.height - field.y}
+        render={render}
+        controlled={{
+          text,
+          change,
+          blur: (box) => {
+            box.Text = text;
+          },
+        }}
+      />
+    </frame>
+  );
+}
+
 function resolveDate(today: number, expr: DateExpr) {
   const current = monthOf(today);
   const target = current + expr.months;
@@ -288,6 +390,7 @@ export function DateGrid({
   arrows,
   reset,
   presets,
+  renderField,
   week,
 }: {
   onSelect?: (d: DateTime) => void;
@@ -299,6 +402,7 @@ export function DateGrid({
   arrows: Arrow[];
   reset?: Rule;
   presets?: Rule[];
+  renderField?: (index: number) => React.ReactNode;
   week?: Rule;
 }) {
   const below = React.useContext(BelowMd);
@@ -321,6 +425,7 @@ export function DateGrid({
   const pick = React.useCallback(
     (day: number) => {
       if (blocked(plan, today, day)) return;
+      if (plan.field) navigate(monthOf(day));
       update((old) => {
         const picked = choose(plan, today, old, day);
         return panel && picked.isEmpty() ? old : picked;
@@ -335,12 +440,28 @@ export function DateGrid({
       key="Calendar"
       LayoutOrder={order}
       Size={UDim2.fromOffset(
-        panel?.width ?? g.width,
-        panel?.height ??
+        plan.field?.width ?? panel?.width ?? g.width,
+        plan.field?.height ??
+          panel?.height ??
           (reset ? reset.pos.Y.Offset + reset.size.Y.Offset : g.height),
       )}
       BackgroundTransparency={1}
     >
+      {plan.field && renderField && (
+        <CalendarInput
+          field={plan.field}
+          render={renderField}
+          selected={selection[0]}
+          onDayChange={(day) => {
+            if (day === selection[0]) return;
+            update(day === undefined ? [] : [day]);
+            if (day !== undefined) {
+              navigate(monthOf(day));
+              onSelect?.(DateTime.fromUnixTimestamp(day * seconds));
+            }
+          }}
+        />
+      )}
       {panel && (
         <frame
           key="Divider"

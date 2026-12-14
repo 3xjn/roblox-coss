@@ -1022,6 +1022,13 @@ export async function particles(browser, faces, inventory) {
         if (g.number) visit(g.number);
         if (g.reset) visit(g.reset);
         g.presets?.forEach(visit);
+        if (g.field) {
+          visit(g.field.base);
+          visit(g.field.focus);
+          gaps.add(
+            "calendar / native text entry instead of browser date and time segments",
+          );
+        }
         gaps.add(
           "calendar / native font metrics, keyboard focus and CSS transitions",
         );

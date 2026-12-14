@@ -1219,7 +1219,7 @@ pub fn compile(particles: &Value) {
     let mut toast_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ToastDemo,ToastPlan,useMessage} from '../ToastDemo';\n");
     let mut calendar_plans = serde_json::Map::new();
     let mut calendar_common = None;
-    let mut calendar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {DateGrid,CalendarPlan} from '../DateGrid';\n");
+    let mut calendar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {DateGrid,CalendarPlan} from '../DateGrid';\nimport {Region} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\n");
     let mut avatar_common = None;
     let mut avatar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Hint} from '../Selection';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {ActionExample,ActionButton} from '../ActionExample';\n");
     let mut action_common = None;

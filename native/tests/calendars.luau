@@ -51,7 +51,7 @@ local function tap(n)
 	task.wait(0.055)
 	clicks += 1
 end
-assert(#demos == 15)
+assert(#demos == 17)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -178,10 +178,35 @@ for _, viewport in { 1024, 390, 700 } do
 				end
 			else
 				assert(marked(14) == (no ~= 15), id .. " initial")
+				if no == 17 or no == 18 then
+					local editor = find(host, "Editor")
+					assert(editor.Text == (if no == 17 then "12/14/2026" else "12:00:00 PM"), editor.Text)
+					tap(find(host, "Focus"))
+					assert(editor:IsFocused(), id .. " label focus")
+					if no == 17 then
+						editor.Text = "2025-02-29"
+						task.wait(0.1)
+						assert(title.Text == "December 2026", "invalid leap day")
+						editor.Text = "2024-02-29"
+						task.wait(0.1)
+						assert(title.Text == "February 2024", title.Text)
+						editor.Text = "12/14/2026"
+					else
+						editor.Text = "23:01:59"
+					end
+					task.wait(0.1)
+					editor:ReleaseFocus()
+					task.wait(0.1)
+					assert(title.Text == "December 2026" and marked(14))
+					assert(editor.Text == (if no == 17 then "12/14/2026" else "11:01:59 PM"), editor.Text)
+				end
 				tap(day(18))
 				assert(marked(18) and not marked(14), id .. " change")
+				if no == 17 then assert(find(host, "Editor").Text == "12/18/2026") end
 				tap(day(18))
 				assert(not marked(18), id .. " clear")
+				if no == 17 then assert(find(host, "Editor").Text == "") end
+				if no == 18 then assert(find(host, "Editor").Text == "11:01:59 PM") end
 				if no == 12 then
 					assert(find(month, "Week0").Text == "49" and find(month, "Week4").Text == "1", id .. " weeks")
 				end

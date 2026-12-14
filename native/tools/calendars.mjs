@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { registry } from "./registry.mjs";
 import { browserBundle, documentHTML, settle } from "./browser.mjs";
+import { boxes } from "./fields.mjs";
 import { geometry } from "./tabs.mjs";
 
 const epoch = "2026-12-14";
@@ -130,6 +131,73 @@ function disabledRules(source) {
 }
 // Exercise the actual upstream calendar with a deterministic civil day.
 // Navigation reveals selected dates that are outside the initial page.
+async function calendarField(page, source, inspect, attachIcons) {
+  const field = page.locator("main > div > :has(input)");
+  const input = field.locator("input");
+  const type = await input.getAttribute("type");
+  if (
+    !["date", "time"].includes(type) ||
+    !source.includes('type="' + type + '"')
+  )
+    throw Error("Unexpected calendar editor");
+  const initial = await input.inputValue();
+  if (
+    type === "date"
+      ? initial !== epoch || !source.includes('parse(value, "yyyy-MM-dd"')
+      : !source.includes('useState("' + initial + '")') ||
+        (await input.getAttribute("step")) !== "1"
+  )
+    throw Error("Unsupported calendar field binding");
+  const frame = await page.locator("main > div").boundingBox();
+  async function read() {
+    await settle(page);
+    const root = boxes(await field.evaluate(inspect));
+    for (const n of flat(root)) {
+      if (n.style.editor || n.slot === "field-label") n.editorIndex = 0;
+    }
+    geometry(root, root, root.bounds, root.bounds);
+    await attachIcons(field, root);
+    return root;
+  }
+  const base = await read();
+  await input.focus();
+  const focus = await read();
+  // Validate the upstream state binding before choosing the native adapter.
+  const date = type === "date";
+  const sample = date ? "2024-02-29" : "23:01:59";
+  await input.fill(sample);
+  await settle(page);
+  const selected = page.locator("td[data-selected]");
+  if ((await selected.getAttribute("data-day")) !== (date ? sample : epoch))
+    throw Error("Calendar field changed the wrong date");
+  await selected.locator("button").click();
+  await settle(page);
+  if (
+    (await selected.count()) ||
+    (await input.inputValue()) !== (date ? "" : sample)
+  )
+    throw Error("Unexpected clearing behavior for " + type);
+  await input.fill(initial);
+  if (!date) await page.locator("td[data-today] button").click();
+  await settle(page);
+  if ((await selected.getAttribute("data-day")) !== epoch)
+    throw Error("Calendar field failed to restore today");
+  await input.blur();
+  await settle(page);
+  return {
+    base,
+    focus,
+    layout: {
+      type,
+      initial,
+      width: frame.width,
+      height: frame.height,
+      x: base.bounds[0] - frame.x,
+      y: base.bounds[1] - frame.y,
+    },
+  };
+}
+
 async function defaults(page, source) {
   const mode = source.match(/mode="(single|multiple|range)"/)[1];
   const excluded = disabledRules(source);
@@ -343,7 +411,7 @@ export async function captureCalendars(
   attachIcons,
 ) {
   const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|20|21|22|23)$/.test(id),
+    /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|17|18|20|21|22|23)$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -385,7 +453,10 @@ export async function captureCalendars(
           const presets = spec.excluded?.afterToday
             ? await capturePresets(page, source, inspect)
             : undefined;
-          if (!presets && source.includes("month={month}")) {
+          const field = source.includes("<InputGroupInput")
+            ? await calendarField(page, source, inspect, attachIcons)
+            : undefined;
+          if (!field && !presets && source.includes("month={month}")) {
             const button = page.locator("main > div > button");
             const root = await page.locator("main > div").evaluate(inspect);
             reset = relative(await button.evaluate(inspect), root);
@@ -406,6 +477,7 @@ export async function captureCalendars(
               throw Error("Unexpected reset behavior");
           }
           const row = (rows[id] = {
+            field,
             reset,
             startOffset,
             selectsToday,

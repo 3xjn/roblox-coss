@@ -57,8 +57,16 @@ impl Sheet {
                 "decorations".into(),
                 Value::Array(samples.iter().map(|s| s["decoration"].clone()).collect()),
             );
+            let mut editor = String::new();
+            if let Some(field) = group.get("field") {
+                plan.insert("field".into(), field["layout"].clone());
+                let start = self.jsx.len();
+                self.node(vec![&field["base"], &field["focus"]], vec![], &[], false);
+                let tree = self.jsx.split_off(start);
+                editor = format!("renderField={{(i)=>{tree}}}");
+            }
             plans.insert(id.clone(), Value::Object(plan));
-            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week} {reset} {presets}/>;}}",nav.join(",")).unwrap();
+            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week} {reset} {presets} {editor}/>;}}",nav.join(",")).unwrap();
             list.push(format!("[{id:?},{label}]"));
         }
         writeln!(self.jsx,"export const calendarExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();

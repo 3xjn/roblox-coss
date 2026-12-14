@@ -37,7 +37,13 @@ one compiled host. The separate public `useToasts` API remains available.
 
 ## Calendars
 
-The Calendars section compiles upstream examples 1–3, 7–12, 15–16 and 20–23.
+The Calendars section compiles upstream examples 1–3, 7–12, 15–18 and 20–23.
+Examples 17 and 18 compile their field trees, labels, icons, focus styles and
+spacing from the upstream page. The date field accepts MM/DD/YYYY or ISO
+YYYY-MM-DD and follows the selected day. The time field accepts HH:MM:SS
+with an optional AM/PM suffix and persists independently when the day changes.
+Both use a single native TextBox with US formatting. Browser segment
+navigation and locale-specific pickers are unsupported.
 The preset panels compile their responsive geometry, button states and relative
 date expressions. Month and year offsets clamp to the last valid civil day.
 The reset buttons use the upstream month offset and selection behavior.

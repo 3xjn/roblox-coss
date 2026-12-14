@@ -264,6 +264,8 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     12: [0],
     15: [-28],
     16: [-28],
+    17: [0],
+    18: [0],
     20: [0],
     21: [-6, 0],
     22: [0, 25],
@@ -284,6 +286,23 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
         );
         assert.equal(calendar.reset.y, calendar.geometry.height + 8);
         assert.ok(calendar.reset.hot);
+      }
+      if (+number === 17 || +number === 18) {
+        const { base, focus, layout } = calendar.field;
+        const date = +number === 17;
+        assert.equal(layout.type, date ? "date" : "time");
+        assert.equal(layout.initial, date ? "2026-12-14" : "12:00:00");
+        assert.equal(layout.y, calendar.geometry.height + 8);
+        assert.equal(layout.width, calendar.geometry.width);
+        assert.equal(layout.height, layout.y + base.bounds[3]);
+        assert.equal(base.children[0].text, date ? "Enter date" : "Enter time");
+        for (const tree of [base, focus]) {
+          const input = tree.children[1].children[0];
+          assert.equal(input.editorIndex, 0);
+          assert.equal(input.style.editor.value, layout.initial);
+          assert.equal(input.x[1], compact ? 26 : 24);
+        }
+        assert.equal(focus.children[1].style.ring.width, 3);
       }
       if (+number === 20 || +number === 21) {
         const range = +number === 21;

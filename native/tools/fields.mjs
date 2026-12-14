@@ -47,7 +47,7 @@ function flatten(n) {
 }
 // display:contents contributes no containing box. Fit the descendants directly
 // against their nearest rendered ancestor, including nested input controls.
-function boxes(n) {
+export function boxes(n) {
   n.children = n.children.flatMap((c) =>
     c.style.display === "contents" ? boxes(c).children : [boxes(c)],
   );

@@ -14,7 +14,13 @@ type Plan =
   | "copy"
   | "email"
   | "format";
+interface ControlledField {
+  text: string;
+  change: (text: string) => void;
+  blur: (box: TextBox) => void;
+}
 const Owner = React.createContext<{
+  controlled?: ControlledField;
   composer: boolean;
   send: () => void;
   attach: () => void;
@@ -65,7 +71,9 @@ export function FieldScope({
   expandedHeight,
   prefix,
   attachment,
+  controlled,
 }: {
+  controlled?: ControlledField;
   width?: UDim;
   order?: number;
   height: number;
@@ -229,6 +237,7 @@ export function FieldScope({
       )}
       <Owner.Provider
         value={{
+          controlled,
           composer: plan === "composer",
           send,
           attach,
@@ -346,7 +355,7 @@ export function FieldLabel({
 // compiled view. The hint has independent alpha, which PlaceholderColor3 lacks.
 export function Editor({ s, name, index }: Props) {
   const e = s.editor!;
-  const { boxes, focus, change, submit } = React.useContext(Owner);
+  const { boxes, focus, change, submit, controlled } = React.useContext(Owner);
   const box = React.useCallback(
     (node: TextBox | undefined) => {
       if (node) boxes.set(index, node);
@@ -383,7 +392,7 @@ export function Editor({ s, name, index }: Props) {
         key="Editor"
         ref={box}
         {...text}
-        Text={e.value}
+        Text={controlled?.text ?? e.value}
         TextColor3={s.base.fg}
         TextTransparency={e.masked ? 1 : s.base.ft}
         MultiLine={e.multi}
@@ -393,13 +402,15 @@ export function Editor({ s, name, index }: Props) {
         Event={{
           Focused: () => focus(index, true),
           FocusLost: (node, enter) => {
+            controlled?.blur(node);
             focus(index, false);
             if (enter) submit(node.Text);
           },
         }}
         Change={{
           Text: (b) => {
-            change(b);
+            if (controlled) controlled.change(b.Text);
+            else change(b);
             setEmpty(b.Text === "");
             if (e.masked)
               setMask(string.rep(utf8.char(0x2022), utf8.len(b.Text)[0] || 0));

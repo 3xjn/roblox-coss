@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { tableLayouts } from "./tables.mjs";
 import { geometry, settle } from "./tabs.mjs";
 
 // Discover runs of container widths with identical line breaks and intrinsic
@@ -217,10 +218,12 @@ export async function captureContent(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-(alert|kbd|empty|separator|collapsible|frame|scroll-area)-\d+$/.test(
-      id,
-    ),
+  const ids = Object.keys(inventory.examples).filter(
+    (id) =>
+      /^p-table-[123567]$/.test(id) ||
+      /^p-(alert|kbd|empty|separator|collapsible|frame|scroll-area)-\d+$/.test(
+        id,
+      ),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -251,6 +254,17 @@ export async function captureContent(
             await document.fonts.ready;
           }, id);
           await settle(page);
+          if (id.startsWith("p-table-")) {
+            groups[id] = await tableLayouts(
+              page,
+              root,
+              read,
+              inspect,
+              attachIcons,
+            );
+            await resize(0);
+            continue;
+          }
           if (id.startsWith("p-scroll-area-")) {
             groups[id] = await scrollLayouts(page, root, resize, inspect);
             await resize(0);

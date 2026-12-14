@@ -8,6 +8,10 @@ interface Paint {
   ft: number;
 }
 export interface Rule {
+  rowHover?: { color: Color3; fade: number };
+  rowSelected?: Color3;
+  tableRight?: number;
+  tableMin?: number;
   scroll?: {
     width: number;
     height: number;
@@ -366,6 +370,7 @@ export function Decor({ s }: { s: Rule }) {
       {s.text !== "" && (
         <uipadding
           PaddingLeft={new UDim(0, s.textInset ?? 0)}
+          PaddingRight={new UDim(0, s.tableRight ?? 0)}
           PaddingTop={new UDim(0, -1)}
           PaddingBottom={new UDim(0, 1)}
         />
@@ -627,9 +632,11 @@ export function Region({
         {...box}
         {...label(s, hot)}
         TextXAlignment={
-          s.leading !== undefined
-            ? Enum.TextXAlignment.Left
-            : Enum.TextXAlignment.Center
+          s.tableRight !== undefined
+            ? Enum.TextXAlignment.Right
+            : s.leading !== undefined
+              ? Enum.TextXAlignment.Left
+              : Enum.TextXAlignment.Center
         }
         LineHeight={s.leading !== undefined ? s.leading / s.px : 1}
       >

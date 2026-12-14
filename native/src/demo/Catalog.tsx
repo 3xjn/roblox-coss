@@ -35,6 +35,12 @@ import {
   Meter1 as Meter,
   gaugeExamples,
   contentExamples,
+  Table1 as Table,
+  Table2,
+  Table3,
+  Table5,
+  Table6,
+  Table7,
   Alert1 as Alert,
   Collapsible1 as Collapsible,
   Frame1 as Frame,
@@ -137,43 +143,6 @@ function Signup({ report }: { report: Report }) {
       </C.Field>
       {status !== "" && <Copy key="Status" order={2} text={status} />}
     </C.Form>
-  );
-}
-function Status({ value }: { value: string }) {
-  const t = React.useContext(Context);
-  const color =
-    value === "Paid"
-      ? Color3.fromRGB(0, 197, 142)
-      : value === "Pending"
-        ? Color3.fromRGB(254, 168, 0)
-        : value === "Failed"
-          ? Color3.fromRGB(242, 44, 54)
-          : t.placeholder.label.TextColor3;
-  return (
-    <textlabel
-      {...t.inputControl.surface}
-      {...t.commandGroupLabel.label}
-      TextColor3={t.input.label.TextColor3}
-      Position={UDim2.fromOffset(0, 10)}
-      Size={UDim2.fromOffset(0, 18)}
-      AutomaticSize={Enum.AutomaticSize.X}
-      Text={value}
-    >
-      <uicorner CornerRadius={new UDim(0, 6)} />
-      <uistroke
-        {...t.inputControl.stroke}
-        ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
-      />
-      <uipadding PaddingLeft={new UDim(0, 13)} PaddingRight={new UDim(0, 5)} />
-      <frame
-        Size={UDim2.fromOffset(6, 6)}
-        Position={UDim2.fromOffset(-10, 6)}
-        BorderSizePixel={0}
-        BackgroundColor3={color}
-      >
-        <uicorner />
-      </frame>
-    </textlabel>
   );
 }
 function EditorToolbar({ report }: { report: Report }) {
@@ -401,26 +370,12 @@ function examples(page: string, report: Report): Example[][] {
           ["Sidebar", <C.Sidebar items={["Projects", "Inbox", "Settings"]} />],
         ],
         [
-          [
-            "Table",
-            <C.Table
-              caption="A list of current projects."
-              summary={["Total Budget", "$39,550"]}
-              fractions={[0.353, 0.2, 0.276, 0.171]}
-              renderCell={(value, i) =>
-                i === 1 ? <Status value={value} /> : undefined
-              }
-              columns={["Project", "Status", "Team", "Budget"]}
-              rows={[
-                ["Website Redesign", "Paid", "Frontend Team", "$12,500"],
-                ["Mobile App", "Unpaid", "Mobile Team", "$8,750"],
-                ["API Integration", "Pending", "Backend Team", "$5,200"],
-                ["Database Migration", "Paid", "DevOps Team", "$3,800"],
-                ["User Dashboard", "Paid", "UX Team", "$7,200"],
-                ["Security Audit", "Failed", "Security Team", "$2,100"],
-              ]}
-            />,
-          ],
+          ["Table", <Table />],
+          ["Table · Frame", <Table2 />],
+          ["Table · Row selection", <Table3 />],
+          ["Table · Card", <Table5 />],
+          ["Table · Card frame selection", <Table6 />],
+          ["Table · Card frame", <Table7 />],
           ["ScrollArea", <C.ScrollArea variant="vertical" />],
           ["ScrollArea · Horizontal", <C.ScrollArea variant="horizontal" />],
           ["ScrollArea · Both axes", <C.ScrollArea variant="both" />],

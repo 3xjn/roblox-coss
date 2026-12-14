@@ -1054,6 +1054,10 @@ export async function particles(browser, faces, inventory) {
         );
       } else if (content[key][name]) {
         content[key][name].forEach(visit);
+        if (name.startsWith("p-table-"))
+          gaps.add(
+            "table / fractional borders, keyboard focus, native overflow scrollbar and checkbox transitions",
+          );
         if (content[key][name][0].scroll)
           gaps.add(
             "scroll area / rounded overflow clipping, overscroll and platform wheel behavior",

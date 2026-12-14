@@ -229,6 +229,20 @@ verifies chevron rotation. Both renderers use Studio's Roboto Mono for
 `font-mono`. Native glyphs, shadows and widths below the first breakpoint
 remain fidelity gaps.
 
+The Data and Content galleries include the six project tables from upstream
+(`p-table-1`, `2`, `3`, `5`, `6`, `7`). Column widths are compiled from the
+browser at intrinsic and expanded widths. A native horizontal viewport
+preserves the intrinsic width in narrow containers. The two selectable
+examples use one binding per table for row and header state. The separate
+custom Table API retains sorting. The two flight tables still need sorting,
+selection and pagination support in the compiler.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 115s tests/tables.luau`
+to check hover, selection, resizing, overflow and virtual pointer frame times.
+For visual comparisons run `node tools/tab-grid.mjs darkwide tables` and
+repeat with `table-frames` and `table-selection`. Native font rendering,
+fractional borders, shadows, focus and checkbox transitions remain gaps.
+
 ScrollArea uses the five upstream examples in Data and Content. The compiler
 captures the scroll extents, maximum widths, gutters, masks and thumb styles.
 Roblox handles wheel and touch scrolling. Custom tracks use native bindings.

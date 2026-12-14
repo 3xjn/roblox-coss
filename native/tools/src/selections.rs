@@ -93,6 +93,27 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
     }
+    if let Some(table) = n.get("table") {
+        write!(out, "tableMin:{},", table["minimum"]).unwrap();
+    }
+    if let Some(bg) = n.get("tableHover") {
+        write!(out, "rowHover:{{color:{},fade:{}}},", color(bg), alpha(bg)).unwrap();
+        if let Some(selected) = n.get("selected") {
+            write!(out, "rowSelected:{},", color(selected)).unwrap();
+        }
+        if n["partial"] == true
+            && s["sides"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|v| v == &s["sides"][0])
+        {
+            write!(out, "corners:{},", s["corners"]).unwrap();
+        }
+    }
+    if n["cell"] == true && s["textAlign"] == "right" {
+        write!(out, "tableRight:{},", s["pr"]).unwrap();
+    }
     if let Some(m) = n.get("scroll") {
         write!(out,"scroll:{{width:{},height:{},margin:{},thickness:{},fade:{},color:{},transparency:{},radius:{},background:{},duration:{},delay:{},show:{},curve:{}}},",m["width"],m["height"],m["margin"],m["thickness"],m["fade"],color(&m["color"]),alpha(&m["color"]),m["radius"],color(&m["background"]),m["duration"],m["delay"],m["show"],curve(m["curve"].as_str().unwrap())).unwrap();
     }
@@ -270,7 +291,9 @@ impl Sheet {
             let code = rule(node, hover.get(i).copied().unwrap_or(&Value::Null), mask);
             let next = self.ids.len();
             let id = self.ids.entry(code.clone()).or_insert_with(|| {
-                writeln!(self.rules, "{code},").unwrap();
+                // Independent assignments keep the Rule check on every object without
+                // asking TypeScript to infer a union of every shape in the gallery.
+                writeln!(self.rules, "r[{next}]={code};").unwrap();
                 next
             });
             row.push(*id);
@@ -280,6 +303,23 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some(index) = n.get("tableCheck") {
+            let slot = self.slot(&nodes, &[]);
+            write!(
+                self.jsx,
+                "<TableCheck index={{{index}}} s={{p[{slot}][i]}} checked={{"
+            )
+            .unwrap();
+            self.node(vec![&n["states"][0]], vec![], &[], false);
+            self.jsx.push('}');
+            if index == &0 {
+                self.jsx.push_str(" mixed={");
+                self.node(vec![&n["states"][1]], vec![], &[], false);
+                self.jsx.push('}');
+            }
+            self.jsx.push_str("/>");
+            return;
+        }
         if let Some(embedded) = n.get("embedded") {
             self.select_body(embedded, "undefined", None);
             return;
@@ -490,7 +530,11 @@ impl Sheet {
             hover
         };
         let id = self.slot(&nodes, &hot);
-        let kind = if n.get("scroll").is_some() {
+        let kind = if n.get("table").is_some() {
+            "TableViewport"
+        } else if n.get("tableRow").is_some() {
+            "TableBand"
+        } else if n.get("scroll").is_some() {
             "ScrollBox"
         } else if n.get("crumb").is_some() {
             "Crumb"
@@ -523,6 +567,12 @@ impl Sheet {
         };
         let mut name = n["slot"].as_str().unwrap().to_owned();
         let mut extra = String::new();
+        if let Some(m) = n.get("table") {
+            write!(extra, " count={{{}}}", m["count"]).unwrap();
+        }
+        if let Some(index) = n.get("tableRow") {
+            write!(extra, " index={{{index}}}").unwrap();
+        }
         if let Some(href) = n["href"].as_str() {
             write!(extra, " href={href:?}").unwrap();
         }
@@ -1015,7 +1065,7 @@ pub fn compile(particles: &Value) {
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {TableViewport,TableBand,TableCheck} from '../TableParts';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut field_common = None;
     let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
@@ -1199,7 +1249,7 @@ fn emit_sheet(
 ) {
     assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
     writeln!(imports, "import {{ {mode} }} from './{prefix}{mode}';").unwrap();
-    let mut src=format!("import type {{ Rule }} from '../Selection';\nlet cache: Rule[][]|undefined;\nexport function {mode}():Rule[][]{{if(cache)return cache;const m:number[][][]=[{}];const r: Rule[]=[\n{}];\ncache=[\n",sheet.masks.join(","),sheet.rules);
+    let mut src=format!("import type {{ Rule }} from '../Selection';\nlet cache: Rule[][]|undefined;\nexport function {mode}():Rule[][]{{if(cache)return cache;const m:number[][][]=[{}];const r=new Array<Rule>({});\n{}\ncache=[\n",sheet.masks.join(","),sheet.ids.len(),sheet.rules);
     for row in &sheet.slots {
         let entries = row.iter().map(|i| format!("r[{i}]")).collect::<Vec<_>>();
         writeln!(src, "[{}],", entries.join(",")).unwrap();

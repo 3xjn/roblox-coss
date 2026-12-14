@@ -8,11 +8,16 @@ const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
 const folds = process.argv[3] === "folds";
-const content = ["alerts", "frames", "content", "folds", "scroll"].includes(
-  process.argv[3],
-)
-  ? JSON.parse(readFileSync("dist/content.json"))[mode]
-  : undefined;
+const tableIds = new Map([
+  ["tables", [1, 5]],
+  ["table-frames", [2, 7]],
+  ["table-selection", [3, 6]],
+]).get(process.argv[3]);
+const content =
+  tableIds ||
+  ["alerts", "frames", "content", "folds", "scroll"].includes(process.argv[3])
+    ? JSON.parse(readFileSync("dist/content.json"))[mode]
+    : undefined;
 const gauges = process.argv[3] === "gauges";
 const sliders = ["sliders", "slider-extra"].includes(process.argv[3]);
 const checks =
@@ -78,7 +83,9 @@ const names = Object.keys(
               ? n.startsWith("p-frame-")
               : process.argv[3] === "scroll"
                 ? n.startsWith("p-scroll-area-")
-                : !/^p-(frame|alert|scroll-area)-/.test(n)
+                : tableIds
+                  ? tableIds.some((i) => n === "p-table-" + i)
+                  : !/^p-(frame|alert|scroll-area|table)-/.test(n)
       : gauges
         ? /^p-(meter|progress)-\d+$/.test(n)
         : sliders
@@ -163,6 +170,9 @@ const grids = {
   frames: [400, 310, 3, "frame-grid"],
   content: [400, 400, 3, "content-grid"],
   scroll: [400, 334, 3, "scroll-grid"],
+  tables: [630, 400, 2, "table-grid"],
+  "table-frames": [630, 400, 2, "table-frame-grid"],
+  "table-selection": [630, 400, 2, "table-selection-grid"],
   gauges: [320, 96, 3, "gauge-grid"],
   sliders: [310, 122, 4, "slider-grid"],
   "slider-extra": [310, 290, 4, "slider-extra-grid"],

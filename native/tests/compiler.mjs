@@ -257,11 +257,15 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
   const data = JSON.parse(readFileSync("dist/content.json"));
   const ids = Object.keys(
     JSON.parse(readFileSync("dist/registry.json")).examples,
-  ).filter((n) =>
-    /^p-(alert|empty|kbd|separator|frame|collapsible|scroll-area)-\d+$/.test(n),
+  ).filter(
+    (n) =>
+      /^p-table-[123567]$/.test(n) ||
+      /^p-(alert|empty|kbd|separator|frame|collapsible|scroll-area)-\d+$/.test(
+        n,
+      ),
   );
   const jsx = readFileSync("src/components/generated/selections.tsx", "utf8");
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 26);
   assert.equal(Object.keys(data).length, 4);
   for (const [mode, groups] of Object.entries(data)) {
     assert.deepEqual(Object.keys(groups), ids);
@@ -341,6 +345,48 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
         else if (!h) assert.equal(body.children.length, 20);
         else assert.equal(body.text.split("\n").length, 19);
       }
+    }
+    for (const num of [1, 2, 3, 5, 6, 7]) {
+      const [view] = groups["p-table-" + num];
+      const container = view.table ? view : view.children[0];
+      const selectable = num === 3 || num === 6;
+      assert.equal(container.table.count, 6);
+      if (num === 6 || num === 7)
+        assert.deepEqual(
+          view.style.bg,
+          mode.startsWith("dark") ? [31, 31, 31, 255] : [248, 248, 248, 255],
+        );
+      const header = container.children[0].children.find(
+        (n) => n.slot === "table-header",
+      );
+      assert.equal(header.children[0].style.sides[2], Number(num === 1));
+      assert.equal(
+        container.table.minimum,
+        selectable
+          ? compact
+            ? 449
+            : 440
+          : (compact ? 421 : 414) + Number(num === 1),
+      );
+      const table = container.children[0];
+      const body = table.children.find((n) => n.slot === "table-body");
+      assert.equal(body.children.length, 6);
+      for (const [j, row] of body.children.entries()) {
+        assert.equal(row.tableRow, j + 1);
+        assert.notDeepEqual(row.tableHover, row.style.bg);
+        assert.equal(row.children.length, selectable ? 5 : 4);
+        if (selectable) {
+          assert.notDeepEqual(row.selected, row.tableHover);
+          const box = row.children[0].children[0];
+          assert.equal(box.tableCheck, j + 1);
+          for (const state of box.states)
+            assert.ok(state.children[0].children[0].runs.length > 0);
+        }
+      }
+      assert.equal(
+        table.children.at(-1).children[0].children.at(-1).text,
+        "$39,550",
+      );
     }
     const separator = groups["p-separator-1"].at(-1);
     assert.deepEqual(separator.w, [0, 288]);

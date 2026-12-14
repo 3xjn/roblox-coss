@@ -38,7 +38,7 @@ local function verify()
                     selectTrigger=e(Coss.Select,{items={"Design"}}),
                     autocomplete=e(Coss.Autocomplete,{items={"London"}}),
                     combo=e(Coss.Combobox,{items={"London"}}),
-                    command=e(Coss.Command,{actions={{label="Duplicate",run=function() end},{label="Move",run=function() end},{label="Archive",run=function() end}}}),
+                    command=e(Coss.Command,{footer=true,actions=(function() local a={} for i=1,10 do a[i]={label="Item"..i,group=if i<=5 then "Suggestions" else "Commands",shortcut="⌘L",run=function() end} end return a end)()}),
                 }),
                 checkbox=e(Coss.Checkbox),switch=e(Coss.Switch),slider=e(Coss.Slider,{defaultValue=50}),
                 checked=e(Coss.Switch,{checked=true}),inputControl=e(Coss.Input),textareaControl=e(Coss.Textarea),
@@ -66,7 +66,7 @@ local function verify()
                 end
             end
         end
-        for _,entry in {{"selectTrigger","selectPanel","selectItem","Design"},{"autocomplete","autocompletePanel","autocompleteItem","London"},{"combo","comboboxPanel","comboboxItem","London"},{"command","commandDialogPopup","commandItem","Duplicate"}} do
+        for _,entry in {{"selectTrigger","selectPanel","selectItem","Design"},{"autocomplete","autocompletePanel","autocompleteItem","London"},{"combo","comboboxPanel","comboboxItem","London"},{"command","commandDialogPopup","commandItem","Item1"}} do
             local trigger,box,slot,label=unpack(entry)
             click(h.Pickers[trigger])
             local surface=gui.Parent.CossOverlay.Surface

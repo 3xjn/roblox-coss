@@ -1,4 +1,6 @@
 // Browser-only inputs. All classes and tokens come from the upstream components.
+import * as Side from "ui/sidebar";
+import { Fragment } from "react";
 import { createRoot } from "react-dom/client";
 import { Switch } from "ui/switch";
 import { Checkbox } from "ui/checkbox";
@@ -27,16 +29,55 @@ import {
   CardPanel,
 } from "ui/card";
 import { Empty, EmptyTitle, EmptyDescription } from "ui/empty";
-import { Frame, FramePanel } from "ui/frame";
-import { Kbd } from "ui/kbd";
-import { Meter } from "ui/meter";
+import { Frame, FrameHeader, FrameFooter, FramePanel } from "ui/frame";
+import { Kbd, KbdGroup } from "ui/kbd";
+import {
+  Meter,
+  MeterLabel,
+  MeterValue,
+  MeterTrack,
+  MeterIndicator,
+} from "ui/meter";
 import { Skeleton } from "ui/skeleton";
 import * as Cmd from "ui/command";
 import * as Sel from "ui/select";
 import * as Auto from "ui/autocomplete";
 import * as Combo from "ui/combobox";
+import { Field, FieldLabel, FieldDescription } from "ui/field";
+import { Fieldset, FieldsetLegend } from "ui/fieldset";
+import { Label } from "ui/label";
+import { RadioGroup, Radio } from "ui/radio-group";
+import { CheckboxGroup } from "ui/checkbox-group";
+import {
+  NumberField,
+  NumberFieldGroup,
+  NumberFieldInput,
+  NumberFieldIncrement,
+  NumberFieldDecrement,
+} from "ui/number-field";
+import { OTPField, OTPFieldInput } from "ui/otp-field";
+import { Toolbar, ToolbarButton } from "ui/toolbar";
 import { Toggle } from "ui/toggle";
 
+function SidebarExample() {
+  return (
+    <Side.SidebarProvider style={{ minHeight: 0 }}>
+      <Side.Sidebar collapsible="none">
+        <Side.SidebarGroup>
+          <Side.SidebarMenu>
+            {["‹  Collapse", "Projects", "Inbox", "Settings"].map((v, i) => (
+              <Side.SidebarMenuItem key={v}>
+                <Side.SidebarMenuButton isActive={i === 1}>
+                  {v}
+                </Side.SidebarMenuButton>
+              </Side.SidebarMenuItem>
+            ))}
+          </Side.SidebarMenu>
+        </Side.SidebarGroup>
+      </Side.Sidebar>
+    </Side.SidebarProvider>
+  );
+}
 createRoot(document.querySelector("main")!).render(
   <>
     <Switch />
@@ -107,12 +148,54 @@ createRoot(document.querySelector("main")!).render(
       <EmptyDescription>Body</EmptyDescription>
     </Empty>
     <Frame>
+      <FrameHeader>Section header</FrameHeader>
       <FramePanel>Content</FramePanel>
+      <FrameFooter>Footer</FrameFooter>
     </Frame>
     <Kbd>K</Kbd>
-    <Meter value={60} />
+    <Meter value={75}>
+      <MeterLabel>Storage usage</MeterLabel>
+      <MeterValue />
+      <MeterTrack>
+        <MeterIndicator />
+      </MeterTrack>
+    </Meter>
     <Skeleton className="h-4" />
     <Toggle>Bold</Toggle>
+    <Fieldset>
+      <FieldsetLegend>Billing Details</FieldsetLegend>
+      <Field>
+        <FieldLabel>Company</FieldLabel>
+        <Input />
+        <FieldDescription>Company name</FieldDescription>
+      </Field>
+    </Fieldset>
+    <CheckboxGroup>
+      <Label>
+        <Checkbox value="Next.js" />
+        Next.js
+      </Label>
+    </CheckboxGroup>
+    <RadioGroup defaultValue="Next.js">
+      <Radio value="Next.js" />
+      <Radio value="Vite" />
+    </RadioGroup>
+    <NumberField defaultValue={0}>
+      <NumberFieldGroup>
+        <NumberFieldDecrement />
+        <NumberFieldInput />
+        <NumberFieldIncrement />
+      </NumberFieldGroup>
+    </NumberField>
+    <OTPField length={6}>
+      {[1, 2, 3, 4, 5, 6].map((n) => (
+        <OTPFieldInput key={n} />
+      ))}
+    </OTPField>
+    <Toolbar>
+      <ToolbarButton>Save</ToolbarButton>
+    </Toolbar>
+    <SidebarExample />
     <ToastProvider />
     <Sel.Select open modal={false}>
       <Sel.SelectTrigger>
@@ -148,17 +231,52 @@ createRoot(document.querySelector("main")!).render(
     </Combo.Combobox>
     <Cmd.CommandDialog open modal={false}>
       <Cmd.CommandDialogPopup>
-        <Cmd.Command items={["Duplicate", "Move", "Archive"]}>
-          <Cmd.CommandInput placeholder="Search commands…" />
+        <Cmd.Command
+          items={[
+            {
+              value: "Suggestions",
+              items: ["Linear", "Figma", "Slack", "YouTube", "Raycast"],
+            },
+            {
+              value: "Commands",
+              items: [
+                "Clipboard History",
+                "Import Extension",
+                "Create Snippet",
+                "System Preferences",
+                "Window Management",
+              ],
+            },
+          ]}
+        >
+          <Cmd.CommandInput placeholder="Search for apps and commands..." />
           <Cmd.CommandPanel data-slot="command-panel">
             <Cmd.CommandList>
-              {(v) => (
-                <Cmd.CommandItem key={v} value={v}>
-                  {v}
-                </Cmd.CommandItem>
+              {(group) => (
+                <Fragment key={group.value}>
+                  <Cmd.CommandGroup items={group.items}>
+                    <Cmd.CommandGroupLabel>{group.value}</Cmd.CommandGroupLabel>
+                    <Cmd.CommandCollection>
+                      {(v) => (
+                        <Cmd.CommandItem key={v} value={v}>
+                          {v}
+                          <Cmd.CommandShortcut>⌘L</Cmd.CommandShortcut>
+                        </Cmd.CommandItem>
+                      )}
+                    </Cmd.CommandCollection>
+                  </Cmd.CommandGroup>
+                  <Cmd.CommandSeparator />
+                </Fragment>
               )}
             </Cmd.CommandList>
           </Cmd.CommandPanel>
+          <Cmd.CommandFooter>
+            <KbdGroup>
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd>
+            </KbdGroup>
+            Navigate<Kbd>↵</Kbd>Open<Kbd>Esc</Kbd>Close
+          </Cmd.CommandFooter>
         </Cmd.Command>
       </Cmd.CommandDialogPopup>
     </Cmd.CommandDialog>

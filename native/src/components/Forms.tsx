@@ -8,7 +8,7 @@ import {
   full,
   useChoice,
 } from "./shared";
-import { Children, Copy, Row, Stack, Options, useSet } from "./Parts";
+import { Children, Row, Stack, Options, useSet } from "./Parts";
 import { Button, Checkbox } from "./Controls";
 
 export function Label({
@@ -20,13 +20,13 @@ export function Label({
   const t = React.useContext(Context);
   return (
     <textbutton
-      {...t.accordionTrigger.label}
+      {...t.label.label}
       Text={text}
       TextXAlignment={Enum.TextXAlignment.Left}
       BackgroundTransparency={1}
       AutoButtonColor={false}
       LayoutOrder={order}
-      Size={new UDim2(width, new UDim(0, 20))}
+      Size={new UDim2(width, new UDim(0, t.label.line))}
       Interactable={onClick !== undefined}
       Event={{ Activated: () => onClick?.() }}
     />
@@ -40,19 +40,29 @@ export function Field({
   order,
 }: Children & { label: string; hint?: string; error?: string }) {
   return (
-    <Stack order={order} gap={6}>
+    <Stack order={order} gap={8}>
       <Label key="Label" text={label} order={-1} />
       {children}
       {(issue !== undefined || hint !== undefined) && (
-        <Copy
-          key="Hint"
-          text={issue ?? hint ?? ""}
-          muted={!issue}
-          order={100}
-          wrap
-        />
+        <FieldHint text={issue ?? hint ?? ""} error={issue !== undefined} />
       )}
     </Stack>
+  );
+}
+function FieldHint({ text, error: invalid }: { text: string; error: boolean }) {
+  const t = React.useContext(Context),
+    s = t.fieldDescription;
+  return (
+    <textlabel
+      {...(invalid ? t.destructiveButton : s).label}
+      Text={text}
+      TextXAlignment={Enum.TextXAlignment.Left}
+      BackgroundTransparency={1}
+      LayoutOrder={100}
+      Size={new UDim2(1, 0, 0, s.line)}
+      TextWrapped
+      AutomaticSize={Enum.AutomaticSize.Y}
+    />
   );
 }
 export function Fieldset({
@@ -60,9 +70,17 @@ export function Fieldset({
   children,
   order,
 }: Children & { legend: string }) {
+  const s = React.useContext(Context).fieldsetLegend;
   return (
-    <Stack pad={14} surface order={order}>
-      <Label text={legend} order={-1} />
+    <Stack gap={24} order={order}>
+      <textlabel
+        {...s.label}
+        Text={legend}
+        LayoutOrder={-1}
+        BackgroundTransparency={1}
+        Size={new UDim2(1, 0, 0, s.line)}
+        TextXAlignment={Enum.TextXAlignment.Left}
+      />
       {children}
     </Stack>
   );
@@ -74,9 +92,15 @@ export function Form({
   order,
 }: Children & { submitLabel?: string; onSubmit: () => void }) {
   return (
-    <Stack order={order}>
+    <Stack order={order} gap={16}>
       {children}
-      <Button key="Submit" text={submitLabel} order={100} onClick={onSubmit} />
+      <Button
+        width={fill}
+        key="Submit"
+        text={submitLabel}
+        order={100}
+        onClick={onSubmit}
+      />
     </Stack>
   );
 }
@@ -88,9 +112,9 @@ export function CheckboxGroup({
 }: Options & { initial?: string[]; onChange?: (values: string[]) => void }) {
   const { values, toggle } = useSet(initial, onChange);
   return (
-    <Stack gap={4}>
+    <Stack gap={12}>
       {items.map((item, i) => (
-        <Row key={item} order={i} height={24}>
+        <Row key={item} order={i} height={16}>
           <Checkbox
             key="Check"
             checked={values.includes(item)}
@@ -98,7 +122,7 @@ export function CheckboxGroup({
             onCheckedChange={() => toggle(item)}
           />
           <Label
-            width={new UDim(1, -28)}
+            width={new UDim(1, -24)}
             key="Label"
             order={1}
             text={item}
@@ -113,10 +137,10 @@ export function RadioGroup(props: Options & Choice<string>) {
   const [value, choose] = useChoice(props, props.items[0]);
   const t = React.useContext(Context);
   return (
-    <Stack gap={4}>
+    <Stack gap={12}>
       {props.items.map((item, i) => {
         const checked = value === item;
-        const size = t.checkbox.width;
+        const size = t.radio.width;
         return (
           <textbutton
             key={item}
@@ -124,16 +148,15 @@ export function RadioGroup(props: Options & Choice<string>) {
             BackgroundTransparency={1}
             Interactable={!props.disabled}
             LayoutOrder={i}
-            Size={new UDim2(1, 0, 0, 24)}
+            Size={new UDim2(1, 0, 0, size)}
             Event={{ Activated: () => choose(item) }}
           >
             <frame
-              {...(checked ? t.checkboxIndicator : t.checkbox).surface}
-              Position={UDim2.fromOffset(0, (24 - size) / 2)}
+              {...(checked ? t.radioIndicator : t.radio).surface}
               Size={UDim2.fromOffset(size, size)}
             >
               <uicorner CornerRadius={new UDim(0.5, 0)} />
-              <uistroke {...t.checkbox.stroke} />
+              <uistroke {...t.radio.stroke} />
               {checked && (
                 <frame
                   key="Dot"
@@ -165,7 +188,7 @@ export function InputGroup({
   placeholder,
   onValueChange,
 }: {
-  prefix: string;
+  prefix?: string;
   placeholder?: string;
   onValueChange?: (v: string) => void;
 }) {
@@ -176,21 +199,50 @@ export function InputGroup({
       Size={new UDim2(1, 0, 0, t.inputControl.height)}
     >
       <Edges style={t.inputControl} />
-      <textlabel
-        {...t.accordionPanel.label}
-        Text={prefix}
-        BackgroundTransparency={1}
-        Size={new UDim2(0, 72, 1, 0)}
-      />
+      {prefix !== undefined ? (
+        <textlabel
+          {...t.accordionPanel.label}
+          Text={prefix}
+          BackgroundTransparency={1}
+          Size={new UDim2(0, 72, 1, 0)}
+        />
+      ) : (
+        <frame
+          BackgroundTransparency={1}
+          Position={UDim2.fromOffset(11, 0)}
+          Size={new UDim2(0, 16, 1, 0)}
+        >
+          <frame
+            Position={new UDim2(0, 0, 0.5, -7)}
+            Size={UDim2.fromOffset(11, 11)}
+            BackgroundTransparency={1}
+          >
+            <uicorner CornerRadius={new UDim(0.5, 0)} />
+            <uistroke
+              Color={t.input.label.TextColor3}
+              Transparency={0.2}
+              Thickness={1.4}
+            />
+            <frame
+              Position={UDim2.fromOffset(9, 11)}
+              Rotation={45}
+              Size={UDim2.fromOffset(6, 1.5)}
+              BorderSizePixel={0}
+              BackgroundColor3={t.input.label.TextColor3}
+            />
+          </frame>
+        </frame>
+      )}
       <textbox
         {...t.input.label}
         ClearTextOnFocus={false}
         Text=""
         PlaceholderText={placeholder}
+        PlaceholderColor3={t.placeholder.label.TextColor3}
         TextXAlignment={Enum.TextXAlignment.Left}
         BackgroundTransparency={1}
-        Position={UDim2.fromOffset(72, 0)}
-        Size={new UDim2(1, -82, 1, 0)}
+        Position={UDim2.fromOffset(prefix !== undefined ? 72 : 32, 0)}
+        Size={new UDim2(1, prefix !== undefined ? -82 : -42, 1, 0)}
         Change={{ Text: (n) => onValueChange?.(n.Text) }}
       />
     </frame>
@@ -206,22 +258,31 @@ export function NumberField(
     set(math.clamp(v, min, max));
   }
   return (
-    <Row gap={6}>
+    <frame
+      {...t.numberFieldGroup.surface}
+      Size={new UDim2(1, 0, 0, t.numberFieldGroup.height)}
+    >
+      <Edges style={t.numberFieldGroup} />
+      <uilistlayout
+        FillDirection={Enum.FillDirection.Horizontal}
+        SortOrder={Enum.SortOrder.LayoutOrder}
+        VerticalAlignment={Enum.VerticalAlignment.Center}
+      />
       <Button
         key="Minus"
         text="−"
-        variant="outline"
-        width={new UDim(0, 36)}
+        variant="ghost"
+        width={new UDim(0, t.numberFieldIncrement.width + 1)}
         disabled={value <= min}
         onClick={() => commit(value - step)}
       />
       <textbox
         key="Value"
-        {...t.inputControl.surface}
-        {...t.input.label}
+        {...t.numberFieldInput.surface}
+        {...t.numberFieldInput.label}
         Text={tostring(value)}
         LayoutOrder={1}
-        Size={new UDim2(1, -84, 1, 0)}
+        Size={new UDim2(1, -2 * (t.numberFieldIncrement.width + 1), 1, -2)}
         Event={{
           FocusLost: (n) => {
             const v = math.clamp(tonumber(n.Text) ?? value, min, max);
@@ -229,19 +290,17 @@ export function NumberField(
             commit(v);
           },
         }}
-      >
-        <Edges style={t.inputControl} />
-      </textbox>
+      />
       <Button
         key="Plus"
         text="+"
-        variant="outline"
+        variant="ghost"
         order={2}
-        width={new UDim(0, 36)}
+        width={new UDim(0, t.numberFieldIncrement.width + 1)}
         disabled={value >= max}
         onClick={() => commit(value + step)}
       />
-    </Row>
+    </frame>
   );
 }
 export function OtpField({
@@ -253,23 +312,29 @@ export function OtpField({
 }) {
   const [code, setCode] = React.useState("");
   const t = React.useContext(Context);
+  const [focused, focus] = React.useState(false);
+  const s = t.otpFieldInput,
+    gap = t.otpField.gap;
   return (
-    <frame Size={new UDim2(1, 0, 0, 42)} BackgroundTransparency={1}>
-      <uisizeconstraint MaxSize={new Vector2(length * 48, 42)} />
+    <frame Size={new UDim2(1, 0, 0, s.height)} BackgroundTransparency={1}>
+      <uisizeconstraint
+        MaxSize={new Vector2(length * (s.width + gap) - gap, s.height)}
+      />
       {new Array<number>(length, 0).map((_, i) => (
         <textlabel
           key={tostring(i)}
           {...t.inputControl.surface}
           {...t.input.label}
           Text={code.sub(i + 1, i + 1)}
-          Position={UDim2.fromScale(i / length, 0)}
-          Size={new UDim2(1 / length, -5, 1, 0)}
+          Position={new UDim2(i / length, (gap * i) / length, 0, 0)}
+          Size={new UDim2(1 / length, (-gap * (length - 1)) / length, 1, 0)}
         >
-          <Edges style={code.size() === i ? t.inputFocused : t.inputControl} />
+          <Edges style={focused && code.size() === i ? t.inputFocused : s} />
         </textlabel>
       ))}
       <textbox
         key="Digits"
+        Event={{ Focused: () => focus(true), FocusLost: () => focus(false) }}
         Text=""
         Size={full}
         BackgroundTransparency={1}

@@ -84,9 +84,19 @@ export function Copy({
   width = fill,
   order,
   wrap = false,
-}: Placement & { text: string; muted?: boolean; wrap?: boolean }) {
+  small = false,
+}: Placement & {
+  text: string;
+  muted?: boolean;
+  wrap?: boolean;
+  small?: boolean;
+}) {
   const t = React.useContext(Context);
-  const s = muted ? t.accordionPanel : t.accordionTrigger;
+  const s = small
+    ? t.fieldDescription
+    : muted
+      ? t.accordionPanel
+      : t.accordionTrigger;
   return (
     <textlabel
       {...s.label}

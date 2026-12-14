@@ -10,9 +10,16 @@ import {
   useMotion,
 } from "./shared";
 import { Action, Stack, Options, Row } from "./Parts";
-import { Button, Input } from "./Controls";
+import { Button } from "./Controls";
 
 type PickerProps = Options & Choice<string> & { placeholder?: string };
+export type CommandAction = Action & { group?: string; shortcut?: string };
+interface CommandConfig {
+  actions: CommandAction[];
+  footer?: boolean;
+  hotkey?: Enum.KeyCode;
+  placeholder?: string;
+}
 type Mode = "select" | "combo" | "auto" | "command";
 
 function ChevronPair() {
@@ -35,7 +42,7 @@ function ChevronPair() {
               AnchorPoint={center}
               Position={new UDim2(0.5, x * 1.7, 0.5, y * 3.4)}
               Rotation={-45 * x * y}
-              Size={UDim2.fromOffset(5, 1.5)}
+              Size={UDim2.fromOffset(5, 1)}
             />
           ))}
         </frame>
@@ -70,7 +77,9 @@ function Magnifier() {
   );
 }
 
-function Picker(props: PickerProps & { mode: Mode; label?: string }) {
+function Picker(
+  props: PickerProps & { mode: Mode; label?: string; config?: CommandConfig },
+) {
   const t = React.useContext(Context);
   const [value, choose] = useChoice(props, "");
   const [query, search] = React.useState("");
@@ -99,10 +108,33 @@ function Picker(props: PickerProps & { mode: Mode; label?: string }) {
     dismiss();
     choose(item);
   }
+  const trigger = React.useRef<TextButton>();
+  const hotkey = props.config?.hotkey;
+  React.useEffect(() => {
+    if (!hotkey) return;
+    const u = game.GetService("UserInputService");
+    const connection = u.InputBegan.Connect((key) => {
+      if (
+        key.KeyCode === hotkey &&
+        trigger.current &&
+        [
+          Enum.KeyCode.LeftControl,
+          Enum.KeyCode.RightControl,
+          Enum.KeyCode.LeftMeta,
+          Enum.KeyCode.RightMeta,
+        ].some((k) => u.IsKeyDown(k))
+      ) {
+        if (anchor) dismiss();
+        else if (!u.GetFocusedTextBox()) open(trigger.current);
+      }
+    });
+    return () => connection.Disconnect();
+  }, [hotkey, anchor]);
   const popup =
     anchor !== undefined ? (
       <Results
         mode={props.mode}
+        config={props.config}
         anchor={anchor}
         options={options}
         value={value}
@@ -177,11 +209,14 @@ function Picker(props: PickerProps & { mode: Mode; label?: string }) {
   const s = command ? t.outline : t.selectTrigger;
   return (
     <textbutton
+      ref={trigger}
       {...s.surface}
       {...(command || value !== "" ? s : t.selectValue).label}
       AutoButtonColor={false}
       TextXAlignment={
-        command ? Enum.TextXAlignment.Center : Enum.TextXAlignment.Left
+        command && hotkey === undefined
+          ? Enum.TextXAlignment.Center
+          : Enum.TextXAlignment.Left
       }
       Text={
         command
@@ -195,14 +230,47 @@ function Picker(props: PickerProps & { mode: Mode; label?: string }) {
       Event={{ Activated: open }}
     >
       <Edges style={s} />
-      {!command && <uipadding PaddingLeft={new UDim(0, s.x + 1)} />}
+      {command && hotkey !== undefined && (
+        <uisizeconstraint MaxSize={new Vector2(240, s.height)} />
+      )}
+      {(!command || hotkey !== undefined) && (
+        <uipadding PaddingLeft={new UDim(0, s.x + 1)} />
+      )}
       {!command && <ChevronPair />}
+      {command && hotkey !== undefined && (
+        <frame
+          AnchorPoint={center}
+          Position={new UDim2(1, -34, 0.5, 0)}
+          Size={UDim2.fromOffset(44, 20)}
+          BackgroundTransparency={1}
+        >
+          <uilistlayout
+            FillDirection={Enum.FillDirection.Horizontal}
+            Padding={new UDim(0, 4)}
+            HorizontalAlignment={Enum.HorizontalAlignment.Center}
+            SortOrder={Enum.SortOrder.LayoutOrder}
+          />
+          {["⌘", hotkey.Name].map((key, i) => (
+            <textlabel
+              key={key}
+              {...t.kbd.surface}
+              {...t.kbd.label}
+              Text={key}
+              LayoutOrder={i}
+              Size={UDim2.fromOffset(20, 20)}
+            >
+              <Edges style={t.kbd} />
+            </textlabel>
+          ))}
+        </frame>
+      )}
       {popup}
     </textbutton>
   );
 }
 
 interface ResultsProps {
+  config?: CommandConfig;
   mode: Mode;
   anchor: GuiObject;
   options: string[];
@@ -215,6 +283,7 @@ interface ResultsProps {
   search: (v: string) => void;
 }
 function Results({
+  config,
   mode,
   anchor,
   options,
@@ -259,6 +328,7 @@ function Results({
         ? t.selectPanel
         : t.autocompletePanel;
   const camera = game.GetService("Workspace").CurrentCamera!;
+  const [atEnd, endReached] = React.useState(false);
   const [screen, resize] = React.useState(camera.ViewportSize);
   const [origin, move] = React.useState(anchor.AbsolutePosition);
   const [size, scale] = React.useState(anchor.AbsoluteSize);
@@ -266,9 +336,8 @@ function Results({
   const scroll = React.useRef<ScrollingFrame>();
   const surface = React.useRef<Frame>();
   const [inset] = game.GetService("GuiService").GetGuiInset();
-  const header = command
-    ? t.commandDialogPopup.height - t.commandPanel.height
-    : 0;
+  const header = command ? t.commandHeader.height + 1 : 0;
+  const footer = config?.footer ? t.commandFooter.height + 1 : 0;
   const pad = list.y + 1;
   const margin = command ? t.commandDialogViewport.x : 8;
   const width = math.min(
@@ -284,7 +353,23 @@ function Results({
           ).width,
     math.max(0, screen.X - 2 * margin),
   );
-  const content = options.size() > 0 ? options.size() * item.height : 64;
+  const actions = config?.actions;
+  const starts = new Map<number, string>();
+  let content = 0;
+  let lastGroup: string | undefined;
+  const rows = options.map((label, i) => {
+    const action = actions?.find((a) => a.label === label);
+    if (action?.group !== undefined && lastGroup !== action.group) {
+      if (i > 0) content += 2 * list.y + t.commandSeparator.height;
+      starts.set(i, action.group);
+      content += t.commandGroupLabel.height;
+    }
+    lastGroup = action?.group;
+    const top = content;
+    content += item.height;
+    return { top, shortcut: action?.shortcut };
+  });
+  if (!options.size()) content = 64;
   const top = origin.Y + inset.Y;
   const above = top - 12,
     below = screen.Y - top - size.Y - 12;
@@ -295,14 +380,15 @@ function Results({
       )
     : 8;
   const available = command
-    ? math.min(420, screen.Y - 2 * yPad)
+    ? math.min(t.commandDialogPopup.height, screen.Y - 2 * yPad)
     : isSelect
       ? screen.Y - 16
       : math.min(368, math.max(above, below));
   const height = math.min(
-    content + header + 2 * pad - (command ? 1 : 0),
+    content + header + footer + 2 * pad - (command ? 1 : 0),
     math.max(0, available),
   );
+  const overflow = content + header + footer + 2 * pad - 1 > height;
   const x = command
     ? (screen.X - width) / 2
     : math.clamp(
@@ -344,11 +430,16 @@ function Results({
   React.useEffect(() => {
     const area = scroll.current;
     if (!area) return;
-    const offset = index * item.height;
-    const low = math.max(0, offset + item.height - area.AbsoluteSize.Y);
+    const offset = rows[index]?.top ?? 0;
+    const low = math.max(
+      0,
+      offset + item.height + (command ? list.y : 0) - area.AbsoluteSize.Y,
+    );
     area.CanvasPosition = new Vector2(
       0,
-      math.clamp(area.CanvasPosition.Y, low, math.max(low, offset)),
+      index === 0
+        ? 0
+        : math.clamp(area.CanvasPosition.Y, low, math.max(low, offset)),
     );
   }, [index, height, query]);
   React.useEffect(() => {
@@ -455,7 +546,7 @@ function Results({
                 TextXAlignment={Enum.TextXAlignment.Left}
                 Text={query}
                 ClearTextOnFocus={false}
-                PlaceholderText="Search commands…"
+                PlaceholderText={config?.placeholder ?? "Search commands…"}
                 PlaceholderColor3={t.commandPlaceholder.label.TextColor3}
                 Change={{ Text: (n) => search(n.Text) }}
                 Event={{
@@ -473,7 +564,7 @@ function Results({
           {...(command ? t.commandPanel : panel).surface}
           BackgroundTransparency={command ? 0 : 1}
           Position={UDim2.fromOffset(0, header)}
-          Size={new UDim2(1, 0, 1, -header)}
+          Size={new UDim2(1, 0, 1, -header - footer)}
         >
           {command && <Edges style={t.commandPanel} />}
           <scrollingframe
@@ -481,11 +572,25 @@ function Results({
             ref={scroll}
             BackgroundTransparency={1}
             BorderSizePixel={0}
-            ScrollBarThickness={3}
+            ScrollBarThickness={command ? 0 : 3}
+            Change={{
+              CanvasPosition: (n) =>
+                endReached(
+                  n.CanvasPosition.Y + n.AbsoluteSize.Y >=
+                    n.AbsoluteCanvasSize.Y - 1,
+                ),
+            }}
             ScrollingDirection={Enum.ScrollingDirection.Y}
             Position={UDim2.fromOffset(pad, pad)}
-            Size={new UDim2(1, -2 * pad, 1, -2 * pad + (command ? 1 : 0))}
-            CanvasSize={UDim2.fromOffset(0, content)}
+            Size={
+              new UDim2(
+                1,
+                -2 * pad - (command && overflow ? 4 : 0),
+                1,
+                command ? -pad : -2 * pad,
+              )
+            }
+            CanvasSize={UDim2.fromOffset(0, content + (command ? list.y : 0))}
           >
             {options.size() === 0 ? (
               <textlabel
@@ -501,11 +606,11 @@ function Results({
                   <textbutton
                     key={v}
                     {...s.surface}
-                    {...s.label}
+                    {...(command ? t.accordionTrigger : s).label}
                     AutoButtonColor={false}
                     Text={v}
                     TextXAlignment={Enum.TextXAlignment.Left}
-                    Position={UDim2.fromOffset(0, i * item.height)}
+                    Position={UDim2.fromOffset(0, rows[i].top)}
                     Size={new UDim2(1, 0, 0, item.height)}
                     Event={{
                       MouseMoved: () => {
@@ -523,6 +628,50 @@ function Results({
                         )
                       }
                     />
+                    {starts.has(i) && (
+                      <textlabel
+                        key="GroupLabel"
+                        {...t.commandGroupLabel.label}
+                        Text={starts.get(i)}
+                        TextXAlignment={Enum.TextXAlignment.Left}
+                        BackgroundTransparency={1}
+                        Position={UDim2.fromOffset(
+                          0,
+                          -t.commandGroupLabel.height,
+                        )}
+                        Size={new UDim2(1, 0, 0, t.commandGroupLabel.height)}
+                      >
+                        {i > 0 && (
+                          <frame
+                            key="Separator"
+                            {...t.commandSeparator.surface}
+                            Position={UDim2.fromOffset(
+                              0,
+                              -list.y - t.commandSeparator.height,
+                            )}
+                            Size={
+                              new UDim2(
+                                1,
+                                -item.x,
+                                0,
+                                t.commandSeparator.height,
+                              )
+                            }
+                          />
+                        )}
+                      </textlabel>
+                    )}
+                    {rows[i].shortcut !== undefined && (
+                      <textlabel
+                        key="Shortcut"
+                        {...t.commandShortcut.label}
+                        TextSize={t.commandShortcut.label.TextSize + 1}
+                        Text={rows[i].shortcut}
+                        TextXAlignment={Enum.TextXAlignment.Right}
+                        BackgroundTransparency={1}
+                        Size={new UDim2(1, -item.x, 1, 0)}
+                      />
+                    )}
                     {(isSelect || combo) && value === v && (
                       <textlabel
                         {...s.label}
@@ -538,7 +687,30 @@ function Results({
               })
             )}
           </scrollingframe>
+          {command && overflow && !atEnd && (
+            <frame
+              key="Fade"
+              ZIndex={3}
+              Position={new UDim2(0, 1, 1, -20)}
+              Size={new UDim2(1, -2, 0, 20)}
+              {...t.commandPanel.surface}
+            >
+              <uigradient
+                Rotation={90}
+                Transparency={new NumberSequence(1, 0)}
+              />
+            </frame>
+          )}
         </frame>
+        {footer > 0 && (
+          <frame
+            {...t.commandPanel.surface}
+            Position={new UDim2(0, 1, 1, -footer - 16)}
+            Size={new UDim2(1, -2, 0, 16)}
+            ZIndex={0}
+          />
+        )}
+        {footer > 0 && <CommandFooter height={footer} />}
       </frame>
     </screengui>,
     game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
@@ -553,17 +725,88 @@ export function Combobox(props: PickerProps) {
 export function Autocomplete(props: PickerProps) {
   return <Picker {...props} mode="auto" />;
 }
-export function Command({
-  actions,
-  label,
-}: {
-  actions: Action[];
-  label?: string;
-}) {
+function CommandFooter({ height }: { height: number }) {
+  const t = React.useContext(Context),
+    f = t.commandFooter;
+  return (
+    <frame
+      key="Footer"
+      {...t.commandTint.surface}
+      Position={new UDim2(0, 1, 1, -height)}
+      Size={new UDim2(1, -2, 0, height - 1)}
+    >
+      <Edges style={t.commandTint} />
+
+      <frame
+        key="Rule"
+        BackgroundColor3={f.stroke.Color}
+        BackgroundTransparency={f.stroke.Transparency}
+        BorderSizePixel={0}
+        Size={new UDim2(1, 0, 0, 1)}
+      />
+      {["↑", "↓", "Navigate", "↵", "Open", "Esc", "Close"].map((v, i) => {
+        const key = i === 0 || i === 1 || i === 3 || i === 5;
+        const w = [20, 20, 54, 20, 38, 28, 32][i];
+        const right = i >= 5;
+        return (
+          <textlabel
+            key={v}
+            {...(key ? t.kbd : f).label}
+            {...(key ? t.kbd : f).surface}
+            Text={i === 3 ? "" : v}
+            TextXAlignment={
+              key ? Enum.TextXAlignment.Center : Enum.TextXAlignment.Left
+            }
+            AnchorPoint={new Vector2(0, 0.5)}
+            Position={
+              new UDim2(
+                right ? 1 : 0,
+                [0, 24, 52, 120, 148, -68, -32][i] + (right ? -f.x : f.x),
+                0.5,
+                0,
+              )
+            }
+            Size={UDim2.fromOffset(w, t.kbd.height)}
+          >
+            {key && <Edges style={t.kbd} />}
+            {i === 3 && (
+              <frame
+                BackgroundColor3={f.label.TextColor3}
+                BorderSizePixel={0}
+                Position={UDim2.fromOffset(6, 11)}
+                Size={UDim2.fromOffset(8, 1)}
+              >
+                <frame
+                  BorderSizePixel={0}
+                  BackgroundColor3={f.label.TextColor3}
+                  Position={UDim2.fromOffset(7, -5)}
+                  Size={UDim2.fromOffset(1, 5)}
+                />
+                {[-1, 1].map((d) => (
+                  <frame
+                    key={tostring(d)}
+                    Position={UDim2.fromOffset(-1, d * 1.4)}
+                    Size={UDim2.fromOffset(4, 1)}
+                    Rotation={45 * d}
+                    BackgroundColor3={f.label.TextColor3}
+                    BorderSizePixel={0}
+                  />
+                ))}
+              </frame>
+            )}
+          </textlabel>
+        );
+      })}
+    </frame>
+  );
+}
+export function Command(props: CommandConfig & { label?: string }) {
+  const { actions, label } = props;
   return (
     <Picker
       mode="command"
       label={label}
+      config={props}
       items={actions.filter((a) => !a.disabled).map((a) => a.label)}
       value=""
       onValueChange={(v) => actions.find((a) => a.label === v)?.run()}
@@ -577,18 +820,66 @@ export function Composer({
   mentions: string[];
   onSend: (message: string) => void;
 }) {
+  const t = React.useContext(Context);
   const [message, edit] = React.useState("");
-  const [revision, reset] = React.useState(0);
+  const editor = React.useRef<TextBox>();
   const [leading, token] = message.match("^(.*)@([%w_]*)$");
   const filter = tostring(token ?? "").lower();
   return (
     <Stack>
-      <Input
-        key={tostring(revision)}
-        placeholder="Write a note or mention @someone"
-        value={message}
-        onValueChange={edit}
-      />
+      <frame {...t.inputControl.surface} Size={new UDim2(1, 0, 0, 96)}>
+        <Edges style={t.inputControl} />
+        <textbox
+          key="Editor"
+          ref={editor}
+          {...t.input.label}
+          Text={message}
+          PlaceholderText="Write a message..."
+          PlaceholderColor3={t.placeholder.label.TextColor3}
+          TextXAlignment={Enum.TextXAlignment.Left}
+          TextYAlignment={Enum.TextYAlignment.Top}
+          MultiLine
+          TextWrapped
+          ClearTextOnFocus={false}
+          BackgroundTransparency={1}
+          Position={UDim2.fromOffset(12, 10)}
+          Size={new UDim2(1, -24, 1, -54)}
+          Change={{ Text: (n) => edit(n.Text) }}
+        />
+        <textbutton
+          key="Mention"
+          Text="@"
+          {...t.input.label}
+          BackgroundTransparency={1}
+          Position={new UDim2(0, 8, 1, -40)}
+          Size={UDim2.fromOffset(32, 32)}
+          Event={{
+            Activated: () => {
+              edit(message + "@");
+              editor.current?.CaptureFocus();
+            },
+          }}
+        />
+        <textbutton
+          key="Send"
+          {...t.button.surface}
+          {...t.button.label}
+          Text="↑"
+          TextSize={20}
+          Position={new UDim2(1, -40, 1, -40)}
+          Size={UDim2.fromOffset(32, 32)}
+          BackgroundTransparency={message === "" ? 0.36 : 0}
+          Interactable={message.gsub("%s", "")[0] !== ""}
+          Event={{
+            Activated: () => {
+              onSend(message);
+              edit("");
+            },
+          }}
+        >
+          <Edges style={t.button} />
+        </textbutton>
+      </frame>
       {leading !== undefined && (
         <Stack order={1} pad={6} surface>
           {mentions
@@ -604,17 +895,6 @@ export function Composer({
             ))}
         </Stack>
       )}
-      <Button
-        key="Send"
-        order={2}
-        text="Send"
-        disabled={message.gsub("%s", "")[0] === ""}
-        onClick={() => {
-          onSend(message);
-          edit("");
-          reset((r) => r + 1);
-        }}
-      />
     </Stack>
   );
 }
@@ -641,15 +921,16 @@ export function Calendar({
 }) {
   const t = React.useContext(Context);
   const [selected, set] = React.useState(initial ?? DateTime.now());
-  const date = selected.ToUniversalTime();
+  const date = selected.ToLocalTime();
+  const today = DateTime.now().ToLocalTime();
   const [offset, navigate] = React.useState(date.Year * 12 + date.Month - 1);
   const year = math.floor(offset / 12),
     month = (offset % 12) + 1;
   const first = DateTime.fromUniversalTime(year, month, 1);
   const weekday = (math.floor(first.UnixTimestamp / 86400) + 4) % 7;
   return (
-    <Stack gap={6}>
-      <Row>
+    <Stack gap={4}>
+      <Row height={36}>
         <Button
           key="Previous"
           variant="ghost"
@@ -676,11 +957,11 @@ export function Calendar({
       <frame
         BackgroundTransparency={1}
         LayoutOrder={1}
-        Size={new UDim2(1, 0, 0, 224)}
+        Size={new UDim2(1, 0, 0, 264)}
       >
         <uigridlayout
-          CellPadding={new UDim2()}
-          CellSize={new UDim2(1 / 7, 0, 0, 32)}
+          CellPadding={UDim2.fromOffset(0, 2)}
+          CellSize={new UDim2(1 / 7, 0, 0, 36)}
           FillDirectionMaxCells={7}
           SortOrder={Enum.SortOrder.LayoutOrder}
         />
@@ -690,14 +971,13 @@ export function Calendar({
             LayoutOrder={i}
             Text={v}
             BackgroundTransparency={1}
-            {...t.accordionPanel.label}
+            {...t.fieldDescription.label}
           />
         ))}
         {new Array<number>(42, 0).map((_, i) => {
-          const d = DateTime.fromUnixTimestamp(
+          const day = DateTime.fromUnixTimestamp(
             first.UnixTimestamp + (i - weekday) * 86400,
-          );
-          const day = d.ToUniversalTime();
+          ).ToUniversalTime();
           const active =
             date.Year === day.Year &&
             date.Month === day.Month &&
@@ -716,6 +996,12 @@ export function Calendar({
               {...s.label}
               Event={{
                 Activated: () => {
+                  const d = DateTime.fromLocalTime(
+                    day.Year,
+                    day.Month,
+                    day.Day,
+                    12,
+                  );
                   set(d);
                   navigate(day.Year * 12 + day.Month - 1);
                   onChange?.(d);
@@ -723,6 +1009,18 @@ export function Calendar({
               }}
             >
               <Edges style={s} />
+              {today.Day === day.Day &&
+                today.Month === day.Month &&
+                today.Year === day.Year && (
+                  <frame
+                    Position={new UDim2(0.5, -1.5, 1, -7)}
+                    Size={UDim2.fromOffset(3, 3)}
+                    BorderSizePixel={0}
+                    BackgroundColor3={s.label.TextColor3}
+                  >
+                    <uicorner />
+                  </frame>
+                )}
             </textbutton>
           );
         })}

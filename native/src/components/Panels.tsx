@@ -124,14 +124,14 @@ export function Tabs(props: PanelProps) {
       </frame>
       <textlabel
         key="Content"
-        {...t.tabsContent.label}
+        {...t.fieldDescription.label}
         BackgroundTransparency={1}
         Text={item?.content ?? ""}
         TextWrapped
         AutomaticSize={Enum.AutomaticSize.Y}
-        TextXAlignment={Enum.TextXAlignment.Left}
+        TextXAlignment={Enum.TextXAlignment.Center}
         Position={UDim2.fromOffset(0, list.height + t.tabs.gap)}
-        Size={new UDim2(1, 0, 0, t.tabsContent.line)}
+        Size={new UDim2(1, 0, 0, t.fieldDescription.line + 32)}
       />
     </frame>
   );

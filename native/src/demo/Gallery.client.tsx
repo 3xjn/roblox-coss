@@ -20,6 +20,7 @@ import {
 } from "../components";
 import { Context, full } from "../components/shared";
 import { Catalog, groups } from "./Catalog";
+import { Copy, Stack, Row } from "../components/Parts";
 
 const tabs = [
   { value: "one", label: "Tab 1", content: "Tab 1 content" },
@@ -117,7 +118,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
         CanvasSize={new UDim2()}
         AutomaticCanvasSize={Enum.AutomaticSize.Y}
       >
-        <uisizeconstraint MaxSize={new Vector2(1080, 10000)} />
+        <uisizeconstraint MaxSize={new Vector2(1138, 10000)} />
         <uilistlayout
           FillDirection={
             small ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal
@@ -135,20 +136,65 @@ function Gallery({ toggle }: { toggle: () => void }) {
             SortOrder={Enum.SortOrder.LayoutOrder}
             Padding={new UDim(0, 14)}
           />
-          <Badge text="Coss UI" />
+          <Stack key="Separator" width={new UDim(0, 288)} order={13} gap={16}>
+            <Stack gap={4}>
+              <Copy text="coss ui" />
+              <Copy
+                order={1}
+                text="Unstyled, accessible primitives for fast product UI and design systems."
+                muted
+                wrap
+              />
+            </Stack>
+            <Separator order={1} />
+            <Row order={2} height={20} gap={16}>
+              {["Blog", "Docs", "Source", "Releases"].map((v, i) => (
+                <textlabel
+                  key={v}
+                  Text={v}
+                  {...t.accordionTrigger.label}
+                  LayoutOrder={i}
+                  BackgroundTransparency={1}
+                  Size={UDim2.fromOffset(0, 20)}
+                  AutomaticSize={Enum.AutomaticSize.X}
+                />
+              ))}
+            </Row>
+          </Stack>
+          <Badge key="Badge" text="Badge" />
           <Caption order={1} text="Checkbox" />
-          <Checkbox key="Checkbox" order={2} />
+          <Checkbox
+            label="Accept terms and conditions"
+            key="Checkbox"
+            order={2}
+          />
           <Caption order={3} text="Switch" />
-          <Switch key="Switch" order={4} />
+          <Switch label="Marketing emails" key="Switch" order={4} />
           <Caption order={5} text="Slider" />
-          <Slider key="Slider" order={6} defaultValue={50} />
+          <Slider
+            key="Slider"
+            order={6}
+            width={new UDim(0, 256)}
+            defaultValue={50}
+          />
           <Caption order={7} text="Progress" />
-          <Progress order={8} value={68} />
+          <Progress
+            key="Progress"
+            width={new UDim(0, 256)}
+            order={8}
+            value={20}
+          />
           <Caption order={9} text="Input" />
-          <Input key="Input" order={10} placeholder="Enter your name" />
+          <Input
+            key="Input"
+            order={10}
+            width={new UDim(0, 256)}
+            placeholder="Enter text"
+          />
           <Caption order={11} text="Textarea" />
           <Textarea
             key="Textarea"
+            width={new UDim(0, 256)}
             order={12}
             placeholder="Type your message here"
           />
@@ -165,20 +211,32 @@ function Gallery({ toggle }: { toggle: () => void }) {
             Padding={new UDim(0, 14)}
           />
           <Caption order={1} text="Tabs" />
-          <Tabs key="Tabs" order={2} items={tabs} />
+          <Tabs key="Tabs" width={new UDim(0, 171)} order={2} items={tabs} />
           <Separator order={3} />
           <Caption order={4} text="Accordion" />
-          <Accordion key="Accordion" order={5} items={questions} />
+          <Accordion
+            key="Accordion"
+            defaultValue="license"
+            order={5}
+            items={questions}
+          />
           <Button
             key="Notify"
             order={6}
-            text="Show toast"
+            text="Default Toast"
+            variant="outline"
             onClick={() =>
               notifications.push({
                 title: "Changes saved",
                 description: "Your preferences have been updated.",
               })
             }
+          />
+          <Button
+            key="Button"
+            text="Button"
+            order={8}
+            onClick={() => notifications.push({ title: "Button clicked" })}
           />
           <Button
             key="Theme"

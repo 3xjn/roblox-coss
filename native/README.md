@@ -37,7 +37,7 @@ For example, Composer supports text and mentions, Drawer uses buttons
 for dismissal, and the toast stack shows separate rows. The browser
 comparison below only measures selected styles and states.
 
-Each press of **Show toast** adds a notification. The gallery keeps the
+Each press of **Default Toast** adds a notification. The gallery keeps the
 newest three. Each expires after five seconds or can be closed individually.
 Use the hook once in a parent and render its stack outside scrolling content.
 
@@ -155,6 +155,33 @@ The parity test opens Select, Combobox, Autocomplete and Command. It compares
 popup and option dimensions against Chromium at both breakpoints in both
 themes. The catalog test also checks keyboard selection, command search,
 empty results and whether suggestions move the surrounding layout.
+
+## Visual comparisons
+
+After building, start a fresh dark desktop gallery in Studio. Leave it
+unobscured and avoid mouse or keyboard input while this runs. Use a
+1517 × 679 viewport to reproduce the reference sweep.
+
+```sh
+node tools/capture.mjs
+node tools/compare.mjs <id>
+```
+
+The first command uses Chrome to take screenshots of the first visible
+preview on each [Coss documentation page](https://coss.com/ui/docs/components/command).
+It records browser dimensions and styles in `dist/reference/index.json`.
+Sidebar uses the vendored React component rendered during the styles build.
+The second command controls the selected Studio client and writes
+`dist/comparison/index.html`. Each strip shows the browser, the native
+crop and the absolute per-pixel difference amplified five times. Mismatches
+include background colors, animation phases, fonts, fractional crop edges
+and unused space in preview containers. The comparison reports differences
+without changing the reference or stretching the native crop.
+
+This covers a single dark desktop view per family. Command opens the
+grouped palette, while the other overlay previews show their triggers.
+Use Ctrl+J or Command+J on Pickers to open the palette. The displayed
+app shortcuts are example labels. Selecting an app triggers a demo toast.
 
 ## Limitations
 

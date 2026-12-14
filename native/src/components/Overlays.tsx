@@ -1,6 +1,14 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
-import { Context, Edges, center, full, fill, useMotion } from "./shared";
+import {
+  Context,
+  Edges,
+  center,
+  full,
+  fill,
+  useTextWidth,
+  useMotion,
+} from "./shared";
 import { Action, Copy, Stack, Row } from "./Parts";
 import { Button } from "./Controls";
 
@@ -169,13 +177,26 @@ function Trigger({
   const [node, setNode] = React.useState<TextButton>();
   const [over, setOver] = React.useState(false);
   const dismiss = () => setNode(undefined);
-  const s = over ? t.outlinePressed : t.outline;
+  const s =
+    kind === "alert"
+      ? over
+        ? t.destructive_outlinePressed
+        : t.destructive_outlineButton
+      : over
+        ? t.outlinePressed
+        : t.outline;
+  const natural = useTextWidth(label, t.outline);
   return (
     <textbutton
       {...s.surface}
-      {...s.label}
+      {...(context ? t.accordionPanel : s).label}
+      BackgroundTransparency={context ? 1 : s.surface.BackgroundTransparency}
       Text={label}
-      Size={new UDim2(1, 0, 0, s.height)}
+      Size={
+        context
+          ? new UDim2(1, 0, 0, 128)
+          : UDim2.fromOffset(natural ?? s.width, s.height)
+      }
       AutoButtonColor={false}
       Event={{
         MouseEnter: (n) => {
@@ -198,7 +219,14 @@ function Trigger({
         },
       }}
     >
-      <Edges style={s} />
+      {context ? (
+        <frame Size={full} BackgroundTransparency={1}>
+          <uicorner CornerRadius={s.corner} />
+          <uistroke {...s.stroke} Transparency={0.94} />
+        </frame>
+      ) : (
+        <Edges style={s} />
+      )}
       {node !== undefined && (
         <Overlay
           anchor={node}

@@ -16,8 +16,14 @@ const candidates = new Scanner({}).scanFiles(
 );
 if (!candidates.includes("sm:size-4"))
   throw Error("Missing Tailwind utility candidates");
-const sheet =
-  '@import "tailwindcss" source(none);\n@import "../upstream/theme.css";';
+// The published dark documentation theme uses 96% for both blends.
+// Pin those two tokens here so the upstream snapshot stays unchanged.
+const sheet = `@import "tailwindcss" source(none);
+@import "../upstream/theme.css";
+.dark {
+  --background: color-mix(in srgb, var(--color-neutral-950) 96%, var(--color-white));
+  --popover: color-mix(in srgb, var(--background) 96%, var(--color-white));
+}`;
 const config = { base: process.cwd(), onDependency() {} };
 const inline = await discover(sheet, config);
 const tw = await compile(sheet, config);
@@ -32,6 +38,7 @@ const bundle = await build({
   alias: {
     ui,
     "@/registry/default/ui": ui,
+    "@/registry/default/hooks": ui + "/hooks",
     "@/registry/default/lib": ui + "/lib",
     "@coss/ui/lib": ui + "/lib",
     "@coss/ui/components": ui,
@@ -175,11 +182,21 @@ try {
         sample("body", document.body);
         const slot = (name) =>
           document.querySelector('[data-slot="' + name + '"]');
+        sample(
+          "sidebarActive",
+          document.querySelector(
+            '[data-slot="sidebar-menu-button"][data-active="true"]',
+          ),
+        );
         sample("selectPanel", slot("select-list").parentElement);
         sample("autocompletePanel", slot("autocomplete-popup").parentElement);
         sample("comboboxPanel", slot("combobox-popup").parentElement);
         sample("commandTint", slot("command-dialog-popup"), "::before");
         const field = slot("command-dialog-popup").querySelector("input");
+        sample(
+          "commandHeader",
+          field.closest('[data-slot="autocomplete-input-group"]').parentElement,
+        );
         sample("commandField", field);
         sample("commandPlaceholder", field, "::placeholder");
         for (const name of ["command", "select", "autocomplete", "combobox"]) {
@@ -276,6 +293,23 @@ try {
         return slots;
       });
     }
+    if (name === "wide") {
+      // The vendored Sidebar has no published component preview.
+      const node = page.locator('[data-slot="sidebar-wrapper"]');
+      await node.evaluate((el) => {
+        Object.assign(el.style, {
+          position: "fixed",
+          left: "0px",
+          top: "0px",
+          zIndex: "1000",
+          width: "fit-content",
+        });
+      });
+      await mkdir("dist", { recursive: true });
+      await node
+        .locator('[data-slot="sidebar"]')
+        .screenshot({ path: "dist/sidebar.png", timeout: 5000 });
+    }
     await page.close();
   }
   for (const [name, s] of Object.entries(themes)) {
@@ -299,7 +333,16 @@ try {
     test.replace(
       "\n",
       '\nlocal browser=game:GetService("HttpService"):JSONDecode([=[' +
-        JSON.stringify(themes) +
+        JSON.stringify(themes, (key, value) =>
+          value?.durations
+            ? {
+                height: value.height,
+                width: value.width,
+                bg: value.bg,
+                x: value.x,
+              }
+            : value,
+        ) +
         "]=])\n",
     ),
   );

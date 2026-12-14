@@ -12,10 +12,38 @@ import {
 } from "./shared";
 
 interface ToggleProps extends Placement {
+  label?: string;
   checked?: boolean;
   defaultChecked?: boolean;
   disabled?: boolean;
   onCheckedChange?: (checked: boolean) => void;
+}
+function ToggleLabel({
+  text,
+  x,
+  toggle,
+  disabled,
+}: {
+  text: string;
+  x: number;
+  toggle: () => void;
+  disabled?: boolean;
+}) {
+  const t = React.useContext(Context);
+  return (
+    <textbutton
+      key="Label"
+      {...t.label.label}
+      TextXAlignment={Enum.TextXAlignment.Left}
+      Text={text}
+      BackgroundTransparency={1}
+      Position={new UDim2(1, x, 0.5, -12)}
+      Size={UDim2.fromOffset(0, 24)}
+      AutomaticSize={Enum.AutomaticSize.X}
+      Interactable={!disabled}
+      Event={{ Activated: toggle }}
+    />
+  );
 }
 function useToggle(props: ToggleProps) {
   return useChoice(
@@ -58,6 +86,14 @@ export function Switch(props: ToggleProps) {
       Event={{ Activated: () => set(!on) }}
     >
       <Edges style={base} />
+      {props.label !== undefined && (
+        <ToggleLabel
+          text={props.label}
+          x={t.label.gap}
+          disabled={props.disabled}
+          toggle={() => set(!on)}
+        />
+      )}
       <frame
         key="Thumb"
         {...thumb.surface}
@@ -85,6 +121,14 @@ export function Checkbox(props: ToggleProps) {
       Event={{ Activated: () => set(!on) }}
     >
       <Edges style={s} />
+      {props.label !== undefined && (
+        <ToggleLabel
+          text={props.label}
+          x={t.label.gap}
+          disabled={props.disabled}
+          toggle={() => set(!on)}
+        />
+      )}
       {on && (
         <frame key="Check" Size={full} BackgroundTransparency={1}>
           <frame

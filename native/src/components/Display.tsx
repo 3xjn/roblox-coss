@@ -16,7 +16,7 @@ function Surface({
   children,
   style,
   pad = style.x,
-  vertical = pad,
+  vertical = style.y,
   order,
   gap = 6,
 }: Children & { style: Style; pad?: number; vertical?: number; gap?: number }) {
@@ -50,12 +50,13 @@ function MessageBody({
   title,
   description,
   centered = false,
-}: Message & { style: Style; body: Style; centered?: boolean }) {
+  gap = 2,
+}: Message & { style: Style; body: Style; centered?: boolean; gap?: number }) {
   const align = centered
     ? Enum.TextXAlignment.Center
     : Enum.TextXAlignment.Left;
   return (
-    <Stack gap={2} order={-1}>
+    <Stack gap={gap} order={-1}>
       <textlabel
         {...style.label}
         Text={title}
@@ -97,7 +98,13 @@ export function Alert({ children, order, title, description }: Message) {
 export function Card({ children, order, title, description }: Message) {
   const t = React.useContext(Context);
   return (
-    <Surface style={t.card} pad={t.cardHeader.x} gap={16} order={order}>
+    <Surface
+      style={t.card}
+      pad={t.cardHeader.x}
+      vertical={t.cardHeader.y}
+      gap={16}
+      order={order}
+    >
       <MessageBody
         title={title}
         description={description}
@@ -111,23 +118,92 @@ export function Card({ children, order, title, description }: Message) {
 export function Empty({ children, order, title, description }: Message) {
   const t = React.useContext(Context);
   return (
-    <Surface style={t.empty} order={order} vertical={t.empty.y}>
+    <Surface style={t.empty} order={order} vertical={78} gap={24}>
+      <frame
+        LayoutOrder={-2}
+        BackgroundTransparency={1}
+        Size={new UDim2(1, 0, 0, 36)}
+      >
+        {[-1, 1, 0].map((i) => (
+          <frame
+            key={tostring(i)}
+            {...t.card.surface}
+            Size={UDim2.fromOffset(i === 0 ? 36 : 30, i === 0 ? 36 : 30)}
+            AnchorPoint={center}
+            Rotation={i * 10}
+            Position={new UDim2(0.5, i * 8, 0.5, 0)}
+          >
+            <Edges style={t.inputControl} />
+            {i === 0 &&
+              [-1, 0, 1].map((j) => (
+                <frame
+                  key={tostring(j)}
+                  BorderSizePixel={0}
+                  BackgroundColor3={t.input.label.TextColor3}
+                  Size={UDim2.fromOffset(14, 1)}
+                  Position={new UDim2(0.5, -7, 0.5, j * 5)}
+                >
+                  <frame
+                    AnchorPoint={center}
+                    Position={UDim2.fromScale(j === 0 ? 0.2 : 0.8, 0.5)}
+                    Size={UDim2.fromOffset(4, 4)}
+                    BackgroundColor3={t.card.surface.BackgroundColor3}
+                  >
+                    <uicorner />
+                    <uistroke Color={t.input.label.TextColor3} />
+                  </frame>
+                </frame>
+              ))}
+          </frame>
+        ))}
+      </frame>
       <MessageBody
         title={title}
         description={description}
         style={t.emptyTitle}
         body={t.emptyDescription}
+        gap={4}
         centered
       />
       {children}
     </Surface>
   );
 }
-export function Frame({ children, order }: Children) {
+export function Frame({
+  children,
+  order,
+  header,
+  description,
+  footer,
+}: Children & { header?: string; description?: string; footer?: string }) {
   const t = React.useContext(Context);
   return (
-    <Surface style={t.frame} order={order} gap={4}>
-      <Surface style={t.framePanel}>{children}</Surface>
+    <Surface style={t.frame} order={order} gap={0}>
+      {header !== undefined && (
+        <Surface order={-1} style={t.framePanelHeader}>
+          <MessageBody
+            title={header}
+            description={description}
+            style={t.accordionTrigger}
+            gap={0}
+            body={t.cardDescription}
+          />
+        </Surface>
+      )}
+      <Surface style={t.framePanel} gap={0}>
+        {children}
+      </Surface>
+      {footer !== undefined && (
+        <Surface order={1} style={t.framePanelFooter}>
+          <textlabel
+            {...t.cardDescription.label}
+            BackgroundTransparency={1}
+            Text={footer}
+            TextXAlignment={Enum.TextXAlignment.Left}
+            Size={new UDim2(1, 0, 0, t.cardDescription.line)}
+          />
+        </Surface>
+      )}
     </Surface>
   );
 }
@@ -221,7 +297,8 @@ export function Skeleton({
   width = fill,
   order,
   height,
-}: Placement & { height?: number }) {
+  round,
+}: Placement & { height?: number; round?: boolean }) {
   const t = React.useContext(Context);
   const phase = useCycle(2);
   return (
@@ -230,14 +307,22 @@ export function Skeleton({
       {...t.skeleton.surface}
       Size={new UDim2(width, new UDim(0, height ?? t.skeleton.height))}
     >
-      <Edges style={t.skeleton} />
+      {round ? (
+        <uicorner CornerRadius={new UDim(0.5, 0)} />
+      ) : (
+        <Edges style={t.skeleton} />
+      )}
       <frame
         BackgroundColor3={t.body.label.TextColor3}
         BackgroundTransparency={0.93}
         BorderSizePixel={0}
         Size={UDim2.fromScale(1, 1)}
       >
-        <Edges style={t.skeleton} />
+        {round ? (
+          <uicorner CornerRadius={new UDim(0.5, 0)} />
+        ) : (
+          <Edges style={t.skeleton} />
+        )}
         <uigradient
           Rotation={20}
           Offset={phase.map((f) => new Vector2(f * 2 - 1, 0))}
@@ -269,8 +354,8 @@ export function Spinner({
       Rotation={phase.map((f) => 360 * f)}
       Size={UDim2.fromOffset(size, size)}
     >
-      {new Array<number>(10, 0).map((_, i) => {
-        const angle = (i * math.pi) / 6;
+      {new Array<number>(22, 0).map((_, i) => {
+        const angle = (i * math.pi) / 13;
         return (
           <frame
             key={tostring(i)}
@@ -281,8 +366,8 @@ export function Spinner({
               0.5 + 0.39 * math.cos(angle),
               0.5 + 0.39 * math.sin(angle),
             )}
-            Rotation={90 + i * 30}
-            Size={new UDim2(0.25, 0, 0, 2)}
+            Rotation={90 + (i * 360) / 26}
+            Size={new UDim2(0.14, 0, 0, 2)}
           >
             <uicorner />
           </frame>

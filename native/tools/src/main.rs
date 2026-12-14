@@ -150,6 +150,8 @@ fn style(code: &mut String, s: &Value, name: &str, slot: &str) {
     let stroke = &s["stroke"];
     let font = match s["weight"].as_u64().unwrap() {
         400 => "Regular",
+        // Keep measured tab widths and literal utility weights at the browser metrics.
+        500 if !matches!(slot, "utilities" | "tabsTab" | "inactive") => "SemiBold",
         500 => "Medium",
         600 => "SemiBold",
         700 => "Bold",

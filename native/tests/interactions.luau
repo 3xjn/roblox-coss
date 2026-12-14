@@ -58,9 +58,9 @@ result.tabs=click(tabs.List.Buttons.two,function() return tabs.Content.Text=="Ta
 task.wait(.25)
 assert(math.abs(tabs.List.Buttons.two.AbsolutePosition.X-tabs.List.Indicator.AbsolutePosition.X)<1,"tab indicator")
 local before=b.Notify.AbsolutePosition.Y
-result.accordion=click(b.Accordion.license.Trigger,function() return b.Accordion.license.Panel.AbsoluteSize.Y>0 end)
+result.accordion=click(b.Accordion.license.Trigger,function() return b.Accordion.license.Panel.AbsoluteSize.Y==0 end)
 task.wait(.25)
-assert(math.abs(b.Notify.AbsolutePosition.Y-before-36)<1,"accordion reflow")
+assert(math.abs(b.Notify.AbsolutePosition.Y-before+36)<1,"accordion reflow")
 local stack=gallery.Toasts
 result.toast=click(b.Notify,function()
     local newest=stack:FindFirstChild("Toast1")

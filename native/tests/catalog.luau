@@ -52,7 +52,10 @@ local function open(name)
 end
 local function sample(name)
 	local node = find(page, name)
-	if point(node).Y + node.AbsoluteSize.Y / 2 > page.AbsolutePosition.Y + inset.Y + page.AbsoluteSize.Y then
+	if
+		point(node).Y < page.AbsolutePosition.Y + inset.Y
+		or point(node).Y + node.AbsoluteSize.Y / 2 > page.AbsolutePosition.Y + inset.Y + page.AbsoluteSize.Y
+	then
 		page.CanvasPosition =
 			Vector2.new(0, node.AbsolutePosition.Y - page.AbsolutePosition.Y + page.CanvasPosition.Y - 25)
 		task.wait(0.1)
@@ -81,32 +84,31 @@ local function close()
 	assert(not root:FindFirstChild("CossOverlay"), "overlay not dismissed")
 end
 open("Forms")
-click(text(sample("Label"), "Product updates"))
-find(find(sample("Label"), "Check"), "Check")
-for _, name in { "Field", "Fieldset", "InputGroup" } do
+text(sample("Label"), "Email")
+for _, name in { "Label", "Field", "Fieldset", "InputGroup" } do
 	local box = input(name)
 	box.Text = "Atlas"
 	assert(box.Text == "Atlas")
 end
-click(text(sample("CheckboxGroup"), "Research"))
-find(find(sample("CheckboxGroup"), "Research"), "Check")
-click(find(sample("RadioGroup"), "Private"))
-find(find(sample("RadioGroup"), "Private"), "Dot")
+click(text(sample("CheckboxGroup"), "Astro"))
+find(find(sample("CheckboxGroup"), "Astro"), "Check")
+click(find(sample("RadioGroup"), "Vite"))
+find(find(sample("RadioGroup"), "Vite"), "Dot")
 click(find(sample("NumberField"), "Plus"))
-assert(input("NumberField").Text == "4", "step")
+assert(input("NumberField").Text == "1", "step")
 input("OtpField").Text = "A12345678"
 task.wait(0.1)
 assert(input("OtpField").Text == "123456", "digits")
 click(find(sample("Form"), "Submit"))
-text(sample("Form"), "Enter a name to continue.")
-input("Form").Text = "Avery"
+text(sample("Form"), "Enter an email to continue.")
+input("Form").Text = "avery@example.com"
 task.wait(0.1)
 click(find(sample("Form"), "Submit"))
 text(sample("Form"), "Team invitation sent.")
 open("Pickers")
 click(button("Select"))
-click(text(overlay(), "Research"))
-assert(button("Select").Text == "Research")
+click(text(overlay(), "Astro"))
+assert(button("Select").Text == "Astro")
 click(input("Combobox"))
 input("Combobox").Text = "par"
 task.wait(0.1)
@@ -140,13 +142,21 @@ local surface = overlay()
 local search = surface:FindFirstChildWhichIsA("TextBox", true)
 assert(search:IsFocused(), "command autofocus")
 local height = surface.AbsoluteSize.Y
+text(surface, "Suggestions")
+text(surface, "Commands")
+text(surface, "Navigate")
+text(surface, "⌘L")
+key(Enum.KeyCode.Up)
+assert(surface.Panel.Items.CanvasPosition.Y > 0, "last command not scrolled into view")
+key(Enum.KeyCode.Down)
+assert(surface.Panel.Items.CanvasPosition.Y == 0, "first command not scrolled into view")
 search.Text = "xyz"
 task.wait(0.15)
 text(surface, "No results found.")
-search.Text = "dup"
+search.Text = "lin"
 task.wait(0.15)
 assert(surface.AbsoluteSize.Y < height, "command did not resize")
-click(text(surface, "Duplicate"))
+click(text(surface, "Linear"))
 assert(not root:FindFirstChild("CossOverlay"))
 local cell = find(sample("Calendar"), "Cell15")
 click(find(sample("Calendar"), "Next"))
@@ -174,36 +184,36 @@ for _, name in { "PreviewCard", "Tooltip" } do
 	close()
 end
 open("Actions")
-click(text(sample("Group"), "Copy"))
+click(text(sample("Group"), "Files"))
 local toggle = button("Toggle")
 local old = toggle.BackgroundTransparency
 click(toggle)
 assert(toggle.BackgroundTransparency ~= old, "toggle")
-click(text(sample("ToggleGroup"), "Bold"))
-click(text(sample("SegmentedControl"), "Day"))
-click(text(sample("Toolbar"), "Archive"))
+click(text(sample("ToggleGroup"), "B"))
+click(text(sample("SegmentedControl"), "Yearly"))
+click(text(sample("Toolbar"), "Save"))
 click(button("Collapsible"))
 text(sample("Collapsible"), "Last edited by Avery Kim")
 open("Data")
 click(button("Breadcrumb"))
-click(text(sample("Breadcrumb"), "Open Atlas"))
+click(text(sample("Breadcrumb"), "Open Breadcrumb"))
 click(find(sample("Pagination"), "Forward"))
-text(sample("Pagination"), "Page 2 of 12")
+text(sample("Pagination"), "3")
 click(find(sample("Sidebar"), "Collapse"))
 text(sample("Sidebar"), "P")
-click(text(sample("Table"), "Name"))
-text(sample("Table"), "Name ↑")
+click(text(sample("Table"), "Project"))
+text(sample("Table"), "Project ↑")
 local area = sample("ScrollArea"):FindFirstChildWhichIsA("ScrollingFrame", true)
 area.CanvasPosition = Vector2.new(0, 60)
 task.wait(0.1)
 assert(area.CanvasPosition.Y > 0)
 open("Display")
-text(sample("Alert"), "All caught up")
+text(sample("Alert"), "Heads up!")
 text(sample("Avatar"), "AV")
-text(sample("Empty"), "No drafts")
+text(sample("Empty"), "No upcoming meetings")
 text(sample("Kbd"), "Ctrl")
-click(button("Card"))
-text(sample("Frame"), "Workspace")
+click(text(sample("Card"), "Deploy"))
+text(sample("Frame"), "Section title")
 local spinner = find(sample("Spinner"), "Wheel")
 local rotation = spinner.Rotation
 local gradient = sample("Skeleton"):FindFirstChildWhichIsA("UIGradient", true)
@@ -211,8 +221,7 @@ local offset = gradient.Offset
 task.wait(0.15)
 assert(gradient.Offset ~= offset)
 assert(spinner.Rotation ~= rotation, "spinner stopped")
-click(button("Meter"))
-text(sample("Meter"), "50 GB of 100 GB")
+text(sample("Meter"), "75%")
 local total = 0
 local api = require(game.ReplicatedStorage.Coss)
 for name in seen do

@@ -151,6 +151,14 @@ native sizes, colors, alpha and offsets against Chromium through theme changes
 and a return to desktop sizing. Width tolerance is 1 px and height tolerance
 is 0.1 px. It does not compare complete screenshots.
 
+To check physical mouse stutter, run
+`stud -s <id> run tests/pointer.luau --vm client --timeout 60s`
+in a separate Play session. Keep Studio in front, pause for two seconds,
+then sweep across Actions for eight seconds. This passive probe reports
+frame times during motion and at rest. It waits up to 45 seconds and returns
+`complete=false` for insufficient motion. Background throttling can skew
+the idle sample. Run without virtual input or other test scripts.
+
 The parity test opens Select, Combobox, Autocomplete and Command. It compares
 popup and option dimensions against Chromium at both breakpoints in both
 themes. The catalog test also checks keyboard selection, command search,

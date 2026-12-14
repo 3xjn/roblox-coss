@@ -6,6 +6,65 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("interactive actions preserve browser branches, icon transforms and loading time", () => {
+  const samples = JSON.parse(readFileSync("dist/actions.json"));
+  const tree = (n) => [n, ...n.children.flatMap(tree)];
+  for (const mode of ["lightwide", "darkwide", "lightcompact", "darkcompact"]) {
+    const groups = samples[mode];
+    assert.equal(Object.keys(groups).length, 17);
+    const view = (id, i = 0) => groups["p-button-" + id].views[i];
+    for (const group of Object.values(groups)) {
+      assert.equal(
+        group.views.length,
+        ["toggle", "timed"].includes(group.kind) ? 2 : 1,
+      );
+      for (const v of group.views) {
+        for (const node of tree(v)) {
+          if (node.action && !node.disabled) assert.ok(node.hot && node.down);
+          if (node.tag === "svg") assert.ok(node.runs.length);
+        }
+      }
+    }
+    assert.equal(groups["p-badge-12"].href, "/");
+    assert.equal(groups["p-button-17"].href, "/");
+    assert.equal(groups["p-badge-20"].kind, "remove");
+    assert.equal(groups["p-spinner-1"].views[0].period, 1);
+    assert.ok(
+      groups["p-badge-19"].views[0].style.width >
+        groups["p-badge-19"].views[1].style.width,
+    );
+    assert.equal(view(18).composite, 0.36);
+    assert.equal(view(18).style.opacity, 1);
+    assert.equal(
+      view(18).children.find((n) => n.tag === "#text").style.opacity,
+      1,
+    );
+    assert.equal(tree(view(22)).filter((n) => n.action).length, 4);
+    assert.deepEqual(
+      [0, 1].map((i) => tree(view(26, i)).at(-1).text),
+      ["729", "730"],
+    );
+    assert.equal(view(37, 1).children[0].style.rotation, 135);
+    const paths = (i) => view(39, i).children[0].children;
+    assert.deepEqual(
+      paths(1).map((n) => n.style.rotation),
+      [315, 45, 135],
+    );
+    assert.deepEqual(
+      paths(1).map((n) => n.motion),
+      [0, 0, 0],
+    );
+    assert.equal(
+      paths(0)[2].motion,
+      (7 * view(39).children[0].style.width) / 24,
+    );
+    assert.ok(
+      view(41, 1).disabled && tree(view(41, 1)).some((n) => n.period === 1),
+    );
+    assert.equal(groups["p-button-41"].delay, 1);
+  }
+});
+
 test("Field wrappers compile with the behavior and geometry of their controls", () => {
   const read = (name) => JSON.parse(readFileSync("dist/" + name + ".json"));
   const inventory = read("registry").examples;

@@ -29,6 +29,8 @@ import { LinkHandler } from "../components/Joined";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
+  actionExamples,
+  Spinner1 as Spinner,
   Toggle1 as Toggle,
   ToggleGroup1 as ToggleGroup,
   groupExamples,
@@ -379,7 +381,7 @@ function examples(page: string, report: Report): Example[][] {
               ))}
             </Stack>,
           ],
-          ["Spinner", <C.Spinner key="Wheel" size={24} />],
+          ["Spinner", <Spinner />],
         ],
       ];
     case "Actions":
@@ -529,6 +531,10 @@ export function Catalog({
         ]),
       );
     } else {
+      for (const [name, Demo] of actionExamples) {
+        if (name !== "p-spinner-1")
+          columns[name.sub(1, 7) === "p-badge" ? 0 : 1].push([name, <Demo />]);
+      }
       for (const row of registryExamples(t.particles)) {
         columns[row[0].sub(1, 7) === "p-badge" ? 0 : 1].push(row);
       }

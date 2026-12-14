@@ -1,3 +1,4 @@
+mod actions;
 mod autocomplete;
 mod binary;
 mod commands;
@@ -62,7 +63,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         [false, false, false, false] | [true, true, true, true] => 0,
         [false, false, true, false] => 2,
         [false, false, false, true] => 3,
-        sides if n["choice"] == true || n["partial"] == true => {
+        sides if n.get("action").is_some() || n["choice"] == true || n["partial"] == true => {
             sides.iter().position(|s| *s).unwrap()
         }
         _ => panic!("Unsupported edges {}", s["sides"]),
@@ -102,6 +103,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
     }
+    if let Some(y) = n.get("motion") {
+        write!(out, "motionY:{y},").unwrap();
+    }
     if let Some(table) = n.get("table") {
         write!(out, "tableMin:{},", table["minimum"]).unwrap();
     }
@@ -130,6 +134,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         write!(out, "metrics:{m},").unwrap();
     }
     if n.get("route").is_some()
+        || n.get("action").is_some()
         || n["choice"] == true
         || n["link"].is_number()
         || n["partial"] == true
@@ -1084,6 +1089,8 @@ pub fn compile(particles: &Value) {
         serde_json::from_str(&fs::read_to_string("dist/joined.json").unwrap()).unwrap();
     let routes: Value =
         serde_json::from_str(&fs::read_to_string("dist/routes.json").unwrap()).unwrap();
+    let actions: Value =
+        serde_json::from_str(&fs::read_to_string("dist/actions.json").unwrap()).unwrap();
     let flights: Value =
         serde_json::from_str(&fs::read_to_string("dist/flights.json").unwrap()).unwrap();
     let mut joined_common = None;
@@ -1095,6 +1102,7 @@ pub fn compile(particles: &Value) {
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {TableViewport,TableBand,TableCheck} from '../TableParts';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    imports.push_str("import {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {Spinner} from '../Selection';\n");
     let mut field_common = None;
     let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
@@ -1200,6 +1208,7 @@ pub fn compile(particles: &Value) {
         sheet.sliders(&sliders[mode]);
         sheet.gauges(&gauges[mode]);
         sheet.content(&content[mode]);
+        sheet.actions(&actions[mode]);
         emit_sheet("selection", mode, sheet, &mut common, &mut imports);
         let mut sheet = Sheet::default();
         sheet.commands(&commands[mode]);

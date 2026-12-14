@@ -1,0 +1,73 @@
+use super::*;
+
+impl Sheet {
+    // Compile each branch separately. A click may change the subtree itself,
+    // while hover and press only change paint on an existing native control.
+    fn action_node(&mut self, n: &Value, hot: Option<&Value>, root: bool) {
+        let hover = n.get("hot").or(hot);
+        let slot = self.slot(&[n], &hover.into_iter().collect::<Vec<_>>());
+        let order = if root { " order={order}" } else { "" };
+        let s = format!("s={{p[{slot}][0]}}");
+        if let Some(period) = n.get("period") {
+            write!(self.jsx, "<Spinner {s} period={{{period}}}/>").unwrap();
+            return;
+        }
+        if n.get("motion").is_some()
+            || (n["tag"] == "svg" && n["style"]["durations"][0].as_f64().unwrap_or(0.) > 0.)
+        {
+            write!(
+                self.jsx,
+                "<MotionIcon {s} angle={{{}}}/>",
+                n["style"]["rotation"]
+            )
+            .unwrap();
+            return;
+        }
+        if let Some(fade) = n.get("composite") {
+            assert!(root && n["x"][1] == 0 && n["y"] == 0);
+            write!(self.jsx,"<canvasgroup LayoutOrder={{order}} Size={{p[{slot}][0].size}} BackgroundTransparency={{1}} GroupTransparency={{{fade}}}>").unwrap();
+        }
+        let tag = if let Some(i) = n.get("action") {
+            let down = n.get("down").map(|d| self.slot(&[n], &[d])).unwrap_or(slot);
+            write!(self.jsx,"<ActionButton {s}{order} name='Button{i}' down={{p[{down}][0]}} disabled={{{}}} activate={{activate}}>",n["disabled"]).unwrap();
+            "ActionButton"
+        } else {
+            write!(self.jsx, "<Region {s}{order} name={}>", n["slot"]).unwrap();
+            "Region"
+        };
+        for (j, c) in n["children"].as_array().unwrap().iter().enumerate() {
+            let h = hover
+                .and_then(|p| p["children"].get(j))
+                .filter(|h| h["slot"] == c["slot"]);
+            self.action_node(c, h, false);
+        }
+        write!(self.jsx, "</{tag}>").unwrap();
+        if n.get("composite").is_some() {
+            self.jsx.push_str("</canvasgroup>");
+        }
+    }
+    pub(super) fn actions(&mut self, groups: &Value) {
+        let mut list = vec![];
+        for (id, g) in groups.as_object().unwrap() {
+            let name = example_name(id);
+            let views = g["views"].as_array().unwrap();
+            writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <ActionExample kind={} ",g["kind"]).unwrap();
+            if let Some(href) = g.get("href") {
+                write!(self.jsx, "href={href} ").unwrap();
+            }
+            if let Some(delay) = g.get("delay") {
+                write!(self.jsx, "delay={{{delay}}} ").unwrap();
+            }
+            self.jsx.push_str("render={(activate,on)=>");
+            if views.len() == 2 {
+                self.jsx.push_str("on?");
+                self.action_node(&views[1], None, true);
+                self.jsx.push(':');
+            }
+            self.action_node(&views[0], None, true);
+            self.jsx.push_str("}/>;}\n");
+            list.push(format!("[{id:?},{name}]"));
+        }
+        writeln!(self.jsx,"export const actionExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
+}

@@ -8,6 +8,7 @@ import { captureRoutes } from "./routes.mjs";
 import { captureJoined } from "./joined.mjs";
 import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
+import { captureActions } from "./actions.mjs";
 import { captureFlights } from "./flights.mjs";
 import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
@@ -871,6 +872,13 @@ export async function captureParticles(browser, faces, inventory) {
 }
 export async function particles(browser, faces, inventory) {
   const result = await captureParticles(browser, faces, inventory);
+  const actions = await captureActions(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const completions = await captureAutocomplete(
     browser,
     faces,
@@ -1000,6 +1008,7 @@ export async function particles(browser, faces, inventory) {
   for (const name of Object.keys(inventory.examples)) {
     const modes = Object.keys(result).filter(
       (key) =>
+        actions[key][name] ||
         result[key][name] ||
         selections[key][name] ||
         routes[key][name] ||
@@ -1033,7 +1042,14 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (completions[key][name]) {
+      if (actions[key][name]) {
+        actions[key][name].views.forEach(visit);
+        gaps.add(
+          "actions / focus ring, native text, shadow and paint transition",
+        );
+        if (name === "p-button-28")
+          gaps.add("avatar / external image uses initials fallback");
+      } else if (completions[key][name]) {
         const g = completions[key][name];
         for (const n of Object.values(g)) if (n?.style) visit(n);
         for (const group of g.groups) {

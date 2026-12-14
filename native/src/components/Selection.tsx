@@ -8,6 +8,7 @@ interface Paint {
   ft: number;
 }
 export interface Rule {
+  motionY?: number;
   rowHover?: { color: Color3; fade: number };
   rowSelected?: Color3;
   tableRight?: number;
@@ -438,7 +439,7 @@ export function label(s: Rule, over?: React.Binding<boolean>) {
   };
 }
 
-function Glyph({
+export function Glyph({
   s,
   over,
   rotation,

@@ -224,6 +224,18 @@ with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
 
+Examples → Buttons & badges combines static controls with the browser states
+in `dist/actions.json`. The latter include links, a selectable and a removable
+badge, compound buttons, the star count, animated icons and loading states.
+Display uses the compiled spinner. The compiler records the SVG path masks,
+CSS easing, translation and rotation at each breakpoint. Native bindings
+handle hover, press and animation. The avatar button uses initials in place
+of the remote photo. The two clipboard buttons and download/toast demo are
+still outstanding. Run `node tools/tab-grid.mjs darkwide actions` for the
+browser/Studio grid and
+`stud exec -p dist/native.rbxlx --play --timeout 120s tests/actions.luau`
+for interaction, motion and frame-time checks.
+
 The Content section uses the actual browser tree for alerts, empty states,
 keycaps, separators, frames and collapsible panels. The compiler finds intervals with stable
 line breaks and intrinsic widths between 180 and 1536 px, checks the midpoint

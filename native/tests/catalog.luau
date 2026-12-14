@@ -321,7 +321,7 @@ text(sample("Empty"), "No upcoming meetings")
 text(sample("Kbd"), "Ctrl")
 click(text(sample("Card"), "Deploy"))
 text(sample("Frame"), "Section title")
-local spinner = find(sample("Spinner"), "Wheel")
+local spinner = find(sample("Spinner"), "Icon")
 local rotation = spinner.Rotation
 local gradient = sample("Skeleton"):FindFirstChildWhichIsA("UIGradient", true)
 local offset = gradient.Offset

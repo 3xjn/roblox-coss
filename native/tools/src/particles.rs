@@ -38,6 +38,16 @@ impl Template<'_> {
         } else {
             self.styles.push_str("inline:undefined,");
         }
+        if let Some(offset) = s.get("closeOffset") {
+            write!(
+                self.styles,
+                "floating: new UDim2(1,-{},0,{}),",
+                offset[0], offset[1]
+            )
+            .unwrap();
+        } else {
+            self.styles.push_str("floating:undefined,");
+        }
         let enter = &s["enter"];
         writeln!(self.styles,"order:{order},stretch:{stretch},maxWidth:{},topRule:{},bottomRadius:new UDim(0,{}),anchor:{},startScale:{},startY:{} }},",
  s["maxWidth"],if top_only{src["border"].as_f64().unwrap()}else{0.},
@@ -131,10 +141,14 @@ impl Template<'_> {
             }
             "button" => {
                 assert!(
-                    slot.ends_with("-close") && children.is_empty(),
+                    (slot.ends_with("-close") || n["submit"] == true) && children.is_empty(),
                     "unsupported action {slot}"
                 );
                 let hot = self.emit_style(&n["hot"], order, stretch);
+                if n["submit"] == true {
+                    writeln!(self.jsx,"<Action name={slot:?} s={{p[{id}]}} hover={{p[{hot}]}} text={{{text}}} dismiss={{()=>{{}}}}/>").unwrap();
+                    return;
+                }
                 let action = if n["primary"] == true { " primary" } else { "" };
                 writeln!(self.jsx,"<Action name={:?} s={{p[{id}]}} hover={{p[{hot}]}} text={{{text}}} dismiss={{dismiss}} options={{options}}{action}/>",slot).unwrap();
             }
@@ -181,9 +195,26 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
         let bg = t.emit_style(&example["backdrop"]["style"], 0, false);
         let grid = t.emit_style(&viewport["style"], 0, false);
         let surface = t.emit_style(&popup["style"], 0, false);
-        writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn <Modal name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
+        let mut extras = String::new();
+        if let Some(num) = name.strip_prefix("p-dialog-") {
+            writeln!(t.jsx, "import {{DialogPanel{num}}} from './fields';").unwrap();
+            let close = popup["children"].as_array().unwrap().last().unwrap();
+            assert!(close["style"]["closeOffset"].is_array() && close["submit"] == false);
+            let btn = t.emit_style(&close["style"], 0, false);
+            let hover = t.emit_style(&close["hot"], 0, false);
+            write!(extras," dismissOutside floating={{dismiss=><Action name=\"Close\" text=\"\" s={{p[{btn}]}} hover={{p[{hover}]}} dismiss={{dismiss}}>").unwrap();
+            t.inline_children(close, close, &mut extras);
+            extras.push_str("</Action>}");
+        }
+        writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn <Modal{extras} name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
         for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
-            t.node(ch, i, true);
+            if ch["tag"] == "form" {
+                let num = name.strip_prefix("p-dialog-").unwrap();
+                writeln!(t.jsx, "<DialogPanel{num} order={{{i}}}/>").unwrap();
+                t.node(&ch["children"][1], i + 1, true);
+            } else if ch["style"].get("closeOffset").is_none() {
+                t.node(ch, i, true);
+            }
         }
         t.jsx.push_str("</>} />;\n}\n");
     }

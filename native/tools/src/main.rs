@@ -108,7 +108,7 @@ fn main() {
         serde_json::from_str(&fs::read_to_string("dist/particles.json").unwrap()).unwrap();
     let mut template = None;
     fs::create_dir_all("src/components/generated").unwrap();
-    selections::compile();
+    selections::compile(&examples);
     let mut imports = String::new();
     let mut names = Vec::new();
     for (name, slots) in themes.as_object().unwrap() {

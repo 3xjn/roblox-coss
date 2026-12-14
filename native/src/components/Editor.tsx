@@ -17,6 +17,7 @@ export function FieldScope({
   width,
   order,
   height,
+  initialFocus,
   render,
   plan,
   limit,
@@ -25,6 +26,7 @@ export function FieldScope({
   width?: UDim;
   order?: number;
   height: number;
+  initialFocus?: number;
   plan: Plan;
   limit?: number;
   remaining?: boolean;
@@ -32,6 +34,10 @@ export function FieldScope({
 }) {
   const boxes = React.useRef(new Map<number, TextBox>()).current;
   const [active, setActive] = React.useState(0);
+  React.useEffect(() => {
+    if (initialFocus !== undefined && initialFocus >= 0)
+      boxes.get(initialFocus)?.CaptureFocus();
+  }, [initialFocus, boxes]);
   const [variant, setVariant] = React.useState(0);
   const [counter, update] = React.useBinding(
     remaining ? tostring(limit) : "0/" + tostring(limit),

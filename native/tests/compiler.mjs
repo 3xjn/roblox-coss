@@ -1222,6 +1222,8 @@ test("pinned registry accounts for each example and distinguishes generation fro
   for (const name of [
     "p-alert-dialog-1",
     "p-alert-dialog-2",
+    "p-dialog-1",
+    "p-dialog-6",
     "p-preview-card-1",
   ]) {
     assert.deepEqual(coverage.examples[name].modes.sort(), [
@@ -1259,6 +1261,44 @@ test("pinned registry accounts for each example and distinguishes generation fro
         mobile[id].viewport.children[0].children.at(-1).style.direction,
         "column-reverse",
       );
+    }
+    for (const id of ["p-dialog-1", "p-dialog-6"]) {
+      for (const group of [wide, mobile]) {
+        const popup = group[id].viewport.children[0];
+        const [, form, close] = popup.children;
+        assert.deepEqual(
+          close.style.closeOffset,
+          group === wide ? [9, 9] : [8, 9],
+        );
+        assert.ok(close.children[0].runs.length);
+        assert.equal(form.initialFocus, 0);
+        assert.deepEqual(
+          form.views.map((v) =>
+            v.children.map((field) => Boolean(field.children[1].style.ring)),
+          ),
+          [
+            [false, false],
+            [true, false],
+            [false, true],
+          ],
+        );
+        assert.deepEqual(
+          form.views[0].children.map(
+            (field) => field.children[1].children[0].style.editor.value,
+          ),
+          ["Margaret Welsh", "@maggie.welsh"],
+        );
+        const footer = form.children[1];
+        assert.equal(
+          footer.style.direction,
+          group === wide ? "row" : "column-reverse",
+        );
+        assert.deepEqual(
+          footer.children.map((n) => n.submit),
+          [false, true],
+        );
+        assert.equal(footer.style.border, id === "p-dialog-1" ? 1 : 0);
+      }
     }
     const card = wide["p-preview-card-1"].card;
     assert.equal(card.style.width, 256);

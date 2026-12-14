@@ -971,7 +971,7 @@ impl Sheet {
         writeln!(self.jsx,"export const {family}Examples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
     }
 }
-pub fn compile() {
+pub fn compile(particles: &Value) {
     let combos: Value =
         serde_json::from_str(&fs::read_to_string("dist/combobox.json").unwrap()).unwrap();
     let completions: Value =
@@ -1092,6 +1092,21 @@ pub fn compile() {
                 }
                 sheet.jsx.push_str("}/>;}\n");
                 fields_list.push(format!("[{id:?},{label}]"));
+            }
+            for (id, example) in particles[mode].as_object().unwrap() {
+                let Some(num) = id.strip_prefix("p-dialog-") else {
+                    continue;
+                };
+                let form = example["viewport"]["children"][0]["children"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|n| n["tag"] == "form")
+                    .unwrap();
+                let views = form["views"].as_array().unwrap();
+                writeln!(sheet.jsx,"export function DialogPanel{num}({{order}}:{{order:number}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope plan=\"plain\" initialFocus={{{}}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",form["initialFocus"].as_i64().unwrap(),sheet.slots.len()).unwrap();
+                sheet.node(views.iter().collect(), vec![], &[], false);
+                sheet.jsx.push_str("}/>;}\n");
             }
             sheet.quantities(&quantities[mode]);
             let otp_list = sheet.codes(&codes[mode]);

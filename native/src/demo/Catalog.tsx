@@ -294,15 +294,8 @@ function examples(page: string, report: Report): Example[][] {
     case "Overlays":
       return [
         [
-          [
-            "Dialog",
-            <C.Dialog
-              label="Open Dialog"
-              title="Share Atlas"
-              description="Everyone on your team can view this project."
-              confirm={action("Share")}
-            />,
-          ],
+          ["Dialog", <C.Dialog />],
+          ["Dialog · Bare", <C.Dialog variant="bare" />],
           ["AlertDialog", <C.AlertDialog />],
           ["AlertDialog · Bare", <C.AlertDialog variant="bare" />],
           [

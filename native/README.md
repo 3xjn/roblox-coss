@@ -105,6 +105,25 @@ Use `node tools/tab-grid.mjs darkwide routes` or
 Narrow containers can overflow below the controls' intrinsic width. Native
 font rendering, focus, shadows and keyboard behavior still need comparison.
 
+## Profile dialogs
+
+Overlays → Dialog and Dialog · Bare use the pinned `p-dialog-1` and
+`p-dialog-6` trees. The compiler measures the profile form at two widths
+for each focus state. It emits native fields, responsive footer order,
+the SVG close button and the popup position. Save preserves the edited
+draft and leaves the dialog open, matching the upstream demo. Closing and
+reopening resets the fields. The older custom `label` / `title` API still
+uses the generic modal.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/dialogs.luau`
+to exercise both variants at 390 and 1024 px in light and dark mode. The test
+constrains the overlay viewport inside Studio and compares frame times with
+a virtual pointer over the open and closed dialog. Use `tests/catalog.luau`
+for edits, submit, cancellation and outside clicks. See
+`dist/particles/p-dialog-1-darkwide.png` for a browser reference. Backdrop
+blur, exit motion, keyboard focus trapping and short viewport scrolling
+remain open.
+
 ## Customize the theme
 
 Edit `theme.css` and run `npm run place`. The build appends this stylesheet

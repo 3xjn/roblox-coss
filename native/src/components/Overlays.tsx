@@ -14,6 +14,8 @@ import {
 import { Action, Copy, Stack, Row } from "./Parts";
 import { Button } from "./Controls";
 import {
+  PDialog1,
+  PDialog6,
   PAlertDialog1,
   PAlertDialog2,
   PPreviewCard1,
@@ -291,8 +293,9 @@ function Modal({ kind, options }: { kind: Kind; options: DialogProps }) {
     />
   );
 }
-export function Dialog(props: DialogProps) {
-  return <Modal kind="dialog" options={props} />;
+export function Dialog(props: DialogProps | { variant?: "default" | "bare" }) {
+  if ("label" in props) return <Modal kind="dialog" options={props} />;
+  return props.variant === "bare" ? <PDialog6 /> : <PDialog1 />;
 }
 export function AlertDialog(
   props: DialogProps | { variant?: "default" | "bare" },

@@ -252,6 +252,7 @@ export function Label({ s, name, text }: ElementProps & { text: string }) {
 }
 
 interface ButtonProps extends ElementProps {
+  children?: React.ReactNode;
   hover: Rule;
   text: string;
   dismiss: () => void;
@@ -267,6 +268,8 @@ export function Action({
   options,
   primary,
   override,
+  children,
+  name,
 }: ButtonProps) {
   const { hot, paint } = useButtonPaint(s, hover);
   const confirm = primary ? options?.confirm : undefined;
@@ -278,7 +281,9 @@ export function Action({
   if (primary && options && !confirm) return <></>;
   return (
     <textbutton
-      key={text}
+      key={s.floating ? name : text}
+      Position={s.floating}
+      AnchorPoint={s.floating ? new Vector2(1, 0) : undefined}
       {...s.surface}
       {...s.label}
       {...paint}
@@ -305,11 +310,14 @@ export function Action({
       }}
     >
       <Edges style={s} hot={hot} />
+      {children}
     </textbutton>
   );
 }
 
 interface ModalProps extends ElementProps {
+  dismissOutside?: boolean;
+  floating?: (dismiss: () => void) => React.ReactNode;
   hover: Rule;
   label: string;
   override?: string;
@@ -324,6 +332,8 @@ function Surface({
   viewport,
   popup,
   render,
+  floating,
+  dismissOutside,
   dismiss,
 }: ModalProps & { dismiss: () => void }) {
   const enter = useMotion(1, popup, 0);
@@ -350,6 +360,7 @@ function Surface({
     >
       <textbutton
         key="Backdrop"
+        Event={dismissOutside ? { Activated: dismiss } : undefined}
         {...backdrop.surface}
         BackgroundTransparency={enter.map(
           (t) => 1 - (1 - backdrop.surface.BackgroundTransparency) * t,
@@ -404,6 +415,7 @@ function Surface({
             <uilistlayout {...popup.layout} />
             {render(dismiss)}
           </frame>
+          {floating?.(dismiss)}
         </frame>
       </frame>
     </screengui>,

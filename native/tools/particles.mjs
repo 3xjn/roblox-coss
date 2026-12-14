@@ -17,11 +17,17 @@ import { captureGroups } from "./toggle-groups.mjs";
 import { captureBinary } from "./binary.mjs";
 import { captureDisclosures } from "./disclosures.mjs";
 import { captureFields } from "./fields.mjs";
-import { captureTabs } from "./tabs.mjs";
+import { geometry, settle, captureTabs } from "./tabs.mjs";
 
 // Only interaction drivers belong here. The real browser tree supplies children,
 // text, slot names, sizes, action order and variants.
 const drivers = {
+  dialog: {
+    trigger: "[data-slot=dialog-trigger]",
+    open: "click",
+    root: "[data-slot=dialog-popup]",
+    examples: ["p-dialog-1", "p-dialog-6"],
+  },
   "preview-card": {
     trigger: "main button",
     open: "hover",
@@ -363,9 +369,86 @@ async function captureLiterals(page, ids, result, key) {
   }
 }
 
-export async function particles(browser, faces, inventory) {
+async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
+  const surface = tree.children[0];
+  await attachIcons(popup, surface);
+  const form = surface.children.find((n) => n.tag === "form");
+  if (form?.style.display !== "contents")
+    throw Error("Expected transparent form");
+  const panel = popup.locator("[data-slot=dialog-panel]");
+  const inputs = panel.locator("input");
+  form.initialFocus = await inputs.evaluateAll((ns) =>
+    ns.indexOf(document.activeElement),
+  );
+  await page.evaluate(() => document.activeElement.blur());
+  const views = [];
+  for (let i = 0; i <= (await inputs.count()); i++) {
+    if (i) await inputs.nth(i - 1).focus();
+    await settle(page);
+    const view = await capture(panel);
+    await popup.evaluate(
+      (el) => (el.style.width = el.getBoundingClientRect().width - 48 + "px"),
+    );
+    const narrow = await capture(panel);
+    await popup.evaluate((el) => el.style.removeProperty("width"));
+    geometry(view, narrow, view.bounds, narrow.bounds);
+    let index = 0;
+    function prepare(n) {
+      if (n.tag === "label") n.editorIndex = index;
+      if (n.style.editor) {
+        n.editorIndex = index++;
+        n.text = "";
+      }
+      n.children.forEach(prepare);
+    }
+    prepare(view);
+    if (index !== (await inputs.count()))
+      throw Error("Unexpected dialog fields");
+    views.push(view);
+  }
+  await page.evaluate(() => document.activeElement.blur());
+  const [scroll, footer] = form.children;
+  if (
+    scroll.style.height !== views[0].style.height ||
+    footer.slot !== "dialog-footer"
+  )
+    throw Error("Unsupported scrolling form");
+  form.views = views;
+  const close = surface.children.at(-1);
+  close.style.closeOffset = [
+    surface.bounds[0] + surface.bounds[2] - close.bounds[0] - close.bounds[2],
+    close.bounds[1] - surface.bounds[1],
+  ];
+  if (actions.length !== 3) throw Error("Unexpected form actions");
+  for (const [i, action] of actions.entries()) {
+    action.submit = await buttons
+      .nth(i)
+      .evaluate((el) => el.type === "submit" && !!el.form);
+  }
+}
+
+// These upstream examples prevent submission without closing the popup.
+// Verify this with an edited value before emitting a local submit action.
+async function checkDialogSubmit(popup, buttons, actions, page) {
+  const submit = actions.findIndex((n) => n.submit);
+  if (submit < 0) throw Error("Missing dialog submit");
+  const input = popup.locator("input").first();
+  await input.fill("Edited profile");
+  await buttons.nth(submit).click();
+  await settle(page);
+  if (
+    !(await popup.isVisible()) ||
+    (await input.inputValue()) !== "Edited profile"
+  )
+    throw Error("Unsupported dialog submit behavior");
+}
+
+export async function captureParticles(browser, faces, inventory) {
   const examples = Object.keys(inventory.examples).filter((n) =>
-    Object.keys(drivers).some((d) => n.startsWith("p-" + d + "-")),
+    Object.entries(drivers).some(
+      ([d, driver]) =>
+        driver.examples?.includes(n) ?? n.startsWith("p-" + d + "-"),
+    ),
   );
   const literals = Object.keys(inventory.examples).filter(
     (n) => inventory.examples[n].literalControl,
@@ -405,7 +488,8 @@ export async function particles(browser, faces, inventory) {
           );
           await page.addScriptTag({ content: code });
           if (name === "literals") {
-            await captureLiterals(page, literals, result[key], key);
+            if (literals.length)
+              await captureLiterals(page, literals, result[key], key);
             continue;
           }
           const trigger = page.locator(driver.trigger);
@@ -442,7 +526,9 @@ export async function particles(browser, faces, inventory) {
             });
             continue;
           }
-          const viewport = page.locator("[data-slot$=-viewport]");
+          const viewport = page.locator(
+            driver.root.replace("-popup]", "-viewport]"),
+          );
           const backdrop = page.locator("[data-slot$=-backdrop]");
           const tree = await capture(viewport);
           tree.style.anchor = await popup.evaluate((el) => {
@@ -488,14 +574,31 @@ export async function particles(browser, faces, inventory) {
             n.children.forEach(collect);
           }
           collect(tree);
-          if (actions.length !== 2)
+          if (driver === drivers.dialog) {
+            await captureDialogForm(
+              page,
+              popup,
+              tree,
+              buttons,
+              actions,
+              capture,
+            );
+          } else if (actions.length !== 2)
             throw Error("Expected cancel and confirm actions in " + name);
-          actions.at(-1).primary = true;
+          if (driver !== drivers.dialog) actions.at(-1).primary = true;
           for (let i = 0; i < actions.length; i++) {
             await buttons.nth(i).hover();
             actions[i].hot = (await capture(buttons.nth(i))).style;
           }
           await page.mouse.move(width - 1, 1);
+          if (driver === drivers.dialog) {
+            const form = tree.children[0].children.find(
+              (n) => n.tag === "form",
+            );
+            if (form.initialFocus >= 0)
+              await popup.locator("input").nth(form.initialFocus).focus();
+            await settle(page);
+          }
           await page.screenshot({
             path: "dist/particles/" + name + "-" + key + ".png",
           });
@@ -504,11 +607,17 @@ export async function particles(browser, faces, inventory) {
             viewport: tree,
             backdrop: await capture(backdrop),
           };
+          if (driver === drivers.dialog)
+            await checkDialogSubmit(popup, buttons, actions, page);
         } finally {
           await page.close();
         }
       }
     }
+  return result;
+}
+export async function particles(browser, faces, inventory) {
+  const result = await captureParticles(browser, faces, inventory);
   const completions = await captureAutocomplete(
     browser,
     faces,
@@ -840,7 +949,15 @@ export async function particles(browser, faces, inventory) {
         const group = selections[key][name];
         group.views.forEach(visit);
         group.tips.filter(Boolean).forEach(visit);
-      } else Object.values(result[key][name]).forEach(visit);
+      } else {
+        Object.values(result[key][name]).forEach(visit);
+        if (name.startsWith("p-dialog-")) {
+          gaps.add(
+            "dialog / focus trap, exit transition and short viewport scrolling",
+          );
+          gaps.add("dialog / native editor text metrics and selection");
+        }
+      }
     }
     report.examples[name] = {
       modes,

@@ -177,10 +177,26 @@ local oldColor = cell.BackgroundColor3
 click(cell)
 assert(cell.BackgroundTransparency ~= oldTransparency or cell.BackgroundColor3 ~= oldColor, "calendar selection")
 open("Overlays")
-for _, name in { "Dialog", "AlertDialog", "AlertDialog · Bare", "Drawer", "Sheet" } do
+for _, name in { "Dialog", "Dialog · Bare", "AlertDialog", "AlertDialog · Bare", "Drawer", "Sheet" } do
 	click(button(name))
 	local surface = overlay()
-	if name:find("AlertDialog") then
+	if name:match("^Dialog") then
+		task.wait(0.22)
+		text(surface, "Edit profile")
+		local expected = Vector2.new(384, if name == "Dialog" then 327 else 310)
+		assert(surface.AbsoluteSize == expected, name .. " " .. tostring(surface.AbsoluteSize))
+		local fields = {}
+		for _, child in surface:GetDescendants() do
+			if child:IsA("TextBox") then fields[child.Text] = child end
+		end
+		local box = assert(fields["Margaret Welsh"])
+		assert(fields["@maggie.welsh"] and box.AbsoluteSize.X > 300)
+		click(text(surface, "Name"))
+		assert(box:IsFocused(), "label did not focus editor")
+		box.Text = "Ada"
+		click(find(surface, "Save"))
+		assert(surface.Parent and box.Text == "Ada", "submit must preserve draft")
+	elseif name:find("AlertDialog") then
 		task.wait(0.2) -- Measure after the 200 ms scale transition.
 		text(surface,"Are you absolutely sure?")
 		assert(surface.AbsoluteSize == Vector2.new(512, if name=="AlertDialog" then 183 else 174),tostring(surface.AbsoluteSize))
@@ -192,7 +208,16 @@ for _, name in { "Dialog", "AlertDialog", "AlertDialog · Bare", "Drawer", "Shee
 	end
 	click(find(surface, "Cancel"))
 	assert(not root:FindFirstChild("CossOverlay"))
-	if name:find("AlertDialog") then
+	if name:match("^Dialog") then
+		click(button(name))
+		local fresh = overlay()
+		task.wait(.22)
+		assert(find(fresh, "Editor").Text ~= "Ada", "draft survived close")
+		click(find(fresh, "Close"))
+		assert(not root:FindFirstChild("CossOverlay"))
+		click(button(name))
+		close()
+	elseif name:find("AlertDialog") then
 		click(button(name))
 		click(text(overlay(), "Delete Account"))
 		assert(not root:FindFirstChild("CossOverlay"))

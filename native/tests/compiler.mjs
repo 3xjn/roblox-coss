@@ -6,6 +6,46 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("all upstream tab examples compile every selection in both orientations", () => {
+  const read = (name) =>
+    JSON.parse(readFileSync("dist/" + name + ".json", "utf8"));
+  const examples = Object.keys(read("registry").examples).filter((id) =>
+    /^p-tabs-\d+$/.test(id),
+  );
+  const result = read("tabs"),
+    coverage = read("coverage");
+  const code = readFileSync("src/components/generated/selections.tsx", "utf8");
+  assert.equal(examples.length, 15);
+  for (const id of examples) {
+    assert.ok(code.includes(JSON.stringify(id)));
+    assert.equal(coverage.examples[id].modes.length, 4);
+    for (const mode of Object.values(result)) {
+      const { views, initial, followsFocus } = mode[id];
+      assert.equal(initial, 0);
+      assert.equal(followsFocus, false);
+      const panels = new Set();
+      for (const [i, view] of views.entries()) {
+        const panel = view.children.find((x) => x.role === "tabpanel");
+        panels.add(panel.children[0].text);
+        const list =
+          view.children[0].role === "tablist"
+            ? view.children[0]
+            : view.children[0].children[0];
+        const tabs = list.children.filter((n) => n.role === "tab");
+        assert.equal(tabs.length, views.length);
+        assert.ok(tabs.every((n) => n.hover));
+        const indicator = list.children.find((n) => n.slot === "tab-indicator");
+        const axis = mode[id].vertical ? 1 : 0;
+        assert.ok(
+          Math.abs(indicator.bounds[axis] - tabs[i].bounds[axis]) < 1,
+          id,
+        );
+      }
+      assert.equal(panels.size, views.length);
+    }
+  }
+});
+
 test("pinned registry accounts for each example and distinguishes generation from verification", () => {
   const read = (name) =>
     JSON.parse(readFileSync("dist/" + name + ".json", "utf8"));

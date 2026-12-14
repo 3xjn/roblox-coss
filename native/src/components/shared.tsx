@@ -135,7 +135,7 @@ function cubic(t: number, a: number, b: number) {
   return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t;
 }
 // Solve CSS cubic-bezier time before evaluating the progress axis.
-function ease(t: number, curve: number[]) {
+export function ease(t: number, curve: number[]) {
   if (t >= 1) return 1;
   let lo = 0,
     hi = 1;

@@ -51,6 +51,7 @@ local function open(name)
 		return
 	end
 	page = gallery:WaitForChild(name, 2)
+	if name == "Examples" then return end
 	for _, v in page:GetDescendants() do
 		if v.Name == "Title" and v:IsA("TextLabel") then
 			assert(v.TextFits and v.AbsoluteSize.X > 0, v.Text)
@@ -275,7 +276,15 @@ mouse:SendKey(true, Enum.KeyCode.LeftControl, false)
 key(Enum.KeyCode.J)
 mouse:SendKey(false, Enum.KeyCode.LeftControl, false)
 assert(not root:FindFirstChild("CossOverlay"), "hidden command shortcut fired")
+open("Examples")
+assert(button("p-button-1").Text=="Button")
+click(gallery.ExampleNav.Sections.Tabs)
+local upstream = sample("p-tabs-1")
+click(find(upstream,"Tab2"))
+text(upstream,"Tab 2 content")
+assert(find(sample("p-tabs-15"),"Tab3"))
 open("Controls")
+assert(not gallery:FindFirstChild("Examples"), "hidden example masks still mounted")
 local notify = gallery.Scroll.Panels.Notify
 local resting = notify.BackgroundTransparency
 move(notify)

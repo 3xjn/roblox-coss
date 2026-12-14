@@ -3,6 +3,7 @@ import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill } from "../components/shared";
 import { registryExamples } from "../components/generated/examples";
+import { tabExamples } from "../components/generated/selections";
 
 export const groups = [
   "Controls",
@@ -571,9 +572,17 @@ export function Catalog({
   const t = React.useContext(Context);
   const width = small ? fill : new UDim(0.5, -16);
   const columns = examples(page, report);
+  const [section, change] = React.useState("Buttons & badges");
+  const scroll = React.useRef<ScrollingFrame>();
   if (page === "Examples") {
-    for (const row of registryExamples(t.particles)) {
-      columns[row[0].sub(1, 7) === "p-badge" ? 0 : 1].push(row);
+    if (section === "Tabs") {
+      tabExamples.forEach(([name, Demo], i) =>
+        columns[i % 2].push([name, <Demo />]),
+      );
+    } else {
+      for (const row of registryExamples(t.particles)) {
+        columns[row[0].sub(1, 7) === "p-badge" ? 0 : 1].push(row);
+      }
     }
   }
   const limits: Record<string, number> = {
@@ -605,63 +614,89 @@ export function Catalog({
     Breadcrumb: 332,
     Kbd: 254,
   };
+  const top = page === "Examples" ? 182 : 132;
   return (
-    <scrollingframe
-      key={page}
-      Visible={visible}
-      BackgroundTransparency={1}
-      BorderSizePixel={0}
-      Position={new UDim2(0.5, 0, 0, 132)}
-      AnchorPoint={new Vector2(0.5, 0)}
-      Size={new UDim2(1, -48, 1, -152)}
-      ScrollBarThickness={4}
-      CanvasSize={new UDim2()}
-      AutomaticCanvasSize={Enum.AutomaticSize.Y}
-    >
-      <uisizeconstraint
-        MaxSize={
-          new Vector2(
-            page === "Display" || page === "Data"
-              ? 1404
-              : page === "Pickers"
-                ? 1184
-                : 1080,
-            10000,
-          )
-        }
-      />
-      <uilistlayout
-        FillDirection={
-          small ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal
-        }
-        Padding={new UDim(0, 32)}
-        SortOrder={Enum.SortOrder.LayoutOrder}
-      />
-      {columns.map((column, i) => (
-        <Stack key={tostring(i)} gap={26} order={i} width={width}>
-          {column.map(([name, component], j) => (
-            <Stack key={name} gap={10} order={j}>
-              {limits[name] !== undefined && (
-                <uisizeconstraint MaxSize={new Vector2(limits[name], 10000)} />
-              )}
-              <textlabel
-                key="Title"
-                {...t.accordionTrigger.label}
-                Text={name}
-                LayoutOrder={-1}
-                BackgroundTransparency={1}
-                TextXAlignment={Enum.TextXAlignment.Left}
-                Size={new UDim2(1, 0, 0, 20)}
-              />
-              {name === "CheckboxGroup" || name === "RadioGroup" ? (
-                <Stack width={new UDim(0, 78)}>{component}</Stack>
-              ) : (
-                component
-              )}
-            </Stack>
-          ))}
-        </Stack>
-      ))}
-    </scrollingframe>
+    <>
+      {page === "Examples" && (
+        <frame
+          key="ExampleNav"
+          BackgroundTransparency={1}
+          Position={new UDim2(0.5, 0, 0, 122)}
+          AnchorPoint={new Vector2(0.5, 0)}
+          Size={new UDim2(1, -48, 0, 40)}
+        >
+          <uisizeconstraint MaxSize={new Vector2(320, 40)} />
+          <C.SegmentedControl
+            key="Sections"
+            value={section}
+            items={["Buttons & badges", "Tabs"]}
+            onValueChange={(value) => {
+              if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
+              change(value);
+            }}
+          />
+        </frame>
+      )}
+      <scrollingframe
+        ref={scroll}
+        key={page}
+        Visible={visible}
+        BackgroundTransparency={1}
+        BorderSizePixel={0}
+        Position={new UDim2(0.5, 0, 0, top)}
+        AnchorPoint={new Vector2(0.5, 0)}
+        Size={new UDim2(1, -48, 1, -top - 20)}
+        ScrollBarThickness={4}
+        CanvasSize={new UDim2()}
+        AutomaticCanvasSize={Enum.AutomaticSize.Y}
+      >
+        <uisizeconstraint
+          MaxSize={
+            new Vector2(
+              page === "Display" || page === "Data"
+                ? 1404
+                : page === "Pickers"
+                  ? 1184
+                  : 1080,
+              10000,
+            )
+          }
+        />
+        <uilistlayout
+          FillDirection={
+            small ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal
+          }
+          Padding={new UDim(0, 32)}
+          SortOrder={Enum.SortOrder.LayoutOrder}
+        />
+        {columns.map((column, i) => (
+          <Stack key={tostring(i)} gap={26} order={i} width={width}>
+            {column.map(([name, component], j) => (
+              <Stack key={name} gap={10} order={j}>
+                {limits[name] !== undefined && (
+                  <uisizeconstraint
+                    MaxSize={new Vector2(limits[name], 10000)}
+                  />
+                )}
+                <textlabel
+                  key="Title"
+                  {...t.accordionTrigger.label}
+                  Text={name}
+                  LayoutOrder={-1}
+                  BackgroundTransparency={1}
+                  TextXAlignment={Enum.TextXAlignment.Left}
+                  Size={new UDim2(1, 0, 0, 20)}
+                />
+                {name === "CheckboxGroup" || name === "RadioGroup" ? (
+                  <Stack width={new UDim(0, 78)}>{component}</Stack>
+                ) : (
+                  component
+                )}
+              </Stack>
+            ))}
+          </Stack>
+        ))}
+      </scrollingframe>
+    </>
   );
 }

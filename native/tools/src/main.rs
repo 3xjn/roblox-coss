@@ -1,6 +1,7 @@
 use serde_json::Value;
 use std::{fmt::Write, fs};
 mod particles;
+mod selections;
 
 fn color(v: &Value) -> String {
     assert_eq!(v.as_array().unwrap().len(), 4);
@@ -107,6 +108,7 @@ fn main() {
         serde_json::from_str(&fs::read_to_string("dist/particles.json").unwrap()).unwrap();
     let mut template = None;
     fs::create_dir_all("src/components/generated").unwrap();
+    selections::compile();
     let mut imports = String::new();
     let mut names = Vec::new();
     for (name, slots) in themes.as_object().unwrap() {
@@ -129,7 +131,7 @@ fn main() {
         }
         writeln!(
             code,
-            "export const {name} = {{\nutilities: [{}],",
+            "export const {name} = {{\nmode:'{name}',utilities: [{}],",
             ids.join(",")
         )
         .unwrap();

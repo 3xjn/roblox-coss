@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureTabs } from "./tabs.mjs";
 
 // Only interaction drivers belong here. The real browser tree supplies children,
 // text, slot names, sizes, action order and variants.
@@ -38,6 +39,10 @@ function inspect(el) {
     const rect = node.getBoundingClientRect();
     const slot = node.dataset.slot ?? node.localName;
     const style = {
+      z: px("zIndex"),
+      edge: ["Top", "Right", "Bottom", "Left"].map((k) =>
+        rgba(c["border" + k + "Color"]),
+      ),
       bg: rgba(c.backgroundColor),
       text: rgba(c.color),
       stroke: rgba(c.borderTopColor),
@@ -112,6 +117,7 @@ function inspect(el) {
       unsupported.push("letter-spacing");
     return {
       disabled: node.matches(":disabled,[aria-disabled=true]"),
+      role: node.getAttribute("role"),
       slot,
       tag: node.localName,
       text,
@@ -375,16 +381,31 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const selections = await captureTabs(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   writeFileSync("dist/particles.json", JSON.stringify(result, null, 2));
   const report = { revision: inventory.revision, examples: {} };
   for (const name of Object.keys(inventory.examples)) {
-    const modes = Object.keys(result).filter((key) => result[key][name]);
+    const modes = Object.keys(result).filter(
+      (key) => result[key][name] || selections[key][name],
+    );
     const gaps = new Set();
     function visit(node) {
       for (const prop of node.unsupported) gaps.add(node.slot + " / " + prop);
       node.children.forEach(visit);
     }
-    for (const key of modes) Object.values(result[key][name]).forEach(visit);
+    for (const key of modes) {
+      if (selections[key][name]) {
+        const group = selections[key][name];
+        group.views.forEach(visit);
+        group.tips.filter(Boolean).forEach(visit);
+      } else Object.values(result[key][name]).forEach(visit);
+    }
     report.examples[name] = {
       modes,
       unsupported: [...gaps].sort(),
@@ -394,7 +415,7 @@ export async function particles(browser, faces, inventory) {
   writeFileSync("dist/coverage.json", JSON.stringify(report, null, 2));
   console.log(
     "Browser examples captured",
-    all.length,
+    all.length + Object.keys(selections.darkwide).length,
     "of",
     Object.keys(inventory.examples).length,
   );

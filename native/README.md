@@ -1,8 +1,8 @@
 # Native Coss gallery
 
 This project contains React Roblox TypeScript controls. The registry compiler
-generates both AlertDialog examples, PreviewCard and 41 static Badge
-and Button examples from upstream TSX.
+generates both AlertDialog examples, PreviewCard, 15 interactive Tabs examples
+and 41 static Badge and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
 `upstream` directory for browser reference components.
 The game loads React Roblox, the generated style tables and the native controls.
@@ -64,6 +64,15 @@ classes, then captures the rendered trees in Chromium at 390 and 1024 px
 with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
+
+For Tabs, `tools/tabs.mjs` selects every value, checks keyboard navigation,
+captures hover and panel states and resizes the containing block separately
+from the viewport. `tools/src/selections.rs` generates JSX and native position,
+size and paint props for each state. The compiler checks that the tree remains
+stable across selections. The gallery mounts the first generated example in
+Controls and all 15 under Examples → Tabs. The original consumer-facing Tabs
+API still uses its own implementation for custom items. Keyboard focus rings,
+tooltip placement at viewport edges and transition timing need visual review.
 
 Run `npm run references` for all 531 initial-state browser trees and PNGs,
 or `npm run references -- p-button-1 p-calendar-1` for a subset. The full
@@ -190,6 +199,7 @@ stud -s <id> run tests/interactions.luau --vm client --timeout 25s
 stud -s <id> run tests/toast-input.luau --vm client --timeout 15s
 stud -s <id> run tests/catalog.luau --vm client --timeout 55s
 stud -s <id> run dist/parity.luau --vm client --timeout 50s
+stud -s <id> run dist/tabs.luau --vm client --timeout 120s
 stud -s <id> logs -n 10 --errors
 stud -s <id> stop
 ```
@@ -219,6 +229,16 @@ themes. The catalog test also checks keyboard selection, command search,
 empty results and whether suggestions move the surrounding layout.
 
 ## Visual comparisons
+
+After `npm run place`, use `node tools/tab-grid.mjs darkwide` to render the
+15 initial tab states in Chromium and a disposable Studio session. Other modes
+are `lightwide`, `darkcompact`, and `lightcompact`. The grid uses 390 px
+containers independently of the simulated breakpoint. Studio needs a viewport
+at least 1354 × 674. Under `dist/tab-grid/<mode>`, compare `browser.png`
+with `native.png` and `diff.png`. The report counts changed pixels and pixels
+where any RGB channel differs by more than 10. It doesn't treat a tolerance
+as proof of exact parity. The Luau fixture expects this runner to inject its
+dimensions. Run it only in the disposable session.
 
 After building, start a fresh dark desktop gallery in Studio. Leave it
 unobscured and avoid mouse or keyboard input while this runs. Use a

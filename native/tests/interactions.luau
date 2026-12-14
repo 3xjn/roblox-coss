@@ -53,10 +53,11 @@ local result={hz=hz,maxError=maxError,p95=samples[228],max=samples[240]}
 task.wait(.25)
 result.checkbox=click(a.Checkbox,function() return a.Checkbox:FindFirstChild("Check") end)
 result.switch=click(a.Switch,function() return a.Switch.Thumb.Position.X.Offset>1 end)
-local tabs=b.Tabs
-result.tabs=click(tabs.List.Buttons.two,function() return tabs.Content.Text=="Tab 2 content" end)
+local tabs=b.tabs
+local list=tabs["tabs-list"]
+result.tabs=click(list.Tab2,function() return tabs["tabs-content"].p.Text=="Tab 2 content" end)
 task.wait(.25)
-assert(math.abs(tabs.List.Buttons.two.AbsolutePosition.X-tabs.List.Indicator.AbsolutePosition.X)<1,"tab indicator")
+assert(math.abs(list.Tab2.AbsolutePosition.X-list["tab-indicator"].AbsolutePosition.X)<1,"tab indicator")
 local before=b.Notify.AbsolutePosition.Y
 result.accordion=click(b.Accordion.license.Trigger,function() return b.Accordion.license.Panel.AbsoluteSize.Y==0 end)
 task.wait(.25)

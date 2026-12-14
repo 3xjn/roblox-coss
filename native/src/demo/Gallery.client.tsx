@@ -11,7 +11,6 @@ import {
   Badge,
   Separator,
   Progress,
-  Tabs,
   Accordion,
   ToastStack,
   useToasts,
@@ -22,11 +21,7 @@ import { Context, full, PageActive } from "../components/shared";
 import { Catalog, groups } from "./Catalog";
 import { Copy, Stack, Row } from "../components/Parts";
 
-const tabs = [
-  { value: "one", label: "Tab 1", content: "Tab 1 content" },
-  { value: "two", label: "Tab 2", content: "Tab 2 content" },
-  { value: "three", label: "Tab 3", content: "Tab 3 content" },
-];
+import { Tabs1 as Tabs } from "../components/generated/selections";
 const questions = [
   {
     value: "about",
@@ -197,7 +192,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
             Padding={new UDim(0, 14)}
           />
           <Caption order={1} text="Tabs" />
-          <Tabs key="Tabs" width={new UDim(0, 171)} order={2} items={tabs} />
+          <Tabs key="Tabs" order={2} />
           <Separator order={3} />
           <Caption order={4} text="Accordion" />
           <Accordion
@@ -267,12 +262,16 @@ function Gallery({ toggle }: { toggle: () => void }) {
           />
         )}
       </frame>
-      {pages.map(({ name, element }) => (
-        <PageActive.Provider key={name} value={page === name}>
-          {element}
-        </PageActive.Provider>
-      ))}
-      {controls}
+      {pages
+        .filter(({ name }) => name !== "Examples" || page === name)
+        .map(({ name, element }) => (
+          <PageActive.Provider key={name} value={page === name}>
+            {element}
+          </PageActive.Provider>
+        ))}
+      <PageActive.Provider value={page === "Controls"}>
+        {controls}
+      </PageActive.Provider>
       <ToastStack key="Toasts" manager={notifications} />
     </frame>
   );

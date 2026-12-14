@@ -4,6 +4,63 @@ import ts from "typescript";
 import { readFileSync, readdirSync } from "node:fs";
 import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
+import { revision } from "../tools/registry.mjs";
+
+test("pinned registry accounts for each example and distinguishes generation from verification", () => {
+  const read = (name) =>
+    JSON.parse(readFileSync("dist/" + name + ".json", "utf8"));
+  const inventory = read("registry"),
+    coverage = read("coverage"),
+    captures = read("particles");
+  assert.equal(inventory.revision, revision);
+  assert.equal(coverage.revision, revision);
+  assert.equal(inventory.components.length, 56);
+  assert.equal(Object.keys(inventory.examples).length, 531);
+  assert.deepEqual(
+    Object.keys(coverage.examples),
+    Object.keys(inventory.examples),
+  );
+  const jsx = readFileSync("src/components/generated/examples.tsx", "utf8");
+  for (const name of [
+    "p-alert-dialog-1",
+    "p-alert-dialog-2",
+    "p-preview-card-1",
+  ]) {
+    assert.deepEqual(coverage.examples[name].modes.sort(), [
+      "darkcompact",
+      "darkwide",
+      "lightcompact",
+      "lightwide",
+    ]);
+    assert.ok(jsx.includes('name="' + name + '"'));
+    for (const theme of Object.values(captures)) {
+      assert.ok(jsx.includes(JSON.stringify(theme[name].trigger.text)));
+    }
+  }
+  for (const mode of ["dark", "light"]) {
+    const wide = captures[mode + "wide"],
+      mobile = captures[mode + "compact"];
+    for (const id of ["p-alert-dialog-1", "p-alert-dialog-2"]) {
+      assert.equal(wide[id].viewport.style.anchor, 0.25);
+      assert.equal(mobile[id].viewport.style.anchor, 1);
+      assert.equal(
+        mobile[id].viewport.children[0].children.at(-1).style.direction,
+        "column-reverse",
+      );
+    }
+    const card = wide["p-preview-card-1"].card;
+    assert.equal(card.style.width, 256);
+    assert.equal(
+      card.children[0].children[0].children[1].text.split("\n").length,
+      3,
+    );
+    assert.ok(
+      coverage.examples["p-preview-card-1"].unsupported.some((prop) =>
+        prop.includes("box-shadow"),
+      ),
+    );
+  }
+});
 
 test("gallery includes every upstream component family", () => {
   const examples = new Set();

@@ -3,7 +3,8 @@ import { themes } from "./styles";
 
 // Hosts can suspend animation loops and keyboard shortcuts on retained, hidden pages.
 export const PageActive = React.createContext(true);
-export const Context = React.createContext(themes.darkwide);
+export type Theme = (typeof themes)[keyof typeof themes];
+export const Context = React.createContext<Theme>(themes.darkwide);
 export type Style = typeof themes.darkwide.body;
 export interface Placement {
   order?: number;
@@ -15,9 +16,10 @@ export const center = new Vector2(0.5, 0.5);
 
 // Measure at a common high resolution so layout does not inherit the
 // integer rounding of the paint size. Keep natural sizing until ready.
-export function useTextWidth(text: string, style: Style) {
+export function useTextWidth(text: string, style: Style, enabled = true) {
   const [width, setWidth] = React.useState<number>();
   React.useEffect(() => {
+    if (!enabled) return;
     let live = true;
     task.spawn(() => {
       const params = new Instance("GetTextBoundsParams");
@@ -39,7 +41,7 @@ export function useTextWidth(text: string, style: Style) {
     return () => {
       live = false;
     };
-  }, [text, style]);
+  }, [text, style, enabled]);
   return width;
 }
 

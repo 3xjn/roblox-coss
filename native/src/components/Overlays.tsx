@@ -13,6 +13,11 @@ import {
 } from "./shared";
 import { Action, Copy, Stack, Row } from "./Parts";
 import { Button } from "./Controls";
+import {
+  PAlertDialog1,
+  PAlertDialog2,
+  PPreviewCard1,
+} from "./generated/examples";
 
 type Kind = "dialog" | "alert" | "drawer" | "sheet" | "popup" | "tooltip";
 interface OverlayProps extends React.PropsWithChildren<{}> {
@@ -289,8 +294,11 @@ function Modal({ kind, options }: { kind: Kind; options: DialogProps }) {
 export function Dialog(props: DialogProps) {
   return <Modal kind="dialog" options={props} />;
 }
-export function AlertDialog(props: DialogProps) {
-  return <Modal kind="alert" options={props} />;
+export function AlertDialog(
+  props: DialogProps | { variant?: "default" | "bare" },
+) {
+  if ("label" in props) return <PAlertDialog1 options={props} />;
+  return props.variant === "bare" ? <PAlertDialog2 /> : <PAlertDialog1 />;
 }
 export function Drawer(props: DialogProps) {
   return <Modal kind="drawer" options={props} />;
@@ -370,7 +378,8 @@ export function Tooltip({ label, text }: { label: string; text: string }) {
 export function PreviewCard({
   label,
   children,
-}: React.PropsWithChildren<{ label: string }>) {
+}: React.PropsWithChildren<{ label?: string }>) {
+  if (label === undefined) return <PPreviewCard1 />;
   return (
     <Trigger
       label={label}

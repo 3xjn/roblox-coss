@@ -54,7 +54,7 @@ local function open(name)
 	for _, v in page:GetDescendants() do
 		if v.Name == "Title" and v:IsA("TextLabel") then
 			assert(v.TextFits and v.AbsoluteSize.X > 0, v.Text)
-			seen[v.Text] = true
+			seen[v.Text:split(" · ")[1]] = true
 		end
 	end
 end
@@ -77,7 +77,7 @@ local function input(name)
 	return (assert(sample(name):FindFirstChildWhichIsA("TextBox", true), name))
 end
 local function overlay()
-	return assert(root:WaitForChild("CossOverlay", 1), "missing overlay").Surface
+	return find(assert(root:WaitForChild("CossOverlay", 1), "missing overlay"), "Surface")
 end
 local function close()
 	mouse:SendMousePosition(Vector2.new(80, 170))
@@ -173,10 +173,26 @@ local oldColor = cell.BackgroundColor3
 click(cell)
 assert(cell.BackgroundTransparency ~= oldTransparency or cell.BackgroundColor3 ~= oldColor, "calendar selection")
 open("Overlays")
-for _, name in { "Dialog", "AlertDialog", "Drawer", "Sheet" } do
+for _, name in { "Dialog", "AlertDialog", "AlertDialog · Bare", "Drawer", "Sheet" } do
 	click(button(name))
-	click(find(overlay(), "Cancel"))
+	local surface = overlay()
+	if name:find("AlertDialog") then
+		task.wait(0.2) -- Measure after the 200 ms scale transition.
+		text(surface,"Are you absolutely sure?")
+		assert(surface.AbsoluteSize == Vector2.new(512, if name=="AlertDialog" then 183 else 174),tostring(surface.AbsoluteSize))
+		local description = find(surface, "alert-dialog-description").Text
+		assert(description.TextFits and description.Parent.AbsoluteSize.Y == 40, "alert wrapping")
+		local submit = text(surface,"Delete Account")
+		assert(math.abs(surface.AbsolutePosition.X + surface.AbsoluteSize.X - submit.AbsolutePosition.X - submit.AbsoluteSize.X - 25) < 2, "alert footer alignment")
+		assert((surface:FindFirstChild("Rule", true) ~= nil) == (name == "AlertDialog"), "alert footer variant")
+	end
+	click(find(surface, "Cancel"))
 	assert(not root:FindFirstChild("CossOverlay"))
+	if name:find("AlertDialog") then
+		click(button(name))
+		click(text(overlay(), "Delete Account"))
+		assert(not root:FindFirstChild("CossOverlay"))
+	end
 end
 for _, name in { "Menu", "ContextMenu" } do
 	click(button(name), if name == "ContextMenu" then Enum.UserInputType.MouseButton2 else left)
@@ -188,7 +204,19 @@ click(overlay():FindFirstChildWhichIsA("TextButton", true))
 close()
 for _, name in { "PreviewCard", "Tooltip" } do
 	move(button(name))
-	overlay()
+	local card = overlay()
+	if name == "PreviewCard" then
+		task.wait(0.1)
+		assert(card.AbsoluteSize == Vector2.new(256,150), "preview bounds")
+		for _,value in {"coss.com/ui","TypeScript","58.2k","5.1k"} do
+			assert(text(card,value).TextFits,value)
+		end
+		move(card)
+		task.wait(0.35)
+		assert(card.Parent,"preview lost hover")
+		move(nil)
+		task.wait(0.35)
+	end
 	close()
 end
 open("Actions")

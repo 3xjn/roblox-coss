@@ -315,15 +315,8 @@ function examples(page: string, report: Report): Example[][] {
               confirm={action("Share")}
             />,
           ],
-          [
-            "AlertDialog",
-            <C.AlertDialog
-              label="Delete Account"
-              title="Delete this project?"
-              description="This is a preview. Your project will stay intact."
-              confirm={action("Delete")}
-            />,
-          ],
+          ["AlertDialog", <C.AlertDialog />],
+          ["AlertDialog · Bare", <C.AlertDialog variant="bare" />],
           [
             "Drawer",
             <C.Drawer
@@ -355,13 +348,7 @@ function examples(page: string, report: Report): Example[][] {
               <C.Switch order={1} />
             </C.Popover>,
           ],
-          [
-            "PreviewCard",
-            <C.PreviewCard label="coss.com/ui">
-              <C.Avatar initials="AK" />
-              <Copy order={1} text="Avery Kim · Product designer" />
-            </C.PreviewCard>,
-          ],
+          ["PreviewCard", <C.PreviewCard />],
           [
             "Tooltip",
             <C.Tooltip label="Hover me" text="Open command menu  ·  Ctrl K" />,

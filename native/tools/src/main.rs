@@ -1,5 +1,6 @@
 use serde_json::Value;
 use std::{fmt::Write, fs};
+mod particles;
 
 fn color(v: &Value) -> String {
     assert_eq!(v.as_array().unwrap().len(), 4);
@@ -25,12 +26,12 @@ fn layout(code: &mut String, s: &Value) {
     };
     let x = match horizontal.as_str() {
         Some("center") => "Center",
-        Some("flex-end") => "Right",
+        Some("flex-end" | "flow-end" | "end" | "right") => "Right",
         _ => "Left",
     };
     let y = match vertical.as_str() {
         Some("center") => "Center",
-        Some("flex-end") => "Bottom",
+        Some("flex-end" | "flow-end" | "end") => "Bottom",
         _ => "Top",
     };
     let direction = if row { "Horizontal" } else { "Vertical" };
@@ -102,6 +103,9 @@ fn curve(v: &str) -> String {
 fn main() {
     let themes: Value =
         serde_json::from_str(&fs::read_to_string("dist/styles.json").unwrap()).unwrap();
+    let examples: Value =
+        serde_json::from_str(&fs::read_to_string("dist/particles.json").unwrap()).unwrap();
+    let mut template = None;
     fs::create_dir_all("src/components/generated").unwrap();
     let mut imports = String::new();
     let mut names = Vec::new();
@@ -137,11 +141,18 @@ fn main() {
             style(&mut code, s, name, slot);
             writeln!(code, "}},").unwrap();
         }
+        let jsx = particles::compile(&examples[name], &mut code);
+        assert_eq!(
+            template.get_or_insert(jsx.clone()),
+            &jsx,
+            "Responsive trees require separate templates"
+        );
         writeln!(code, "}};").unwrap();
         fs::write(format!("src/components/generated/{name}.ts"), code).unwrap();
     }
     writeln!(imports, "export const themes = {{ {} }};", names.join(",")).unwrap();
     fs::write("src/components/styles.ts", imports).unwrap();
+    fs::write("src/components/generated/examples.tsx", template.unwrap()).unwrap();
 }
 
 fn style(code: &mut String, s: &Value, name: &str, slot: &str) {

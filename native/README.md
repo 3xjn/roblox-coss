@@ -1,13 +1,15 @@
 # Native Coss gallery
 
-This project contains handwritten React Roblox TypeScript controls. The sibling
-`upstream` directory supplies the Coss theme and browser reference components.
+This project contains React Roblox TypeScript controls. The registry compiler
+generates both AlertDialog examples and PreviewCard from upstream TSX.
+The remaining controls use handwritten structure and the sibling
+`upstream` directory for theme and browser reference components.
 The game loads React Roblox, the generated style tables and the native controls.
 It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
 ## Build and run
 
-From this directory, use Node 22.18 or newer, Rust with Cargo, Chrome, Roblox
+From this directory, use Git, Node 22.18 or newer, Rust with Cargo, Chrome, Roblox
 Studio and Rojo. Set `ROBLOX_FONT_DIR` to Studio's `content/fonts` folder when
 it cannot be discovered under LocalAppData. `CHROME_CHANNEL` selects the local
 Playwright browser channel and defaults to `chrome`.
@@ -25,6 +27,22 @@ The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
 
 ## Gallery coverage
+
+The first build fetches the pinned cosscom/ui revision in `tools/registry.mjs`
+into an ignored sparse checkout under `tools/target`. The checkout includes
+the upstream MIT license. Subsequent builds verify the revision and worktree.
+`dist/registry.json` lists 56 components and 531 examples.
+`tools/particles.mjs` bundles the actual examples and compiles their Tailwind
+classes, then captures the rendered trees in Chromium at 390 and 1024 px
+with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
+the trees to static JSX and theme properties. Native adapters handle portals,
+input and text measurement. `dist/particles/` contains the browser screenshots.
+
+Check `dist/coverage.json` for captured modes and detected CSS gaps. An empty
+mode list means the example has no compiler driver yet. Captures do not
+establish pixel parity. Shadows, backdrop blur, full motion, focus handling
+and interaction states still need work. The preview's monochrome SVGs use
+small runs of native frames which need profiling before broader use.
 
 Controls has the original 12 component families. Forms, Pickers, Overlays,
 Display, Actions and Data cover the other 44 upstream TSX files. Use the

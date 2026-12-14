@@ -1,0 +1,88 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import ts from "typescript";
+
+export const revision = "30e2d2bc4fdfa71087dd9d14cb309323023e7fd2";
+const checkout = resolve("tools/target", revision);
+export const registry = resolve(checkout, "apps/ui/registry/default");
+export const globals = resolve(checkout, "packages/ui/src/styles/globals.css");
+const dirs = ["ui", "particles", "hooks", "lib", "base-ui"].map(
+  (x) => "apps/ui/registry/default/" + x,
+);
+const paths = [
+  ...dirs,
+  "packages/ui/src/styles",
+  "apps/ui/app/globals.css",
+  "LICENSE",
+];
+function git(...args) {
+  return execFileSync("git", ["-C", checkout, ...args], {
+    encoding: "utf8",
+  }).trim();
+}
+export function source() {
+  mkdirSync(checkout, { recursive: true });
+  if (!existsSync(resolve(checkout, ".git"))) git("init", "-q");
+  if (!existsSync(globals)) {
+    git("config", "core.autocrlf", "false");
+    git("sparse-checkout", "set", "--no-cone", ...paths.map((p) => "/" + p));
+    git(
+      "fetch",
+      "--no-tags",
+      "--depth=1",
+      "--filter=blob:none",
+      "https://github.com/cosscom/ui.git",
+      revision,
+    );
+    git("checkout", "--detach", revision);
+  }
+  if (
+    git("rev-parse", "HEAD") !== revision ||
+    git("status", "--porcelain", "--untracked-files=all", "--", ...paths)
+  )
+    throw Error("Modified Coss snapshot: " + checkout);
+  const files = git("ls-tree", "-r", "--name-only", "HEAD", ...dirs).split(
+    "\n",
+  );
+  const inventory = { revision, components: [], examples: {} };
+  for (const path of files) {
+    const name = path
+      .split("/")
+      .at(-1)
+      .replace(/\.tsx$/, "");
+    if (path.includes("/ui/registry/default/ui/"))
+      inventory.components.push(name);
+    if (!path.includes("/particles/")) continue;
+    const code = readFileSync(resolve(checkout, path), "utf8");
+    const ast = ts.createSourceFile(
+      path,
+      code,
+      ts.ScriptTarget.Latest,
+      false,
+      ts.ScriptKind.TSX,
+    );
+    if (ast.parseDiagnostics.length)
+      throw Error("Invalid registry source: " + path);
+    const deps = ast.statements
+      .filter(ts.isImportDeclaration)
+      .map((n) => n.moduleSpecifier.text);
+    inventory.examples[name] = {
+      components: deps
+        .filter((d) => d.startsWith("@/registry/default/ui/"))
+        .map((d) => d.split("/").at(-1)),
+      dependencies: deps.filter((d) => !d.startsWith("@/registry/default/ui/")),
+    };
+  }
+  mkdirSync("dist", { recursive: true });
+  writeFileSync("dist/registry.json", JSON.stringify(inventory, null, 2));
+  console.log(
+    "Coss registry",
+    revision,
+    inventory.components.length,
+    "components,",
+    Object.keys(inventory.examples).length,
+    "examples",
+  );
+  return inventory;
+}

@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { Scanner } from "@tailwindcss/oxide";
 import { resolve } from "node:path";
 import { discover, probes } from "./classes.mjs";
+import { particles } from "./particles.mjs";
 
 const ui = resolve("../upstream");
 const sources = (await readdir(ui)).filter((f) => f.endsWith(".tsx"));
@@ -84,6 +85,7 @@ const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL ?? "chrome",
 });
 try {
+  await particles(browser, faces);
   const themes = {};
   for (const [name, width] of [
     ["compact", 639],

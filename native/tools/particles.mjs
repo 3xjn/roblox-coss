@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureAutocomplete } from "./autocomplete.mjs";
 import { captureSelects } from "./selects.mjs";
 import { captureCommands } from "./commands.mjs";
 import { captureContent } from "./content.mjs";
@@ -243,8 +244,8 @@ export function inspect(el) {
   return visit(el);
 }
 
-export async function attachIcons(popup, card) {
-  const icons = await popup.locator("svg").evaluateAll(async (nodes) =>
+export async function attachIcons(popup, card, selector = "svg") {
+  const icons = await popup.locator(selector).evaluateAll(async (nodes) =>
     Promise.all(
       nodes.map(async (svg) => {
         const canvas = document.createElement("canvas");
@@ -467,6 +468,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const completions = await captureAutocomplete(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const selects = await captureSelects(
     browser,
     faces,
@@ -551,6 +559,7 @@ export async function particles(browser, faces, inventory) {
         binary[key][name] ||
         groups[key][name] ||
         radios[key][name] ||
+        completions[key][name] ||
         selects[key][name] ||
         commands[key][name] ||
         content[key][name] ||
@@ -564,7 +573,19 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (selects[key][name]) {
+      if (completions[key][name]) {
+        const g = completions[key][name];
+        for (const n of Object.values(g)) if (n?.style) visit(n);
+        for (const group of g.groups) {
+          if (group.heading) visit(group.heading);
+          group.rows.forEach(visit);
+        }
+        gaps.add(
+          "autocomplete / 256px sample, native text metrics, Unicode matching, scroll fades and collision handling",
+        );
+        if (g.spec.kind === "address")
+          gaps.add("autocomplete / upstream sample addresses only");
+      } else if (selects[key][name]) {
         const g = selects[key][name];
         for (const n of Object.values(g).flat()) if (n?.style) visit(n);
         gaps.add(

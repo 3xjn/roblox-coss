@@ -1,7 +1,7 @@
 use super::*;
 
 impl Sheet {
-    fn select_children(&mut self, node: &Value, skip_value: bool) {
+    pub(super) fn select_children(&mut self, node: &Value, skip_value: bool) {
         self.jsx.push_str("()=> <>");
         for child in node["children"].as_array().unwrap() {
             if skip_value && child["slot"] == "select-value" {

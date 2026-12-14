@@ -14,10 +14,6 @@ import {
   Meter1 as Meter,
   gaugeExamples,
   contentExamples,
-  Command1 as Command,
-  commandExamples,
-  Select1 as Select,
-  selectExamples,
   Alert1 as Alert,
   Collapsible1 as Collapsible,
   Frame1 as Frame,
@@ -30,6 +26,15 @@ import {
   fieldExamples,
   tabExamples,
 } from "../components/generated/selections";
+
+import {
+  Command1 as Command,
+  commandExamples,
+  Select1 as Select,
+  selectExamples,
+  Autocomplete1 as Autocomplete,
+  autocompleteExamples,
+} from "../components/generated/pickers";
 
 export const groups = [
   "Controls",
@@ -49,6 +54,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Content: contentExamples,
   Commands: commandExamples,
   Selects: selectExamples,
+  Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
@@ -67,6 +73,7 @@ const exampleSections = [
   "Content",
   "Commands",
   "Selects",
+  "Autocomplete",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -286,10 +293,7 @@ function examples(page: string, report: Report): Example[][] {
             "Combobox",
             <C.Combobox items={places} placeholder="Select a item..." />,
           ],
-          [
-            "Autocomplete",
-            <C.Autocomplete items={places} placeholder="Search items..." />,
-          ],
+          ["Autocomplete", <Autocomplete />],
           [
             "Composer",
             <C.Composer
@@ -609,6 +613,14 @@ export function Catalog({
     Breadcrumb: 332,
   };
   const top = page === "Examples" ? 182 : 132;
+  // Leave room for focus rings outside the first and last column.
+  const bleed = 4;
+  const maxWidth =
+    page === "Display" || page === "Data"
+      ? 1404
+      : page === "Pickers"
+        ? 1184
+        : 1080;
   return (
     <>
       {page === "Examples" && (
@@ -628,22 +640,15 @@ export function Catalog({
         BorderSizePixel={0}
         Position={new UDim2(0.5, 0, 0, top)}
         AnchorPoint={new Vector2(0.5, 0)}
-        Size={new UDim2(1, -48, 1, -top - 20)}
+        Size={new UDim2(1, -48 + 2 * bleed, 1, -top - 20)}
         ScrollBarThickness={4}
         CanvasSize={new UDim2()}
         AutomaticCanvasSize={Enum.AutomaticSize.Y}
       >
-        <uisizeconstraint
-          MaxSize={
-            new Vector2(
-              page === "Display" || page === "Data"
-                ? 1404
-                : page === "Pickers"
-                  ? 1184
-                  : 1080,
-              10000,
-            )
-          }
+        <uisizeconstraint MaxSize={new Vector2(maxWidth + 2 * bleed, 10000)} />
+        <uipadding
+          PaddingLeft={new UDim(0, bleed)}
+          PaddingRight={new UDim(0, bleed)}
         />
         <uilistlayout
           FillDirection={

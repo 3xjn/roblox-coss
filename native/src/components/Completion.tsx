@@ -1,0 +1,607 @@
+import React from "@rbxts/react";
+import { createPortal } from "@rbxts/react-roblox";
+import { PageActive, full } from "./shared";
+import { Rule, colors, label, Decor, Region, Submit } from "./Selection";
+
+interface Row {
+  s: Rule;
+  terms?: string[];
+  value?: string;
+  lines?: Rule[];
+}
+interface Tool {
+  s: Rule;
+  icon: () => React.Element;
+}
+interface Spec {
+  disabled: boolean;
+  focusOpen?: boolean;
+  auto?: boolean;
+  inline?: boolean;
+  kind?: "movie" | "address";
+  gap?: number;
+  cap?: number;
+  inset?: number;
+  pad?: number;
+  gutter?: number;
+  space?: number;
+  limit?: number;
+  single?: string;
+  wait?: number[];
+  failureRate?: number;
+  period?: number;
+  delay?: number;
+  message?: string;
+  values?: string[];
+}
+interface Props {
+  order?: number;
+  spec: Spec;
+  normal: Rule;
+  field: Rule;
+  focus?: Rule;
+  filled?: Rule;
+  label?: Rule;
+  toggle?: Tool;
+  clear?: Tool;
+  addon?: Tool;
+  panel?: Rule;
+  status?: Rule;
+  empty?: Rule;
+  emptyText?: Rule;
+  failure?: Rule;
+  failureText?: Rule;
+  renderLoading?: () => React.Element;
+  loading?: Rule;
+  separator?: Rule;
+  groups: { heading?: Rule; rows: Row[] }[];
+  submit?: Rule;
+  busy?: Rule;
+  spinner?: Rule;
+  invalid?: Rule;
+  invalidSubmit?: Rule;
+  error?: Rule;
+}
+const input = game.GetService("UserInputService");
+function trim(value: string) {
+  const [result] = value.gsub("^%s*(.-)%s*$", "%1");
+  return result;
+}
+function display(row: Row) {
+  return row.value ?? row.s.text;
+}
+function substitute(text: string, key: string, value: string) {
+  const [result] = text.gsub("{" + key + "}", () => value);
+  return result;
+}
+function contains(box: GuiObject | undefined, p: Vector3) {
+  if (!box) return false;
+  const d = new Vector2(p.X, p.Y).sub(box.AbsolutePosition);
+  return (
+    d.X >= 0 && d.Y >= 0 && d.X < box.AbsoluteSize.X && d.Y < box.AbsoluteSize.Y
+  );
+}
+
+export function Completion(props: Props) {
+  const { spec, normal, addon } = props;
+  const active = React.useContext(PageActive);
+  const editor = React.useRef<TextBox>();
+  const anchor = React.useRef<Frame>();
+  const [value, setValue] = React.useState("");
+  const [focused, focus] = React.useState(false);
+  const [open, show] = React.useState(false);
+  const [invalid, validate] = React.useState(false);
+  const external = React.useRef<string>();
+  const control = invalid ? props.invalid! : focused ? props.focus! : normal;
+  const button = invalid ? props.invalidSubmit : props.submit;
+  const tool = value !== "" ? props.clear : props.toggle;
+  const field = value !== "" ? (props.filled ?? props.field) : props.field;
+  const e = field.editor!;
+  const height = button
+    ? button.pos.Y.Offset + button.size.Y.Offset
+    : normal.pos.Y.Offset + normal.size.Y.Offset;
+  function write(target: string) {
+    const box = editor.current;
+    if (!box || box.Text === target) return;
+    external.current = target;
+    box.Text = target;
+    if (box.IsFocused()) {
+      const [length] = utf8.len(target);
+      if (typeIs(length, "number")) box.CursorPosition = length + 1;
+    }
+  }
+  function close() {
+    show(false);
+    if (spec.inline) write(value);
+  }
+  function pick(row: Row) {
+    const target = display(row);
+    write(target);
+    setValue(target);
+    show(false);
+    validate(false);
+  }
+  function edit(text: string) {
+    if (text === external.current) {
+      external.current = undefined;
+      return;
+    }
+    external.current = undefined;
+    setValue(text);
+    validate(false);
+    show(text !== "" && (spec.kind !== "address" || trim(text) !== ""));
+  }
+  React.useEffect(() => {
+    if (!active) {
+      show(false);
+      editor.current?.ReleaseFocus();
+    }
+  }, [active]);
+  React.useEffect(() => {
+    if (!active || !focused || open || spec.kind) return;
+    const c = input.InputBegan.Connect((k) => {
+      if (k.KeyCode === Enum.KeyCode.Down || k.KeyCode === Enum.KeyCode.Up)
+        show(true);
+    });
+    return () => c.Disconnect();
+  }, [focused, open, active]);
+  const textProps = {
+    FontFace: field.font,
+    TextSize: field.px,
+    TextXAlignment: Enum.TextXAlignment.Left,
+    BackgroundTransparency: 1,
+    Size: full,
+  };
+  function submitMessage() {
+    const found = props.groups[0].rows.findIndex((r) => display(r) === value);
+    return substitute(
+      spec.message!,
+      "value",
+      found >= 0 ? spec.values![found] : value,
+    );
+  }
+  return (
+    <frame
+      LayoutOrder={props.order}
+      Size={UDim2.fromOffset(normal.size.X.Offset, height)}
+      BackgroundTransparency={1}
+    >
+      {props.label && (
+        <textbutton
+          key="Label"
+          {...colors(props.label)}
+          {...label(props.label)}
+          AutoButtonColor={false}
+          Size={props.label.size}
+          Position={props.label.pos}
+          Event={{ Activated: () => editor.current?.CaptureFocus() }}
+        />
+      )}
+      <frame
+        key="Control"
+        ref={anchor}
+        {...colors(control)}
+        Position={normal.pos}
+        Size={normal.size}
+      >
+        <Decor s={control} />
+        {addon && (
+          <Region name="Addon" s={addon.s}>
+            {addon.icon()}
+          </Region>
+        )}
+        <frame
+          BackgroundTransparency={1}
+          Size={field.size}
+          Position={field.pos}
+        >
+          <uipadding
+            PaddingLeft={new UDim(0, e.left)}
+            PaddingRight={new UDim(0, e.right)}
+            PaddingTop={new UDim(0, e.top - 1)}
+            PaddingBottom={new UDim(0, e.bottom + 1)}
+          />
+          <textbox
+            key="Editor"
+            ref={editor}
+            {...textProps}
+            Text=""
+            TextColor3={field.base.fg}
+            TextTransparency={field.base.ft}
+            ClearTextOnFocus={false}
+            TextEditable={!spec.disabled}
+            Interactable={!spec.disabled}
+            ClipsDescendants
+            Event={{
+              Focused: () => {
+                focus(true);
+                if (spec.focusOpen) show(true);
+              },
+              FocusLost: () => focus(false),
+            }}
+            Change={{ Text: (n) => edit(n.Text) }}
+          />
+          <textlabel
+            key="Placeholder"
+            {...textProps}
+            Visible={value === ""}
+            Text={e.placeholder}
+            TextColor3={e.hint}
+            TextTransparency={e.fade}
+          />
+        </frame>
+        {tool && (
+          <textbutton
+            key={value !== "" ? "Clear" : "Trigger"}
+            {...colors(tool.s)}
+            Size={tool.s.size}
+            Position={tool.s.pos}
+            Text=""
+            AutoButtonColor={false}
+            ZIndex={3}
+            Event={{
+              Activated: () => {
+                if (value !== "") {
+                  write("");
+                  setValue("");
+                  show(false);
+                } else show(!open);
+                editor.current?.CaptureFocus();
+              },
+            }}
+          >
+            {tool.icon()}
+          </textbutton>
+        )}
+      </frame>
+      {invalid && <Region name="Error" s={props.error!} />}
+      {button &&
+        (value === "" ? (
+          <textbutton
+            key="Submit"
+            {...colors(button)}
+            {...label(button)}
+            AutoButtonColor={false}
+            Size={button.size}
+            Position={button.pos}
+            Event={{ Activated: () => validate(true) }}
+          >
+            <Decor s={button} />
+          </textbutton>
+        ) : (
+          <Submit
+            idle={button}
+            busy={props.busy!}
+            spinner={props.spinner!}
+            delay={spec.delay!}
+            period={spec.period!}
+            message={submitMessage}
+          />
+        ))}
+      {active && open && props.panel && (
+        <Results
+          config={props}
+          anchor={anchor.current!}
+          query={value}
+          write={write}
+          close={close}
+          pick={pick}
+        />
+      )}
+    </frame>
+  );
+}
+
+interface ResultsProps {
+  config: Props;
+  anchor: GuiObject;
+  query: string;
+  write: (v: string) => void;
+  close: () => void;
+  pick: (row: Row) => void;
+}
+function Results({ config, anchor, query, write, close, pick }: ResultsProps) {
+  const { spec } = config,
+    panel = config.panel!;
+  const surface = React.useRef<Frame>(),
+    scroll = React.useRef<ScrollingFrame>();
+  const [cursor, highlight] = React.useBinding(-1);
+  const [response, resolve] = React.useState<{
+    query: string;
+    failed: boolean;
+  }>();
+  const loading = spec.wait !== undefined && response?.query !== query;
+  const failed = !loading && response?.failed;
+  React.useEffect(() => {
+    if (!spec.wait) return;
+    const [debounce, jitter, minimum] = spec.wait;
+    const handle = task.delay(
+      (debounce + minimum + math.random() * jitter) / 1000,
+      () => {
+        resolve({
+          query,
+          failed:
+            spec.kind === "movie" &&
+            (query === "will_error" || math.random() < spec.failureRate!),
+        });
+      },
+    );
+    return () => {
+      if (coroutine.status(handle) !== "dead") task.cancel(handle);
+    };
+  }, [query]);
+  const needle = trim(query).lower();
+  const entries: Row[] = [],
+    positions: number[] = [],
+    labels: React.Element[] = [];
+  let y = spec.pad!,
+    total = 0;
+  if (!loading && !failed)
+    for (const group of config.groups) {
+      const matches = group.rows.filter((r) =>
+        (r.terms ?? [r.s.text]).some(
+          (t) => t.lower().find(needle, 1, true)[0] !== undefined,
+        ),
+      );
+      total += matches.size();
+      if (matches.isEmpty()) continue;
+      if (group.heading) {
+        const heading = group.heading;
+        if (!entries.isEmpty()) {
+          const s = config.separator!;
+          y += spec.space!;
+          labels.push(
+            <frame
+              key={"Line" + y}
+              {...colors(s)}
+              Position={UDim2.fromOffset(s.pos.X.Offset, y)}
+              Size={new UDim2(1, -2 * s.pos.X.Offset, 0, s.size.Y.Offset)}
+            />,
+          );
+          y += s.size.Y.Offset + spec.space!;
+        }
+        labels.push(
+          <textlabel
+            key={heading.text}
+            {...colors(heading)}
+            {...label(heading)}
+            TextXAlignment={Enum.TextXAlignment.Left}
+            Position={UDim2.fromOffset(spec.inset!, y)}
+            Size={heading.size}
+          >
+            <Decor s={heading} />
+          </textlabel>,
+        );
+        y += heading.size.Y.Offset;
+      }
+      for (const row of matches) {
+        if (spec.limit !== undefined && entries.size() === spec.limit) break;
+        entries.push(row);
+        positions.push(y);
+        y += row.s.size.Y.Offset;
+      }
+    }
+  const count = entries.size(),
+    more = total - count;
+  const status = loading
+    ? config.loading
+    : failed
+      ? config.failure
+      : count === 0
+        ? config.empty
+        : spec.kind || more > 0
+          ? config.status
+          : undefined;
+  const info = failed
+    ? config.failureText
+    : count === 0 && !loading
+      ? config.emptyText
+      : undefined;
+  const statusHeight = status?.size.Y.Offset ?? 0;
+  const content = count > 0 ? y + spec.pad! : 0;
+  const camera = game.GetService("Workspace").CurrentCamera!;
+  const [inset] = game.GetService("GuiService").GetGuiInset();
+  const origin = anchor.AbsolutePosition.add(inset);
+  const below = origin.Y + anchor.AbsoluteSize.Y + spec.gap!;
+  const above = origin.Y - spec.gap!;
+  const screen = camera.ViewportSize;
+  const border = panel.border;
+  const width = math.min(
+    screen.X - 16,
+    math.max(panel.size.X.Offset, (status?.size.X.Offset ?? 0) + 2 * border),
+  );
+  const height = math.min(
+    content + statusHeight + 2 * border,
+    spec.cap! + 2 * border,
+    math.max(above, screen.Y - below) - 8,
+  );
+  const viewport = math.max(0, height - 2 * border - statusHeight);
+  const position = UDim2.fromOffset(
+    math.clamp(math.round(origin.X), 8, math.max(8, screen.X - width - 8)),
+    below + height <= screen.Y - 8 || screen.Y - below >= above
+      ? below
+      : above - height,
+  );
+  React.useLayoutEffect(() => {
+    highlight(spec.auto && count > 0 ? 0 : -1);
+    if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
+  }, [query, loading, count]);
+  React.useEffect(() => {
+    const moved = anchor
+      .GetPropertyChangedSignal("AbsolutePosition")
+      .Connect(close);
+    const resized = camera
+      .GetPropertyChangedSignal("ViewportSize")
+      .Connect(close);
+    const c = input.InputBegan.Connect((k) => {
+      const code = k.KeyCode;
+      if (
+        k.UserInputType === Enum.UserInputType.MouseButton1 ||
+        k.UserInputType === Enum.UserInputType.Touch
+      ) {
+        if (
+          !contains(surface.current, k.Position) &&
+          !contains(anchor, k.Position)
+        )
+          close();
+        return;
+      }
+      if (
+        code === Enum.KeyCode.Escape ||
+        code === Enum.KeyCode.Tab ||
+        code === Enum.KeyCode.ButtonB
+      ) {
+        close();
+        return;
+      }
+      const i = cursor.getValue();
+      if (code === Enum.KeyCode.Return || code === Enum.KeyCode.KeypadEnter) {
+        if (i >= 0 && i < count) pick(entries[i]);
+        else close();
+      } else if (
+        count > 0 &&
+        (code === Enum.KeyCode.Down || code === Enum.KeyCode.Up)
+      ) {
+        const target =
+          code === Enum.KeyCode.Down
+            ? (i + 1) % count
+            : i <= 0
+              ? count - 1
+              : i - 1;
+        highlight(target);
+        if (spec.inline) write(display(entries[target]));
+        const box = scroll.current!;
+        const py = positions[target],
+          endY = py + entries[target].s.size.Y.Offset + spec.pad!;
+        box.CanvasPosition = new Vector2(
+          0,
+          target === 0
+            ? 0
+            : math.max(endY - viewport, math.min(py, box.CanvasPosition.Y)),
+        );
+      }
+    });
+    return () => {
+      moved.Disconnect();
+      resized.Disconnect();
+      c.Disconnect();
+    };
+  });
+  const mark = info ?? status;
+  const message = mark
+    ? substitute(
+        substitute(
+          total === 1 && spec.single && !loading ? spec.single : mark.text,
+          "count",
+          tostring(spec.limit ? more : total),
+        ),
+        "query",
+        query,
+      )
+    : "";
+  const gutter = content > viewport ? (spec.gutter ?? 0) : 0;
+  return createPortal(
+    <screengui
+      key="CossOverlay"
+      DisplayOrder={100}
+      ScreenInsets={Enum.ScreenInsets.None}
+      ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
+      ResetOnSpawn={false}
+    >
+      <frame
+        key="Surface"
+        ref={surface}
+        Active
+        {...colors(panel)}
+        Size={UDim2.fromOffset(width, height)}
+        Position={position}
+      >
+        <Decor s={panel} />
+        {status && mark && (
+          <frame
+            key="Status"
+            BackgroundTransparency={1}
+            Position={UDim2.fromOffset(
+              border,
+              border + (spec.limit ? viewport : 0),
+            )}
+            Size={new UDim2(1, -2 * border, 0, statusHeight)}
+          >
+            {loading ? (
+              config.renderLoading!()
+            ) : (
+              <textlabel
+                key="Message"
+                {...colors(mark)}
+                {...label(mark)}
+                Text={message}
+                TextWrapped
+                TextXAlignment={
+                  mark.leading !== undefined
+                    ? Enum.TextXAlignment.Left
+                    : Enum.TextXAlignment.Center
+                }
+                Position={UDim2.fromOffset(status.textInset ?? 0, 0)}
+                Size={new UDim2(1, -2 * (status.textInset ?? 0), 1, 0)}
+              />
+            )}
+          </frame>
+        )}
+        <scrollingframe
+          ref={scroll}
+          key="Items"
+          BackgroundTransparency={1}
+          BorderSizePixel={0}
+          Position={UDim2.fromOffset(
+            border,
+            border + (spec.limit ? 0 : statusHeight),
+          )}
+          Size={new UDim2(1, -2 * border, 0, viewport)}
+          CanvasSize={UDim2.fromOffset(0, content)}
+          ScrollBarThickness={0}
+          ScrollingDirection={Enum.ScrollingDirection.Y}
+        >
+          <React.Fragment key="Groups">{labels}</React.Fragment>
+          <React.Fragment key="Rows">
+            {entries.map((r, i) => (
+              <textbutton
+                key={display(r)}
+                {...colors(
+                  r.s,
+                  cursor.map((n) => i === n),
+                )}
+                {...label(r.s)}
+                AutoButtonColor={false}
+                TextXAlignment={Enum.TextXAlignment.Left}
+                Position={UDim2.fromOffset(spec.inset!, positions[i])}
+                Size={
+                  new UDim2(1, -2 * spec.inset! - gutter, 0, r.s.size.Y.Offset)
+                }
+                Event={{
+                  MouseMoved: () => {
+                    if (cursor.getValue() !== i) highlight(i);
+                  },
+                  Activated: () => pick(r),
+                }}
+              >
+                <Decor s={r.s} />
+                {r.lines?.map((s, k) => (
+                  <textlabel
+                    key={tostring(k)}
+                    {...colors(s)}
+                    {...label(s)}
+                    TextXAlignment={Enum.TextXAlignment.Left}
+                    TextTruncate={Enum.TextTruncate.AtEnd}
+                    Position={s.pos}
+                    Size={new UDim2(1, -2 * s.pos.X.Offset, 0, s.size.Y.Offset)}
+                  />
+                ))}
+              </textbutton>
+            ))}
+          </React.Fragment>
+        </scrollingframe>
+      </frame>
+    </screengui>,
+    game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+  );
+}

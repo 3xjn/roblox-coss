@@ -134,13 +134,15 @@ local function key(code)
 	task.wait(0.14)
 end
 key(Enum.KeyCode.Down)
+text(overlay(), "Apple")
+key(Enum.KeyCode.Down)
 key(Enum.KeyCode.Return)
-assert(input("Autocomplete").Text == "Berlin", "keyboard selection")
+assert(input("Autocomplete").Text == "Apple", "keyboard selection")
 click(input("Autocomplete"))
-input("Autocomplete").Text = "Lon"
+input("Autocomplete").Text = "Man"
 task.wait(0.1)
-click(text(overlay(), "London"))
-assert(input("Autocomplete").Text == "London")
+click(text(overlay(), "Mango"))
+assert(input("Autocomplete").Text == "Mango")
 input("Composer").Text = "Hello @Mi"
 task.wait(0.12)
 click(text(sample("Composer"), "@Mia"))

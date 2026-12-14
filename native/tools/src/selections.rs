@@ -1,3 +1,4 @@
+mod autocomplete;
 mod binary;
 mod commands;
 mod selects;
@@ -621,6 +622,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let completions: Value =
+        serde_json::from_str(&fs::read_to_string("dist/autocomplete.json").unwrap()).unwrap();
     let selects: Value =
         serde_json::from_str(&fs::read_to_string("dist/selects.json").unwrap()).unwrap();
     let commands: Value =
@@ -646,11 +649,14 @@ pub fn compile() {
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
-    imports.push_str(
+    let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
+    picker_imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
     );
-    imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
+    picker_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
+    picker_imports.push_str("import {Completion} from '../Completion';\n");
     let mut common = None;
+    let mut picker_common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
         let mut sheet = Sheet::default();
@@ -713,28 +719,53 @@ pub fn compile() {
         sheet.sliders(&sliders[mode]);
         sheet.gauges(&gauges[mode]);
         sheet.content(&content[mode]);
+        emit_sheet("selection", mode, sheet, &mut common, &mut imports);
+        let mut sheet = Sheet::default();
         sheet.commands(&commands[mode]);
         sheet.selects(&selects[mode]);
-        assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
-        writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
+        sheet.autocomplete(&completions[mode]);
+        emit_sheet(
+            "picker",
+            mode,
+            sheet,
+            &mut picker_common,
+            &mut picker_imports,
+        );
         names.push(mode.as_str());
-        let mut src=format!("import type {{ Rule }} from '../Selection';\nlet cache: Rule[][]|undefined;\nexport function {mode}():Rule[][]{{if(cache)return cache;const m:number[][][]=[{}];const r: Rule[]=[\n{}];\ncache=[\n",sheet.masks.join(","),sheet.rules);
-        for row in &sheet.slots {
-            let entries = row.iter().map(|i| format!("r[{i}]")).collect::<Vec<_>>();
-            writeln!(src, "[{}],", entries.join(",")).unwrap();
-        }
-        src.push_str("];return cache;}\n");
-        fs::write(format!("src/components/generated/selection{mode}.ts"), src).unwrap();
     }
-    writeln!(
-        imports,
-        "const tables: Record<string,()=>ReturnType<typeof darkwide>>={{ {} }};",
-        names.join(",")
-    )
-    .unwrap();
-    fs::write(
-        "src/components/generated/selections.tsx",
-        imports + &common.unwrap(),
-    )
-    .unwrap();
+    for (file, mut header, body) in [
+        ("selections", imports, common),
+        ("pickers", picker_imports, picker_common),
+    ] {
+        writeln!(
+            header,
+            "const tables: Record<string,()=>ReturnType<typeof darkwide>>={{ {} }};",
+            names.join(",")
+        )
+        .unwrap();
+        fs::write(
+            format!("src/components/generated/{file}.tsx"),
+            header + &body.unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+// Separate families keep generated modules below Luau's local register limit.
+fn emit_sheet(
+    prefix: &str,
+    mode: &str,
+    sheet: Sheet,
+    common: &mut Option<String>,
+    imports: &mut String,
+) {
+    assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
+    writeln!(imports, "import {{ {mode} }} from './{prefix}{mode}';").unwrap();
+    let mut src=format!("import type {{ Rule }} from '../Selection';\nlet cache: Rule[][]|undefined;\nexport function {mode}():Rule[][]{{if(cache)return cache;const m:number[][][]=[{}];const r: Rule[]=[\n{}];\ncache=[\n",sheet.masks.join(","),sheet.rules);
+    for row in &sheet.slots {
+        let entries = row.iter().map(|i| format!("r[{i}]")).collect::<Vec<_>>();
+        writeln!(src, "[{}],", entries.join(",")).unwrap();
+    }
+    src.push_str("];return cache;}\n");
+    fs::write(format!("src/components/generated/{prefix}{mode}.ts"), src).unwrap();
 }

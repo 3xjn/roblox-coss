@@ -6,6 +6,41 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("autocomplete compiles all upstream examples across themes and breakpoints", () => {
+  const data = JSON.parse(readFileSync("dist/autocomplete.json"));
+  const ids = Object.keys(
+    JSON.parse(readFileSync("dist/registry.json")).examples,
+  )
+    .filter((n) => /^p-autocomplete-\d+$/.test(n))
+    .sort();
+  const jsx = readFileSync("src/components/generated/pickers.tsx", "utf8");
+  assert.equal(ids.length, 16);
+  assert.equal(Object.keys(data).length, 4);
+  for (const examples of Object.values(data)) {
+    assert.deepEqual(Object.keys(examples).sort(), ids);
+    const at = (i) => examples["p-autocomplete-" + i];
+    for (const id of ids) {
+      assert.ok(jsx.includes('["' + id + '",Autocomplete'));
+      const g = examples[id];
+      assert.equal(g.spec.disabled, g === at(2));
+      if (!g.spec.disabled) assert.ok(g.panel && g.hot && g.empty && g.focus);
+    }
+    assert.equal(at(6).spec.inline, true);
+    assert.equal(at(7).spec.auto, true);
+    assert.ok(at(8).clear && at(9).toggle && at(9).clear);
+    assert.deepEqual(
+      at(10).groups.map((g) => g.rows.length),
+      [5, 4, 33],
+    );
+    assert.equal(at(11).spec.limit, 7);
+    assert.equal(at(11).groups[0].rows.length, 24);
+    assert.deepEqual(at(12).spec.wait, [300, 500, 100]);
+    assert.ok(at(12).failure && at(12).loading);
+    assert.equal(at(13).spec.message, "Favorite item: {value}");
+    assert.equal(at(16).groups[0].rows.length, 8);
+  }
+});
+
 test("select captures all upstream variants, option states, templates and form results", () => {
   const data = JSON.parse(readFileSync("dist/selects.json"));
   const ids = Object.keys(
@@ -13,7 +48,7 @@ test("select captures all upstream variants, option states, templates and form r
   )
     .filter((n) => /^p-select-\d+$/.test(n))
     .sort();
-  const jsx = readFileSync("src/components/generated/selections.tsx", "utf8");
+  const jsx = readFileSync("src/components/generated/pickers.tsx", "utf8");
   assert.equal(ids.length, 24);
   assert.equal(Object.keys(data).length, 4);
   for (const [mode, examples] of Object.entries(data)) {

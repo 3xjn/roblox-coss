@@ -122,6 +122,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(press) = s.get("press") {
         write!(out, "press:{press},").unwrap();
     }
+    if n["slot"] == "checkbox" && n["focusIndex"].is_number() && !n["children"][0].is_null() {
+        write!(out, "mark:{},", n["children"][0]["slot"]).unwrap();
+    }
     if let Some(idx) = n.get("focusIndex") {
         write!(out, "focusIndex:{idx},").unwrap();
     }
@@ -197,6 +200,33 @@ impl Sheet {
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
         if n["hiddenRadio"] == true {
+            return;
+        }
+        if n["slot"] == "checkbox" && n["focusIndex"].is_number() {
+            let slot = self.slot(&nodes, &[]);
+            writeln!(self.jsx, "<Region name='checkbox' s={{p[{slot}][i]}}>").unwrap();
+            for mark in ["Mixed", "Check"] {
+                let indicator = nodes
+                    .iter()
+                    .map(|v| &v["children"][0])
+                    .find(|v| v["slot"] == mark);
+                if let Some(first) = indicator {
+                    let items = nodes
+                        .iter()
+                        .map(|v| {
+                            if v["children"][0]["slot"] == mark {
+                                &v["children"][0]
+                            } else {
+                                first
+                            }
+                        })
+                        .collect();
+                    write!(self.jsx, "{{p[{slot}][i].mark==='{mark}'&&").unwrap();
+                    self.node(items, vec![], &[], false);
+                    self.jsx.push('}');
+                }
+            }
+            self.jsx.push_str("</Region>\n");
             return;
         }
         let tag = &n["tag"];
@@ -375,6 +405,38 @@ impl Sheet {
     }
 }
 impl Sheet {
+    fn check_groups(&mut self, groups: &Value) {
+        let mut list = vec![];
+        for (id, group) in groups.as_object().unwrap() {
+            let label = format!(
+                "CheckboxGroup{}",
+                id.strip_prefix("p-checkbox-group-").unwrap()
+            );
+            let count = group["info"].as_array().unwrap().len();
+            let mut machine = String::new();
+            for state in group["states"].as_array().unwrap() {
+                let row = state["next"].as_array().unwrap();
+                assert_eq!(row.len(), count);
+                for v in std::iter::once(&state["view"]).chain(row) {
+                    let cell = v.as_u64().unwrap();
+                    assert!(cell <= 65535);
+                    write!(machine, "{cell:04x}").unwrap();
+                }
+            }
+            self.tab = 0;
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Selection initial={{0}} vertical={{false}} followsFocus={{false}} count={{{count}}} machine={machine:?} render={{i=>").unwrap();
+            self.node(
+                group["views"].as_array().unwrap().iter().collect(),
+                vec![],
+                &[],
+                true,
+            );
+            assert_eq!(self.tab, count);
+            self.jsx.push_str("}/>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(self.jsx,"export const checkExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
     fn groups(&mut self, groups: &Value, radio: bool) {
         let mut list = vec![];
         for (id, group) in groups.as_object().unwrap() {
@@ -403,6 +465,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let checks: Value =
+        serde_json::from_str(&fs::read_to_string("dist/check-groups.json").unwrap()).unwrap();
     let radios: Value =
         serde_json::from_str(&fs::read_to_string("dist/radios.json").unwrap()).unwrap();
     let groups: Value =
@@ -475,6 +539,7 @@ pub fn compile() {
         sheet.binaries(&binaries[mode]);
         sheet.groups(&groups[mode], false);
         sheet.groups(&radios[mode], true);
+        sheet.check_groups(&checks[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

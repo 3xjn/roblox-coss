@@ -6,6 +6,68 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("checkbox groups preserve partial selections and nested parent memory", () => {
+  const data = JSON.parse(readFileSync("dist/check-groups.json"));
+  const ids = Object.keys(
+    JSON.parse(readFileSync("dist/registry.json")).examples,
+  ).filter((id) => id.startsWith("p-checkbox-group-"));
+  assert.equal(Object.keys(data).length, 4);
+  for (const groups of Object.values(data)) {
+    assert.deepEqual(Object.keys(groups), ids);
+    assert.deepEqual(
+      Object.values(groups).map((g) => g.views.length),
+      [8, 4, 8, 64, 8],
+    );
+    for (const g of Object.values(groups)) {
+      assert.equal(new Set(g.marks.map((m) => m.join())).size, g.views.length);
+      for (const [i, s] of g.states.entries()) {
+        assert.ok(g.views[s.view]);
+        assert.equal(s.next.length, g.info.length);
+        for (const [j, index] of s.next.entries()) {
+          assert.ok(g.states[index]);
+          if (g.info[j].disabled) assert.equal(index, i);
+        }
+      }
+    }
+    const nested = groups["p-checkbox-group-4"];
+    const flatten = (n) => [n, ...n.children.flatMap(flatten)];
+    for (const view of nested.views)
+      for (const box of flatten(view).filter((n) => n.slot === "checkbox")) {
+        assert.ok(box.style.keyRing);
+        assert.equal(box.style.ring, undefined);
+      }
+    let state = 0;
+    const trace = [4, 3, 3, 3, 1, 0, 0, 0, 2, 5, 0, 0, 0, 3, 3, 3].map((i) => {
+      state = nested.states[state].next[i];
+      return nested.marks[nested.states[state].view].map((m) => m[0]).join("");
+    });
+    assert.deepEqual(trace, [
+      "mffmtfff",
+      "mffttttt",
+      "ffffffff",
+      "mffmtfff",
+      "mtfmtfff",
+      "tttttttt",
+      "ffffffff",
+      "mtffffff",
+      "mttfffff",
+      "mttmftff",
+      "tttttttt",
+      "ffffffff",
+      "mttfffff",
+      "tttttttt",
+      "mttfffff",
+      "mttmftff",
+    ]);
+    const messages = groups["p-checkbox-group-5"].views.map(
+      (v) => v.children.find((n) => n.submit).submit.result,
+    );
+    assert.equal(new Set(messages).size, 8);
+    assert.ok(messages.includes("Selected: none"));
+    assert.ok(messages.includes("Selected: next, vite, astro"));
+  }
+});
+
 test("radio selection follows the browser across labels, disabled items and segment variants", () => {
   const modes = JSON.parse(readFileSync("dist/radios.json"));
   assert.equal(Object.keys(modes).length, 4);

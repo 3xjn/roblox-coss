@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureChecks } from "./check-groups.mjs";
 import { captureRadios } from "./radios.mjs";
 import { captureGroups } from "./toggle-groups.mjs";
 import { captureBinary } from "./binary.mjs";
@@ -446,6 +447,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const checks = await captureChecks(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const radios = await captureRadios(
     browser,
     faces,
@@ -493,7 +501,8 @@ export async function particles(browser, faces, inventory) {
         disclosures[key][name] ||
         binary[key][name] ||
         groups[key][name] ||
-        radios[key][name],
+        radios[key][name] ||
+        checks[key][name],
     );
     const gaps = new Set();
     function visit(node) {
@@ -501,8 +510,11 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (groups[key][name] || radios[key][name]) {
-        const group = groups[key][name] ?? radios[key][name];
+      if (groups[key][name] || radios[key][name] || checks[key][name]) {
+        const group =
+          groups[key][name] ?? radios[key][name] ?? checks[key][name];
+        if (checks[key][name])
+          gaps.add("checkbox / Tab traversal and narrow label wrapping");
         if (radios[key][name])
           gaps.add("radio / narrow text wrapping and focus placement");
         if (inventory.examples[name].components.includes("form")) {
@@ -511,8 +523,8 @@ export async function particles(browser, faces, inventory) {
             visit(view.children.find((n) => n.submit).submit.busy);
         }
         group.views.forEach(visit);
-        group.tips.forEach(visit);
-        if (group.tips.length) gaps.add("tooltip / collision positioning");
+        group.tips?.forEach(visit);
+        if (group.tips?.length) gaps.add("tooltip / collision positioning");
       } else if (binary[key][name]) {
         for (const state of binary[key][name].states)
           for (const tree of [...state.layouts, ...state.hover, ...state.press])

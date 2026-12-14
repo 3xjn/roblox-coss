@@ -6,6 +6,10 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
+const checks =
+  process.argv[3] === "checks"
+    ? JSON.parse(readFileSync("dist/check-groups.json"))[mode]
+    : undefined;
 const replay = process.argv[3] === "group-states";
 const groups = replay || process.argv[3] === "groups";
 const radios = process.argv[3] === "radios";
@@ -13,16 +17,18 @@ const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
 const fields = process.argv[3] === "fields";
 const names = Object.keys(
-  radios
-    ? JSON.parse(readFileSync("dist/radios.json"))[mode]
-    : binary
-      ? JSON.parse(readFileSync("dist/binary.json"))[mode]
-      : fields
-        ? JSON.parse(readFileSync("dist/fields.json"))[mode]
-        : source().examples,
+  checks ??
+    (radios
+      ? JSON.parse(readFileSync("dist/radios.json"))[mode]
+      : binary
+        ? JSON.parse(readFileSync("dist/binary.json"))[mode]
+        : fields
+          ? JSON.parse(readFileSync("dist/fields.json"))[mode]
+          : source().examples),
 )
   .filter(
     (n) =>
+      checks ||
       radios ||
       binary ||
       fields ||
@@ -37,55 +43,58 @@ const names = Object.keys(
 const captures = replay
   ? JSON.parse(readFileSync("dist/toggle-groups.json"))[mode]
   : undefined;
-const cells = names.flatMap((name) =>
-  captures
-    ? captures[name].states.map(({ path, pressed }, index) => ({
-        name,
-        key: name + "-" + index,
-        path,
-        pressed,
-        paint: captures[name].views[index].children
-          .filter((n) => n.choice)
-          .map((n) => 1 - (n.style.bg[3] * n.style.opacity) / 255),
-      }))
-    : [{ name, key: name }],
-);
+const cells = checks
+  ? [0, 1].flatMap((pass) =>
+      names.map((name) => {
+        const g = checks[name];
+        const index = g.info.findLastIndex((c) => !c.disabled && !c.parent);
+        const path = pass ? [index] : [];
+        const state = pass ? g.states[0].next[index] : 0;
+        return {
+          name,
+          key: name + "-" + pass,
+          path,
+          marks: g.marks[g.states[state].view],
+        };
+      }),
+    )
+  : names.flatMap((name) =>
+      captures
+        ? captures[name].states.map(({ path, pressed }, index) => ({
+            name,
+            key: name + "-" + index,
+            path,
+            pressed,
+            paint: captures[name].views[index].children
+              .filter((n) => n.choice)
+              .map((n) => 1 - (n.style.bg[3] * n.style.opacity) / 255),
+          }))
+        : [{ name, key: name }],
+    );
 const ids = cells.map((c) => c.key);
-const width = radios ? 320 : groups ? 160 : binary ? 320 : fields ? 280 : 390,
-  height = radios ? 198 : replay ? 120 : accordion ? 330 : fields ? 130 : 134,
-  columns = radios
-    ? 4
-    : replay
-      ? 8
-      : binary
-        ? 4
-        : accordion
-          ? 2
-          : fields
-            ? 4
-            : 3,
-  left = 184,
-  top = replay ? 66 : 4;
+// Width, height, columns and output directory for each Studio capture.
+const grids = {
+  tabs: [390, 134, 3, "tab-grid"],
+  checks: [250, 260, 5, "check-grid"],
+  radios: [320, 198, 4, "radio-grid"],
+  "group-states": [160, 120, 8, "group-states"],
+  groups: [160, 134, 3, "group-grid"],
+  binary: [320, 134, 4, "binary-grid"],
+  accordion: [390, 330, 2, "accordion-grid"],
+  fields: [280, 130, 4, "field-grid"],
+};
+const gridName = process.argv[3] ?? "tabs";
+if (!Object.hasOwn(grids, gridName)) throw Error("Unknown grid " + gridName);
+const [width, height, columns, folder] = grids[gridName];
+const left = 184,
+  top = replay || checks ? 66 : 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
-const out =
-  (radios
-    ? "dist/radio-grid/"
-    : replay
-      ? "dist/group-states/"
-      : groups
-        ? "dist/group-grid/"
-        : binary
-          ? "dist/binary-grid/"
-          : accordion
-            ? "dist/accordion-grid/"
-            : fields
-              ? "dist/field-grid/"
-              : "dist/tab-grid/") + mode;
+const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -137,19 +146,37 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      radios
-        ? "main [role=radiogroup]"
-        : groups
-          ? "[data-slot=toggle-group]"
-          : binary
-            ? "main>div"
-            : accordion
-              ? "[data-slot=accordion]"
-              : fields
-                ? "main input,main textarea"
-                : "[data-slot=tab-indicator]",
+      checks
+        ? "main>div"
+        : radios
+          ? "main [role=radiogroup]"
+          : groups
+            ? "[data-slot=toggle-group]"
+            : binary
+              ? "main>div"
+              : accordion
+                ? "[data-slot=accordion]"
+                : fields
+                  ? "main input,main textarea"
+                  : "[data-slot=tab-indicator]",
     ],
   );
+  if (checks)
+    await page.evaluate(async (cells) => {
+      const hosts = document.querySelectorAll("main>div");
+      for (const [i, c] of cells.entries()) {
+        for (const index of c.path) {
+          hosts[i].querySelectorAll("label")[index].click();
+          await Promise.resolve();
+        }
+        const marks = [...hosts[i].querySelectorAll("[role=checkbox]")].map(
+          (n) => n.getAttribute("aria-checked"),
+        );
+        if (marks.join() !== c.marks.join())
+          throw Error("Checkbox state mismatch " + c.key);
+      }
+      document.activeElement?.blur();
+    }, cells);
   if (replay)
     await page.evaluate(async (cells) => {
       const groups = document.querySelectorAll("main [data-slot=toggle-group]");

@@ -41,6 +41,7 @@ export interface Rule {
   overlays?: { color: Color3; fade: number }[];
   hoverPaint?: boolean;
   focusIndex?: number;
+  mark?: "Mixed" | "Check";
   min?: number;
   leading?: number;
   press?: { x: number; width: number; duration: number; delay: number };
@@ -88,6 +89,7 @@ export function Selection({
   count,
   followsFocus,
   transitions,
+  machine,
   navigation,
   render,
 }: {
@@ -96,14 +98,25 @@ export function Selection({
   count: number;
   followsFocus: boolean;
   transitions?: number[][];
+  machine?: string;
   navigation?: number[][];
   render: (index: number) => React.ReactNode;
 }) {
   const active = React.useContext(PageActive);
   const [selected, setSelected] = React.useState(initial);
+  // Fixed-width cells hold the visible value followed by each click target.
+  // Preserve hidden parent history without allocating state tables on mount.
+  const cell = (state: number, column: number) => {
+    const start = 1 + 4 * (state * (count + 1) + column);
+    return tonumber(machine!.sub(start, start + 3), 16)!;
+  };
   const choose = (index: number) =>
     setSelected((previous) =>
-      transitions ? transitions[previous][index] : index,
+      machine
+        ? cell(previous, index + 1)
+        : transitions
+          ? transitions[previous][index]
+          : index,
     );
   const [hovered, setHovered] = React.useBinding(-1);
   const hover = (index: number, on: boolean) => {
@@ -185,6 +198,7 @@ export function Selection({
         else if (key === Enum.KeyCode.Home) index = 0;
         else if (key === Enum.KeyCode.End) index = count - 1;
         else {
+          if (machine) setFocus(index);
           choose(index);
           return Enum.ContextActionResult.Sink;
         }
@@ -194,13 +208,17 @@ export function Selection({
       },
       false,
       Enum.ContextActionPriority.High.Value,
-      previous,
-      forward,
-      Enum.KeyCode.Home,
-      Enum.KeyCode.End,
-      Enum.KeyCode.Return,
       Enum.KeyCode.Space,
-      ...extra,
+      ...(machine
+        ? []
+        : [
+            previous,
+            forward,
+            Enum.KeyCode.Home,
+            Enum.KeyCode.End,
+            Enum.KeyCode.Return,
+            ...extra,
+          ]),
     );
   };
   React.useLayoutEffect(
@@ -211,7 +229,7 @@ export function Selection({
     <Keys.Provider
       value={{ choose, focus, hovered, hover, focused: active ? focused : -1 }}
     >
-      {render(selected)}
+      {render(machine ? cell(selected, 0) : selected)}
     </Keys.Provider>
   );
 }

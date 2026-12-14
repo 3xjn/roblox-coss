@@ -4,8 +4,8 @@ This project contains React Roblox TypeScript controls. The registry compiler
 generates both AlertDialog examples, PreviewCard, all four Accordion examples,
 15 interactive Tabs examples, 20 Input and Textarea examples, 16 Checkbox,
 Switch and Toggle examples, all nine Toggle Group examples, all ten Radio Group
-examples, and 41 static
-Badge and Button examples from upstream TSX.
+examples, all five Checkbox Group examples, and 41 static Badge and Button
+examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
 `upstream` directory for browser reference components.
 The game loads React Roblox, the generated style tables and the native controls.
@@ -94,6 +94,17 @@ uses the first generated group. Run `stud exec -p dist/native.rbxlx --play
 selection in both Studio and Chromium before comparing. The runner checks
 selection state before writing per-state pixel counts in `dist/group-states`.
 Tooltip edge placement and CSS shadows are still approximate.
+
+The Checks section includes the nested permissions example and the form.
+The compiler evaluates the pinned particle and Base UI parent hook with
+isolated state storage, then checks click sequences in Chromium. Partial
+selection history can change the next click even with identical visible marks.
+The build stores one layout per visible combination and a compact transition
+table for the native event handler. Run `stud exec -p dist/native.rbxlx --play
+--timeout 150s dist/check-groups.luau` to traverse all combinations in Studio.
+Use `node tools/tab-grid.mjs darkwide checks` for initial and changed states.
+Run `node tests/check-history.mjs` after building to exercise every transition
+of the generated tables against upstream Chromium in dark desktop mode.
 
 The Radios section compiles upstream label, card, segmented and palette
 examples. The browser driver measures each selection, tests linked labels,

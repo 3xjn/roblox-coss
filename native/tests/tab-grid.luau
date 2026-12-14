@@ -14,8 +14,9 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if radios
-	then selections.radioExamples
+local examples = if checks
+	then selections.checkExamples
+	elseif radios then selections.radioExamples
 	elseif groups then selections.groupExamples
 	elseif binary then selections.binaryExamples
 	elseif accordion then selections.accordionExamples
@@ -68,6 +69,17 @@ if cells[1].path then
 	mouse:SendMousePosition(Vector2.new(48, 180))
 	task.wait(0.35)
 	for _, cell in cells do
+		if checks then
+			for i, expected in cell.marks do
+				local b = canvas[cell.key]:FindFirstChild("Item" .. i, true)
+				assert(
+					(b:FindFirstChild("Check", true) ~= nil) == (expected == "true")
+						and (b:FindFirstChild("Mixed", true) ~= nil) == (expected == "mixed"),
+					cell.key
+				)
+			end
+			continue
+		end
 		for i, fade in cell.paint do
 			local b = canvas[cell.key]:FindFirstChild("Item" .. i, true)
 			assert(
@@ -85,7 +97,7 @@ if cells[1].path then
 	end
 end
 for name in items do
-	if radios then
+	if radios or checks then
 		assert(canvas[name]:FindFirstChild("Item2", true), name)
 	elseif groups then
 		assert(canvas[name]:FindFirstChild("Item3", true), name)

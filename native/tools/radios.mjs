@@ -33,7 +33,7 @@ function normalize(n, opacity = 1) {
 }
 // Run the example's own submit handler with each selected value. Keep its
 // exact delay and result string. Stop only the spinner clock for measurement.
-async function captureSubmit(page, root, view, inspect, attachIcons) {
+export async function captureSubmit(page, root, view, inspect, attachIcons) {
   const button = root.locator("button[type=submit]");
   const action = all(view).find((n) => n.tag === "button");
   await button.hover();

@@ -9,6 +9,7 @@ import { captureRoutes } from "./routes.mjs";
 import { captureJoined } from "./joined.mjs";
 import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
+import { captureToasts } from "./toasts.mjs";
 import { captureCalendars } from "./calendars.mjs";
 import { captureActions } from "./actions.mjs";
 import { captureCards } from "./cards.mjs";
@@ -909,6 +910,7 @@ export async function particles(browser, faces, inventory) {
   const otp = await run("otp", captureOTP);
   const cards = await run("cards", captureCards);
   const fields = await run("fields", captureFields);
+  const toasts = await run("toasts", captureToasts);
   const calendars = await run("calendars", captureCalendars);
   const selections = await run("tabs", captureTabs);
   for (const mode of Object.keys(completions))
@@ -918,6 +920,7 @@ export async function particles(browser, faces, inventory) {
   for (const name of Object.keys(inventory.examples)) {
     const modes = Object.keys(result).filter(
       (key) =>
+        toasts[key][name] ||
         calendars[key][name] ||
         actions[key][name] ||
         result[key][name] ||
@@ -959,7 +962,15 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (calendars[key][name]) {
+      if (toasts[key][name]) {
+        for (const { button, views } of toasts[key][name].buttons) {
+          visit(button);
+          for (const view of views) visit(view.box);
+        }
+        gaps.add(
+          "toast / native text, shadows, narrow wrapping, swipe, focus and replay transitions",
+        );
+      } else if (calendars[key][name]) {
         const g = calendars[key][name];
         for (const n of [
           ...g.arrows,

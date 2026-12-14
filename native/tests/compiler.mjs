@@ -43,6 +43,42 @@ test("browser references load the pinned Coss variable face, italic and mono", a
   }
 });
 
+test("toast captures preserve measured layers, timers, clicks and replay frames", () => {
+  const data = JSON.parse(readFileSync("dist/toasts.json"));
+  for (const [mode, groups] of Object.entries(data)) {
+    const g = (i) => groups["p-toast-" + i];
+    const first = (i) => g(i).buttons[0];
+    const view = (i) => first(i).views[0];
+    assert.equal(Object.keys(groups).length, 8);
+    assert.equal(g(1).stack.inset, mode.endsWith("wide") ? 32 : 16);
+    assert.deepEqual(
+      [g(1).stack.gap, g(1).stack.expandedGap, g(1).stack.limit],
+      [12, 12, 3],
+    );
+    assert.equal(g(1).layers.length, 3);
+    assert.deepEqual(g(1).stack.curve, [0.22, 1, 0.36, 1]);
+    assert.equal(view(1).timeout, 5);
+    assert.equal(view(1).box.style.height, 68);
+    assert.deepEqual(
+      g(2).buttons.map((b) => b.button.text),
+      ["Success Toast", "Error Toast", "Info Toast", "Warning Toast"],
+    );
+    assert.ok(g(2).buttons.every((b) => b.views[0].icon.runs.length));
+    assert.equal(view(3).timeout, 0);
+    assert.equal(view(3).period, 1);
+    assert.equal(view(4).action.text, "Undo");
+    assert.equal(first(4).views[1].title.text, "Action undone");
+    assert.equal(first(5).delay, 2);
+    assert.equal(first(5).threshold, 0.3);
+    assert.equal(first(5).views.length, 3);
+    assert.equal(first(6).views.length, 4);
+    assert.ok(first(6).views[3].description.text.includes("\n"));
+    assert.equal(view(10).replay.frames[1][1], 1.025);
+    assert.equal(view(11).replay.frames[1][2], -3);
+    assert.notEqual(view(10).dedup, view(11).dedup);
+  }
+});
+
 test("compact timezone lists preserve multiline options and original values", () => {
   for (const [file, ids] of [
     ["selects", ["p-select-13"]],

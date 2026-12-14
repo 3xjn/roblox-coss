@@ -1,0 +1,429 @@
+import React from "@rbxts/react";
+import { createPortal } from "@rbxts/react-roblox";
+import { colors, Decor, Glyph, label, Rule, Spinner } from "./Selection";
+import { ease, useMotion } from "./shared";
+
+interface View {
+  box: number;
+  title: number;
+  description?: number;
+  icon?: number;
+  action?: number;
+  timeout: number;
+  period: number;
+  dedup?: string;
+  replay?: { duration: number; curve: number[]; frames: number[][] };
+}
+interface Trigger {
+  button: number;
+  views: View[];
+  sequence: boolean;
+  delay: number;
+  threshold: number;
+}
+export interface ToastPlan {
+  buttons: Trigger[];
+  layers: number;
+  stack: {
+    gap: number;
+    expandedGap: number;
+    limit: number;
+    swipe: number;
+    reverse: number;
+    shrink: number;
+    duration: number;
+    curve: number[];
+    width: number;
+    inset: number;
+  };
+}
+interface Request {
+  plan: ToastPlan;
+  rules: Rule[][];
+  trigger: Trigger;
+  count: number;
+}
+interface Entry extends Request {
+  id: number;
+  view: View;
+  closing?: boolean;
+  revision?: number;
+}
+const Dispatch = React.createContext<(request: Request) => void>(() =>
+  error("Missing ToastHost"),
+);
+function cancel(timer: thread) {
+  if (coroutine.status(timer) !== "dead") task.cancel(timer);
+}
+function Button({
+  s,
+  click,
+  order,
+}: {
+  s: Rule;
+  click: () => void;
+  order?: number;
+}) {
+  const [hot, set] = React.useBinding(false);
+  return (
+    <textbutton
+      LayoutOrder={order}
+      {...colors(s, hot)}
+      {...label(s, hot)}
+      Position={s.pos}
+      Size={s.size}
+      AutoButtonColor={false}
+      Change={{
+        GuiState: (n) =>
+          set(
+            n.GuiState === Enum.GuiState.Hover ||
+              n.GuiState === Enum.GuiState.Press,
+          ),
+      }}
+      Event={{ Activated: click }}
+    >
+      <Decor s={s} />
+    </textbutton>
+  );
+}
+export function ToastDemo({
+  plan,
+  rules,
+  order,
+}: {
+  plan: ToastPlan;
+  rules: Rule[][];
+  order?: number;
+}) {
+  const dispatch = React.useContext(Dispatch);
+  const count = React.useRef(0);
+  function trigger(t: Trigger) {
+    return (
+      <Button
+        key={"Trigger" + t.button}
+        s={rules[t.button][0]}
+        order={order}
+        click={() =>
+          dispatch({ plan, rules, trigger: t, count: ++count.current })
+        }
+      />
+    );
+  }
+  if (plan.buttons.size() === 1) return trigger(plan.buttons[0]);
+  const last = rules[plan.buttons[plan.buttons.size() - 1].button][0];
+  return (
+    <frame
+      LayoutOrder={order}
+      Size={new UDim2(1, 0, 0, last.pos.Y.Offset + last.size.Y.Offset)}
+      BackgroundTransparency={1}
+    >
+      {plan.buttons.map(trigger)}
+    </frame>
+  );
+}
+function Copy({ s, text }: { s: Rule; text?: string }) {
+  const lines = (text ?? s.text).split("\n");
+  const h = s.size.Y.Offset / lines.size();
+  return (
+    <>
+      {lines.map((line, i) => (
+        <textlabel
+          key={"Line" + i}
+          {...colors(s)}
+          {...label(s)}
+          Text={line}
+          TextXAlignment={Enum.TextXAlignment.Left}
+          Position={s.pos.add(UDim2.fromOffset(0, h * i))}
+          Size={new UDim2(1, -s.pos.X.Offset, 0, h)}
+        >
+          <Decor s={s} />
+        </textlabel>
+      ))}
+    </>
+  );
+}
+function Notice({
+  entry,
+  index,
+  y,
+  height,
+  expanded,
+  hover,
+  close,
+  replace,
+  remove,
+}: {
+  entry: Entry;
+  index: number;
+  y: number;
+  height: number;
+  expanded: boolean;
+  hover: (active: boolean) => void;
+  close: () => void;
+  replace: (v: View) => void;
+  remove: () => void;
+}) {
+  const { view, plan, rules, trigger } = entry;
+  const { stack } = plan;
+  const hidden = !expanded && index > 0;
+  const box = hidden ? rules[plan.layers][index] : rules[view.box][0];
+  const title = rules[view.title][0];
+  const progress = useMotion(entry.closing ? 0 : 1, stack, 0);
+  const shift = useMotion(y, stack);
+  const scale = useMotion(hidden ? 1 - index * stack.shrink : 1, stack);
+  const h = useMotion(height, stack);
+  const [replay, animate] = React.useBinding(new Vector2(1, 0));
+  React.useLayoutEffect(() => {
+    const motion = view.replay;
+    if (!motion || !entry.revision) return;
+    const start = os.clock();
+    const c = game.GetService("RunService").PreRender.Connect(() => {
+      const time = (os.clock() - start) / motion.duration;
+      if (time >= 1) {
+        animate(new Vector2(1, 0));
+        c.Disconnect();
+        return;
+      }
+      let i = 1;
+      while (motion.frames[i][0] < time) i++;
+      const a = motion.frames[i - 1],
+        b = motion.frames[i];
+      const t = ease((time - a[0]) / (b[0] - a[0]), motion.curve);
+      animate(new Vector2(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t));
+    });
+    return () => c.Disconnect();
+  }, [entry.revision, view]);
+  const [drag, move] = React.useBinding(Vector2.zero);
+  const release = React.useRef<() => void>();
+  React.useEffect(() => () => release.current?.(), []);
+  function begin(_: TextButton, input: InputObject) {
+    const touch = input.UserInputType === Enum.UserInputType.Touch;
+    if (!touch && input.UserInputType !== Enum.UserInputType.MouseButton1)
+      return;
+    release.current?.();
+    const from = input.Position;
+    const service = game.GetService("UserInputService");
+    let horizontal: boolean | undefined,
+      peak = 0;
+    const changed = service.InputChanged.Connect((n) => {
+      if (
+        touch
+          ? n !== input
+          : n.UserInputType !== Enum.UserInputType.MouseMovement
+      )
+        return;
+      const delta = n.Position.sub(from);
+      if (horizontal === undefined && delta.Magnitude >= 1)
+        horizontal = math.abs(delta.X) > math.abs(delta.Y);
+      const d = math.max(0, horizontal ? delta.X : delta.Y);
+      peak = math.max(peak, d);
+      move(horizontal ? new Vector2(d, 0) : new Vector2(0, d));
+    });
+    const ended = service.InputEnded.Connect((n) => {
+      if (
+        touch
+          ? n !== input
+          : n.UserInputType !== Enum.UserInputType.MouseButton1
+      )
+        return;
+      release.current?.();
+      const d = drag.getValue().Magnitude;
+      if (d > stack.swipe && peak - d < stack.reverse) {
+        hover(false);
+        close();
+      } else move(Vector2.zero);
+    });
+    release.current = () => {
+      changed.Disconnect();
+      ended.Disconnect();
+      release.current = undefined;
+    };
+  }
+  const remaining = React.useRef(view.timeout);
+  React.useEffect(() => {
+    remaining.current = view.timeout;
+  }, [view, entry.id, entry.revision]);
+  React.useEffect(() => {
+    if (entry.closing) {
+      const timer = task.delay(stack.duration, remove);
+      return () => cancel(timer);
+    }
+    if (expanded || view.timeout === 0) return;
+    const start = os.clock();
+    const timer = task.delay(math.max(0, remaining.current), close);
+    return () => {
+      cancel(timer);
+      remaining.current -= os.clock() - start;
+    };
+  }, [entry.closing, expanded, view, entry.id, entry.revision]);
+  React.useEffect(() => {
+    if (trigger.delay <= 0 || view !== trigger.views[0] || entry.closing)
+      return;
+    const timer = task.delay(trigger.delay, () =>
+      replace(trigger.views[math.random() > trigger.threshold ? 2 : 1]),
+    );
+    return () => cancel(timer);
+  }, [view, entry.id, entry.closing]);
+  const icon = view.icon !== undefined ? rules[view.icon][0] : undefined;
+  return (
+    <canvasgroup
+      {...colors(box)}
+      ZIndex={stack.limit - index}
+      GroupTransparency={progress.map((v) => 1 - v)}
+      AnchorPoint={new Vector2(1, 0)}
+      Position={React.joinBindings({
+        progress,
+        shift,
+        scale,
+        replay,
+        drag,
+      }).map(
+        ({ progress: p, shift: d, scale: k, replay: r, drag: v }) =>
+          new UDim2(
+            1,
+            -stack.inset - ((1 - k * r.X) * stack.width) / 2 + r.Y + v.X,
+            1,
+            -p * (stack.inset + d) + v.Y,
+          ),
+      )}
+      Size={h.map((v) => new UDim2(1, -2 * stack.inset, 0, v))}
+      Event={{ MouseEnter: () => hover(true), MouseLeave: () => hover(false) }}
+    >
+      <uiscale
+        Scale={React.joinBindings({ scale, replay }).map(
+          ({ scale: k, replay: r }) => k * r.X,
+        )}
+      />
+      <uisizeconstraint MaxSize={new Vector2(stack.width, math.huge)} />
+      <Decor s={box} />
+      <textbutton
+        key="InputBlocker"
+        Event={{ InputBegan: begin }}
+        Text=""
+        BackgroundTransparency={1}
+        Size={UDim2.fromScale(1, 1)}
+        Selectable={false}
+        AutoButtonColor={false}
+        ZIndex={0}
+      />
+      {!hidden && (
+        <>
+          {icon &&
+            (view.period > 0 ? (
+              <Spinner s={icon} period={view.period} />
+            ) : (
+              <Glyph s={icon} />
+            ))}
+          <Copy
+            key="Title"
+            s={title}
+            text={
+              trigger.sequence
+                ? title.text.gsub("1", tostring(entry.count))[0]
+                : undefined
+            }
+          />
+          {view.description !== undefined && (
+            <Copy key="Description" s={rules[view.description][0]} />
+          )}
+          {view.action !== undefined && (
+            <Button
+              key="Action"
+              s={rules[view.action][0]}
+              click={() => replace(trigger.views[1])}
+            />
+          )}
+        </>
+      )}
+    </canvasgroup>
+  );
+}
+export function ToastHost({ children }: React.PropsWithChildren<{}>) {
+  const [entries, set] = React.useState<Entry[]>([]);
+  const serial = React.useRef(0);
+  const [expanded, expand] = React.useState(false);
+  const leave = React.useRef<thread>();
+  React.useEffect(
+    () => () => {
+      if (leave.current) cancel(leave.current);
+    },
+    [],
+  );
+  const push = React.useCallback((r: Request) => {
+    const view =
+      r.trigger.views[
+        r.trigger.sequence ? math.random(1, r.trigger.views.size()) - 1 : 0
+      ];
+    const id = ++serial.current;
+    set((old) => {
+      if (
+        view.dedup !== undefined &&
+        old.some((e) => e.view.dedup === view.dedup)
+      )
+        return old.map((e) =>
+          e.view.dedup === view.dedup
+            ? { ...r, view, id: e.id, revision: id }
+            : e,
+        );
+      const items: Entry[] = [{ ...r, view, id }];
+      for (const e of old) {
+        if (items.size() >= r.plan.stack.limit) break;
+        items.push(e);
+      }
+      return items;
+    });
+  }, []);
+  function hover(active: boolean) {
+    if (leave.current) cancel(leave.current);
+    if (active) expand(true);
+    else leave.current = task.delay(0.12, () => expand(false));
+  }
+  let offset = 0;
+  const front = entries[0];
+  const stack = entries.map((entry, index) => {
+    const { rules, view, plan, id } = entry;
+    const height = expanded
+      ? rules[view.box][0].size.Y.Offset
+      : front.rules[front.view.box][0].size.Y.Offset;
+    const y = height + offset;
+    offset += expanded ? height + plan.stack.expandedGap : plan.stack.gap;
+    return (
+      <Notice
+        key={"Toast" + id}
+        entry={entry}
+        index={index}
+        height={height}
+        y={y}
+        expanded={expanded}
+        hover={hover}
+        close={() =>
+          set((old) =>
+            old.map((e) => (e.id === id ? { ...e, closing: true } : e)),
+          )
+        }
+        remove={() => set((old) => old.filter((e) => e.id !== id))}
+        replace={(v) =>
+          set((old) => old.map((e) => (e.id === id ? { ...e, view: v } : e)))
+        }
+      />
+    );
+  });
+  return (
+    <Dispatch.Provider value={push}>
+      {children}
+      {entries.size() > 0 &&
+        createPortal(
+          <screengui
+            key="CossToasts"
+            DisplayOrder={120}
+            ScreenInsets={Enum.ScreenInsets.None}
+            ResetOnSpawn={false}
+            ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
+          >
+            {stack}
+          </screengui>,
+          game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+        )}
+    </Dispatch.Provider>
+  );
+}

@@ -15,6 +15,7 @@ import {
   Select,
 } from "../components";
 import { Context, full, PageActive } from "../components/shared";
+import { ToastHost } from "../components/ToastDemo";
 import { Catalog, groups } from "./Catalog";
 
 import {
@@ -218,7 +219,9 @@ function App() {
   const toggle = React.useCallback(() => setDark((d) => !d), []);
   return (
     <Provider dark={dark}>
-      <Gallery toggle={toggle} />
+      <ToastHost>
+        <Gallery toggle={toggle} />
+      </ToastHost>
     </Provider>
   );
 }

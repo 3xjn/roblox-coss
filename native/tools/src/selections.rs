@@ -7,6 +7,7 @@ mod commands;
 mod flights;
 mod selects;
 mod sliders;
+mod toasts;
 use super::{alpha, color, curve};
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write, fs};
@@ -1161,6 +1162,11 @@ pub fn compile(particles: &Value) {
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {TableViewport,TableBand,TableCheck} from '../TableParts';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let calendars: Value =
         serde_json::from_str(&fs::read_to_string("dist/calendars.json").unwrap()).unwrap();
+    let toasts: Value =
+        serde_json::from_str(&fs::read_to_string("dist/toasts.json").unwrap()).unwrap();
+    let mut toast_plans = serde_json::Map::new();
+    let mut toast_common = None;
+    let mut toast_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ToastDemo,ToastPlan} from '../ToastDemo';\n");
     let mut calendar_plans = serde_json::Map::new();
     let mut calendar_common = None;
     let mut calendar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {DateGrid,CalendarPlan} from '../DateGrid';\n");
@@ -1288,6 +1294,9 @@ pub fn compile(particles: &Value) {
         sheet.sliders(&sliders[mode]);
         sheet.gauges(&gauges[mode]);
         sheet.content(&content[mode]);
+        let mut toast = Sheet::default();
+        toast_plans.insert(mode.clone(), toast.toasts(&toasts[mode]));
+        emit_sheet("toast", mode, toast, &mut toast_common, &mut toast_imports);
         let mut calendar = Sheet::default();
         calendar_plans.insert(mode.clone(), calendar.calendars(&calendars[mode]));
         emit_sheet(
@@ -1382,7 +1391,14 @@ pub fn compile(particles: &Value) {
         Value::Object(calendar_plans)
     )
     .unwrap();
+    writeln!(
+        toast_imports,
+        "const plans:Record<string,Record<string,ToastPlan>>={};",
+        Value::Object(toast_plans)
+    )
+    .unwrap();
     for (file, mut header, body) in [
+        ("toasts", toast_imports, toast_common),
         ("calendars", calendar_imports, calendar_common),
         ("joined", joined_imports, joined_common),
         ("selections", imports, common),

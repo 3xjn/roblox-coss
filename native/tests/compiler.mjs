@@ -258,10 +258,10 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
   const ids = Object.keys(
     JSON.parse(readFileSync("dist/registry.json")).examples,
   ).filter((n) =>
-    /^p-(alert|empty|kbd|separator|frame|collapsible)-\d+$/.test(n),
+    /^p-(alert|empty|kbd|separator|frame|collapsible|scroll-area)-\d+$/.test(n),
   );
   const jsx = readFileSync("src/components/generated/selections.tsx", "utf8");
-  assert.equal(ids.length, 15);
+  assert.equal(ids.length, 20);
   assert.equal(Object.keys(data).length, 4);
   for (const [mode, groups] of Object.entries(data)) {
     assert.deepEqual(Object.keys(groups), ids);
@@ -317,6 +317,31 @@ test("responsive content retains upstream line breaks, icons, and viewport-speci
           empty.at(-1).style.height,
         64,
       );
+    for (const [i, [w, h, height, fade]] of [
+      [0, 1240, 256, 0],
+      [2896, 0, 114, 0],
+      [400, 488, 320, 0],
+      [0, 1240, 256, 24],
+      [2896, 0, 124, 0],
+    ].entries()) {
+      const views = groups["p-scroll-area-" + (i + 1)];
+      for (const view of views) {
+        const m = view.scroll;
+        assert.deepEqual(
+          [m.width, m.height, view.style.height, m.fade],
+          [w, h, height, fade],
+        );
+        assert.deepEqual(
+          [m.margin, m.thickness, m.show, m.duration, m.delay],
+          [4, 6, 0.1, 0.15, 0.3],
+        );
+        assert.equal(view.children[0].slot, "scroll-area-content");
+        const body = view.children[0].children[0];
+        if (!w) assert.equal(body.children[1].children.length, 50);
+        else if (!h) assert.equal(body.children.length, 20);
+        else assert.equal(body.text.split("\n").length, 19);
+      }
+    }
     const separator = groups["p-separator-1"].at(-1);
     assert.deepEqual(separator.w, [0, 288]);
   }

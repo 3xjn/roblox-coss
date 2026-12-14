@@ -421,19 +421,11 @@ function examples(page: string, report: Report): Example[][] {
               ]}
             />,
           ],
-          [
-            "ScrollArea",
-            <C.ScrollArea height={256}>
-              <Copy text="Tags" />
-              {new Array<number>(30, 0).map((_, i) => (
-                <Copy
-                  order={i + 1}
-                  key={tostring(i)}
-                  text={"v1.0.0-alpha." + i}
-                />
-              ))}
-            </C.ScrollArea>,
-          ],
+          ["ScrollArea", <C.ScrollArea variant="vertical" />],
+          ["ScrollArea · Horizontal", <C.ScrollArea variant="horizontal" />],
+          ["ScrollArea · Both axes", <C.ScrollArea variant="both" />],
+          ["ScrollArea · Fade", <C.ScrollArea variant="fade" />],
+          ["ScrollArea · Gutter", <C.ScrollArea variant="gutter" />],
         ],
       ];
     default:

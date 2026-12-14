@@ -1054,6 +1054,10 @@ export async function particles(browser, faces, inventory) {
         );
       } else if (content[key][name]) {
         content[key][name].forEach(visit);
+        if (content[key][name][0].scroll)
+          gaps.add(
+            "scroll area / rounded overflow clipping, overscroll and platform wheel behavior",
+          );
         if (content[key][name][0].fold)
           gaps.add("collapsible / native focus and transition interruption");
         gaps.add("content / native glyph rasterization and sub-180px wrapping");

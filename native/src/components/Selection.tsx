@@ -8,6 +8,21 @@ interface Paint {
   ft: number;
 }
 export interface Rule {
+  scroll?: {
+    width: number;
+    height: number;
+    margin: number;
+    thickness: number;
+    fade: number;
+    color: Color3;
+    transparency: number;
+    radius: number;
+    background: Color3;
+    duration: number;
+    delay: number;
+    show: number;
+    curve: number[];
+  };
   metrics?: {
     fade: number;
     margin: number;

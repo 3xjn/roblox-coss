@@ -229,6 +229,19 @@ verifies chevron rotation. Both renderers use Studio's Roboto Mono for
 `font-mono`. Native glyphs, shadows and widths below the first breakpoint
 remain fidelity gaps.
 
+ScrollArea uses the five upstream examples in Data and Content. The compiler
+captures the scroll extents, maximum widths, gutters, masks and thumb styles.
+Roblox handles wheel and touch scrolling. Custom tracks use native bindings.
+The `variant` values are `vertical`, `horizontal`, `both`, `fade` and `gutter`.
+The existing children API remains available for custom lists.
+
+Run `node tests/scroll-browser.mjs` and
+`stud exec -p dist/native.rbxlx --play --timeout 100s tests/scroll-areas.luau`
+to replay thumb drags. Use `node tools/tab-grid.mjs darkwide scroll` for
+image comparisons. The mask uses the page background, so other backgrounds
+can show seams. Rounded clipping, touch overscroll, platform wheel behavior
+and native type rendering still need comparison.
+
 The Meters section compiles all four meter and three progress examples.
 Chromium supplies resolved numeric ranges, label positions and the indicator
 width transition. The compiler steps the actual upstream timer with known

@@ -8,7 +8,7 @@ const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
 const folds = process.argv[3] === "folds";
-const content = ["alerts", "frames", "content", "folds"].includes(
+const content = ["alerts", "frames", "content", "folds", "scroll"].includes(
   process.argv[3],
 )
   ? JSON.parse(readFileSync("dist/content.json"))[mode]
@@ -76,7 +76,9 @@ const names = Object.keys(
             ? n.startsWith("p-alert-")
             : process.argv[3] === "frames"
               ? n.startsWith("p-frame-")
-              : !/^p-(frame|alert)-/.test(n)
+              : process.argv[3] === "scroll"
+                ? n.startsWith("p-scroll-area-")
+                : !/^p-(frame|alert|scroll-area)-/.test(n)
       : gauges
         ? /^p-(meter|progress)-\d+$/.test(n)
         : sliders
@@ -160,6 +162,7 @@ const grids = {
   alerts: [320, 180, 4, "alert-grid"],
   frames: [400, 310, 3, "frame-grid"],
   content: [400, 400, 3, "content-grid"],
+  scroll: [400, 334, 3, "scroll-grid"],
   gauges: [320, 96, 3, "gauge-grid"],
   sliders: [310, 122, 4, "slider-grid"],
   "slider-extra": [310, 290, 4, "slider-extra-grid"],

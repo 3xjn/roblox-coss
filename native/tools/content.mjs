@@ -95,6 +95,121 @@ export function prepare(n) {
   n.children.forEach(prepare);
   return n;
 }
+// The viewport's scroll extent is independent of its border box. Keep the
+// content tree in viewport coordinates and lower the transient bars separately.
+async function scrollLayouts(page, root, resize, inspect) {
+  const viewport = root.locator("[data-slot=scroll-area-viewport]");
+  const scroll = async (w) => {
+    await resize(w);
+    await settle(page);
+    await viewport.evaluate((el) => {
+      for (const leaf of el.querySelectorAll("p"))
+        leaf.dataset.measureLines = "";
+    });
+    const view = prepare(await root.evaluate(inspect));
+    const panel = view.children.find((n) => n.slot === "scroll-area-viewport");
+    const content = panel.children[0];
+    if (content.slot !== "scroll-area-content")
+      throw Error("Unexpected scroll content");
+    const spec = await viewport.evaluate((el) => {
+      const s = getComputedStyle(el),
+        root = getComputedStyle(document.documentElement);
+      const size = s.getPropertyValue("--fade-size").trim();
+      if (s.maskImage !== "none" && !size.endsWith("rem"))
+        throw Error("Unsupported scroll mask");
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.fillStyle = root.backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      return {
+        width: el.scrollWidth > el.clientWidth ? el.scrollWidth : 0,
+        height: el.scrollHeight > el.clientHeight ? el.scrollHeight : 0,
+        fade:
+          s.maskImage === "none"
+            ? 0
+            : parseFloat(size) * parseFloat(root.fontSize),
+        background: [...ctx.getImageData(0, 0, 1, 1).data],
+      };
+    });
+    const bars = view.children.filter(
+      (n) => n.slot === "scroll-area-scrollbar",
+    );
+    if (
+      !bars.length ||
+      bars.length !== Number(!!spec.width) + Number(!!spec.height)
+    )
+      throw Error("Missing scrollbars");
+    const bar = bars[0],
+      thumb = bar.children[0];
+    const margin = Math.min(
+      bar.bounds[0] - panel.bounds[0],
+      bar.bounds[1] - panel.bounds[1],
+    );
+    const thickness = Math.min(bar.style.width, bar.style.height);
+    const timings = await root
+      .locator("[data-slot=scroll-area-scrollbar]")
+      .first()
+      .evaluate((el) => {
+        const s = getComputedStyle(el);
+        return [
+          parseFloat(s.transitionDuration),
+          parseFloat(s.transitionDelay),
+        ];
+      });
+    view.scroll = {
+      ...spec,
+      margin,
+      thickness,
+      color: thumb.style.bg,
+      radius: thumb.style.radius,
+      duration: timings[0],
+      delay: timings[1],
+    };
+    view.children = [content];
+    // geometry() will use the border box as parent; rebase its first child
+    // to the ScrollingFrame's inner origin after deriving the scales.
+    return view;
+  };
+  const wide = await scroll(1536);
+  await page.mouse.move(45, 45);
+  await settle(page);
+  const active = await root
+    .locator("[data-slot=scroll-area-scrollbar]")
+    .first()
+    .evaluate((el) => {
+      const s = getComputedStyle(el);
+      if (Number(s.opacity) !== 1) throw Error("Expected visible scrollbar");
+      return {
+        show: parseFloat(s.transitionDuration),
+        curve: s.transitionTimingFunction,
+      };
+    });
+  await page.mouse.move(2, 750);
+  await settle(page);
+  const cap = wide.style.maxWidth || 1536;
+  const layouts = [];
+  for (const [a, b] of [
+    [180, cap],
+    [cap + 1, 1536],
+  ]) {
+    if (a > b) continue;
+    const view = await scroll(b),
+      other = await scroll(a);
+    if (JSON.stringify(view.scroll) !== JSON.stringify(other.scroll))
+      throw Error("Nonlinear scroll extent");
+    geometry(view, other, [0, 0, b, 800], [0, 0, a, 800]);
+    const c = view.children[0],
+      s = view.style.sides;
+    c.x = [0, 0];
+    c.y = 0;
+    c.w = [1, 0];
+    if (!s.every((n) => n === s[0])) throw Error("Asymmetric scroll border");
+    view.style.minContainer = a;
+    Object.assign(view.scroll, active);
+    layouts.push(view);
+  }
+  return layouts;
+}
+
 export async function captureContent(
   browser,
   faces,
@@ -103,7 +218,9 @@ export async function captureContent(
   attachIcons,
 ) {
   const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-(alert|kbd|empty|separator|collapsible|frame)-\d+$/.test(id),
+    /^p-(alert|kbd|empty|separator|collapsible|frame|scroll-area)-\d+$/.test(
+      id,
+    ),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -134,6 +251,11 @@ export async function captureContent(
             await document.fonts.ready;
           }, id);
           await settle(page);
+          if (id.startsWith("p-scroll-area-")) {
+            groups[id] = await scrollLayouts(page, root, resize, inspect);
+            await resize(0);
+            continue;
+          }
           const trigger = root.locator("[data-slot=collapsible-trigger]");
           const closed = (await trigger.count()) ? await read(344) : undefined;
           const buttons = [];

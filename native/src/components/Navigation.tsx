@@ -1,4 +1,11 @@
 import React from "@rbxts/react";
+import {
+  ScrollArea1,
+  ScrollArea2,
+  ScrollArea3,
+  ScrollArea4,
+  ScrollArea5,
+} from "./generated/selections";
 import { Choice, Context, Edges, Placement, fill, useChoice } from "./shared";
 import { Action, Children, Copy, Options, Row, Stack, useSet } from "./Parts";
 import { Button, Separator } from "./Controls";
@@ -268,7 +275,25 @@ export function Collapsible(
     </Stack>
   );
 }
-export function ScrollArea({
+const scrollAreas = {
+  vertical: ScrollArea1,
+  horizontal: ScrollArea2,
+  both: ScrollArea3,
+  fade: ScrollArea4,
+  gutter: ScrollArea5,
+};
+export function ScrollArea(
+  props:
+    | (Children & { height?: number })
+    | (Placement & { variant: keyof typeof scrollAreas }),
+) {
+  if ("variant" in props) {
+    const Demo = scrollAreas[props.variant];
+    return <Demo order={props.order} />;
+  }
+  return <CustomScrollArea {...props} />;
+}
+function CustomScrollArea({
   height = 140,
   children,
   order,

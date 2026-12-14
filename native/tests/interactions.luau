@@ -61,11 +61,23 @@ local before=b.Notify.AbsolutePosition.Y
 result.accordion=click(b.Accordion.license.Trigger,function() return b.Accordion.license.Panel.AbsoluteSize.Y>0 end)
 task.wait(.25)
 assert(math.abs(b.Notify.AbsolutePosition.Y-before-36)<1,"accordion reflow")
-result.toast=click(b.Notify,function() return gallery.Toast.GroupTransparency<1 end)
+local stack=gallery.Toasts
+result.toast=click(b.Notify,function()
+    local newest=stack:FindFirstChild("Toast1")
+    return newest and newest.GroupTransparency<1
+end)
+for i=2,4 do
+    click(b.Notify,function() return stack:FindFirstChild("Toast"..i) end)
+end
 task.wait(.6)
-assert(gallery.Toast.GroupTransparency==0,"toast enter")
+assert(not stack:FindFirstChild("Toast1") and #stack:GetChildren()==3,"toast limit")
+assert(stack.Toast4.GroupTransparency==0,"toast enter")
+assert(stack.Toast2.AbsolutePosition.Y<stack.Toast3.AbsolutePosition.Y and stack.Toast3.AbsolutePosition.Y<stack.Toast4.AbsolutePosition.Y,"stack order")
+click(stack.Toast3.Close,function() return stack.Toast3.GroupTransparency>0 end)
+task.wait(.6)
+assert(not stack:FindFirstChild("Toast3") and stack:FindFirstChild("Toast2") and stack:FindFirstChild("Toast4"),"independent dismiss")
 result.theme=click(b.Theme,function() return gallery.BackgroundColor3.R>.8 end)
 task.wait(5)
-assert(gallery.Toast.GroupTransparency==1,"toast exit")
+assert(#stack:GetChildren()==0,"toast exit")
 assert(maxError<1.6,"held pointer error "..maxError)
 return result

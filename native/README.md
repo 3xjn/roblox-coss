@@ -24,6 +24,37 @@ pass `dark={false}` for the light theme. Parent layouts own spacing and order.
 The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
 
+## Gallery coverage
+
+Controls has the original 12 component families. Forms, Pickers, Overlays,
+Display, Actions and Data cover the other 44 upstream TSX files. Use the
+section selector on narrow screens. Right-click the ContextMenu example
+and hover over Tooltip and PreviewCard. Switch themes on Controls.
+
+These examples cover the main interaction for each family. They do not
+implement every upstream prop, variant, keyboard or touch interaction.
+For example, Composer supports text and mentions, Drawer uses buttons
+for dismissal, and the toast stack shows separate rows. The browser
+comparison below only measures selected styles and states.
+
+Each press of **Show toast** adds a notification. The gallery keeps the
+newest three. Each expires after five seconds or can be closed individually.
+Use the hook once in a parent and render its stack outside scrolling content.
+
+```tsx
+function SaveExample() {
+  const notifications = useToasts(3);
+  return (
+    <>
+      <Button text="Save" onClick={() => notifications.push({ title: "Saved" })} />
+      <ToastStack manager={notifications} />
+    </>
+  );
+}
+```
+
+## Provider
+
 ```tsx
 <Provider dark>
   <Slider min={0} max={100} defaultValue={50} onValueChange={print} />
@@ -103,13 +134,16 @@ same build as the running place.
 ```sh
 stud -s <id> play
 stud -s <id> run tests/interactions.luau --vm client --timeout 25s
+stud -s <id> run tests/catalog.luau --vm client --timeout 55s
 stud -s <id> run tests/inline.luau --vm client --timeout 20s
 stud -s <id> run dist/parity.luau --vm client --timeout 20s
 stud -s <id> logs -n 10 --errors
 stud -s <id> stop
 ```
 
-Run `npm test` for the compile and output checks. The inline Studio test
+Run `npm test` for the compile, output and upstream coverage checks.
+The catalog test visits the six additional sections, clicks controls and
+sets TextBox values directly for text input scenarios. The inline Studio test
 checks button hover, selection, toggle, save and layout at both breakpoints.
 The interaction test sends 240 consecutive held moves and checks pointer
 tracking, toggle responses, tab selection, accordion reflow, toast entry and

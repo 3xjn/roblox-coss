@@ -17,6 +17,21 @@ import { Progress, ProgressTrack, ProgressIndicator } from "ui/progress";
 import { Input } from "ui/input";
 import { Textarea } from "ui/textarea";
 import { Separator } from "ui/separator";
+import { Alert, AlertTitle, AlertDescription } from "ui/alert";
+import { Avatar, AvatarFallback } from "ui/avatar";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardPanel,
+} from "ui/card";
+import { Empty, EmptyTitle, EmptyDescription } from "ui/empty";
+import { Frame, FramePanel } from "ui/frame";
+import { Kbd } from "ui/kbd";
+import { Meter } from "ui/meter";
+import { Skeleton } from "ui/skeleton";
+import { Toggle } from "ui/toggle";
 
 createRoot(document.querySelector("main")!).render(
   <>
@@ -69,6 +84,31 @@ createRoot(document.querySelector("main")!).render(
     <Input placeholder="Enter text" />
     <Textarea placeholder="Enter text" />
     <Separator />
+    <Alert>
+      <AlertTitle>Update</AlertTitle>
+      <AlertDescription>Done</AlertDescription>
+    </Alert>
+    <Avatar>
+      <AvatarFallback>AK</AvatarFallback>
+    </Avatar>
+    <Card>
+      <CardHeader>
+        <CardTitle>Title</CardTitle>
+        <CardDescription>Body</CardDescription>
+      </CardHeader>
+      <CardPanel>Content</CardPanel>
+    </Card>
+    <Empty>
+      <EmptyTitle>Title</EmptyTitle>
+      <EmptyDescription>Body</EmptyDescription>
+    </Empty>
+    <Frame>
+      <FramePanel>Content</FramePanel>
+    </Frame>
+    <Kbd>K</Kbd>
+    <Meter value={60} />
+    <Skeleton className="h-4" />
+    <Toggle>Bold</Toggle>
     <ToastProvider />
   </>,
 );

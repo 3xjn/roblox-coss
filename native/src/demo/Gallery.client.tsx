@@ -13,11 +13,15 @@ import {
   Progress,
   Tabs,
   Accordion,
-  Toast,
+  ToastStack,
+  useToasts,
+  SegmentedControl,
+  Select,
 } from "../components";
 import { Context, full } from "../components/shared";
 import { Box } from "../components/ui";
 import { Card as Notifications } from "./Notifications";
+import { Catalog, groups } from "./Catalog";
 
 const tabs = [
   { value: "one", label: "Tab 1", content: "Tab 1 content" },
@@ -57,7 +61,8 @@ function Caption({ text, order }: { text: string; order: number }) {
 }
 function Gallery({ toggle }: { toggle: () => void }) {
   const t = React.useContext(Context);
-  const [visible, show] = React.useState(false);
+  const notifications = useToasts();
+  const [page, navigate] = React.useState("Controls");
   const [small, resize] = React.useState(false);
   const width = small ? new UDim(1, 0) : new UDim(0.5, -20);
   return (
@@ -67,19 +72,54 @@ function Gallery({ toggle }: { toggle: () => void }) {
       {...t.body.surface}
       Change={{ AbsoluteSize: (n) => resize(n.AbsoluteSize.X < 820) }}
     >
+      <frame
+        key="Navigation"
+        BackgroundTransparency={1}
+        Position={new UDim2(0.5, 0, 0, 66)}
+        AnchorPoint={new Vector2(0.5, 0)}
+        Size={new UDim2(1, -48, 0, 40)}
+        ZIndex={4}
+      >
+        <uisizeconstraint MaxSize={new Vector2(1080, 40)} />
+        {small ? (
+          <Select
+            key="Sections"
+            items={groups}
+            value={page}
+            onValueChange={navigate}
+          />
+        ) : (
+          <SegmentedControl
+            key="Sections"
+            items={groups}
+            value={page}
+            onValueChange={navigate}
+          />
+        )}
+      </frame>
+      {page !== "Controls" && (
+        <Catalog
+          key={page}
+          page={page}
+          small={small}
+          report={(title, description) =>
+            notifications.push({ title, description })
+          }
+        />
+      )}
       <scrollingframe
+        Visible={page === "Controls"}
         key="Scroll"
         BackgroundTransparency={1}
         BorderSizePixel={0}
-        Position={UDim2.fromScale(0.5, 0)}
+        Position={new UDim2(0.5, 0, 0, 132)}
         AnchorPoint={new Vector2(0.5, 0)}
-        Size={new UDim2(1, -48, 1, -24)}
+        Size={new UDim2(1, -48, 1, -152)}
         ScrollBarThickness={4}
         CanvasSize={new UDim2()}
         AutomaticCanvasSize={Enum.AutomaticSize.Y}
       >
         <uisizeconstraint MaxSize={new Vector2(1080, 10000)} />
-        <uipadding PaddingTop={new UDim(0, 72)} />
         <uilistlayout
           FillDirection={
             small ? Enum.FillDirection.Vertical : Enum.FillDirection.Horizontal
@@ -135,7 +175,12 @@ function Gallery({ toggle }: { toggle: () => void }) {
             key="Notify"
             order={6}
             text="Show toast"
-            onClick={() => show(true)}
+            onClick={() =>
+              notifications.push({
+                title: "Changes saved",
+                description: "Your preferences have been updated.",
+              })
+            }
           />
           <Button
             key="Theme"
@@ -149,13 +194,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
           </Box>
         </frame>
       </scrollingframe>
-      <Toast
-        key="Toast"
-        open={visible}
-        onDismiss={() => show(false)}
-        title="Changes saved"
-        description="Your preferences have been updated."
-      />
+      <ToastStack key="Toasts" manager={notifications} />
     </frame>
   );
 }

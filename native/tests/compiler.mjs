@@ -1,9 +1,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import ts from "typescript";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
+
+test("gallery includes every upstream component family", () => {
+  const examples = new Set();
+  for (const name of ["Gallery.client", "Catalog"]) {
+    const path = "src/demo/" + name + ".tsx";
+    const source = ts.createSourceFile(
+      path,
+      readFileSync(path, "utf8"),
+      ts.ScriptTarget.Latest,
+    );
+    function visit(node) {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))
+        examples.add(node.tagName.getText(source).replace(/^C\./, ""));
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+  }
+  // ToastStack renders one Toast per notification.
+  if (examples.has("ToastStack")) examples.add("Toast");
+  for (const file of readdirSync("../upstream").filter((file) =>
+    file.endsWith(".tsx"),
+  )) {
+    const component = file
+      .slice(0, -4)
+      .split("-")
+      .map((word) => word[0].toUpperCase() + word.slice(1))
+      .join("");
+    assert.ok(examples.has(component), "Missing example for " + file);
+  }
+});
 
 function collect(body) {
   const file = ts.createSourceFile(

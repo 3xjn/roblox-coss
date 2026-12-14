@@ -268,24 +268,114 @@ export function Accordion(props: PanelProps) {
   );
 }
 
+export interface ToastMessage {
+  title: string;
+  description?: string;
+  timeout?: number;
+}
+interface Entry extends ToastMessage {
+  id: number;
+  open: boolean;
+}
+
+export function useToasts(limit = 3) {
+  assert(
+    limit > 0 && limit % 1 === 0,
+    "Toast limit must be a positive integer",
+  );
+  const serial = React.useRef(0);
+  const [entries, setEntries] = React.useState<Entry[]>([]);
+  const push = (message: ToastMessage) => {
+    const entry = { ...message, id: ++serial.current, open: true };
+    setEntries((previous) => {
+      const list = [entry, ...previous];
+      while (list.size() > limit) list.pop();
+      return list;
+    });
+    return entry.id;
+  };
+  function dismiss(id: number) {
+    setEntries((previous) =>
+      previous.map((item) =>
+        item.id === id ? { ...item, open: false } : item,
+      ),
+    );
+  }
+  function remove(id: number) {
+    setEntries((previous) => previous.filter((item) => item.id !== id));
+  }
+  return { push, dismiss, remove, entries };
+}
+
+function toastHeight(
+  t: React.ContextType<typeof Context>,
+  description?: string,
+) {
+  return (
+    t.toast.height -
+    (description === undefined ? t.toastDescription.line + t.toastText.gap : 0)
+  );
+}
+
+export function ToastStack({
+  manager,
+}: {
+  manager: ReturnType<typeof useToasts>;
+}) {
+  const t = React.useContext(Context);
+  let offset = 0;
+  return (
+    <frame BackgroundTransparency={1} Size={UDim2.fromScale(1, 1)} ZIndex={100}>
+      {manager.entries.map((item, index) => {
+        const y = offset;
+        if (item.open)
+          offset += toastHeight(t, item.description) + t.toastInner.y;
+        return (
+          <Toast
+            key={`Toast${item.id}`}
+            {...item}
+            offset={y}
+            index={index}
+            onDismiss={() => manager.dismiss(item.id)}
+            onExited={() => manager.remove(item.id)}
+          />
+        );
+      })}
+    </frame>
+  );
+}
+
 export function Toast({
   title,
   description,
   open,
   onDismiss,
   timeout = 5000,
-}: {
-  title: string;
-  description?: string;
+  offset = 0,
+  index = 0,
+  onExited,
+}: ToastMessage & {
   open: boolean;
   onDismiss?: () => void;
-  timeout?: number;
+  offset?: number;
+  index?: number;
+  onExited?: () => void;
 }) {
   const t = React.useContext(Context);
   const s = t.toast,
     content = t.toastInner,
     view = t.toastViewport;
   const amount = useMotion(open ? 1 : 0, s, 0);
+  const shift = useMotion(offset, s);
+  const exit = React.useRef(onExited);
+  exit.current = onExited;
+  React.useEffect(() => {
+    if (open || !exit.current) return;
+    const timer = task.delay(s.duration, () => exit.current?.());
+    return () => {
+      if (coroutine.status(timer) !== "dead") task.cancel(timer);
+    };
+  }, [open, s.duration]);
   const dismiss = React.useRef(onDismiss);
   dismiss.current = onDismiss;
   React.useEffect(() => {
@@ -295,30 +385,44 @@ export function Toast({
       if (coroutine.status(timer) !== "dead") task.cancel(timer);
     };
   }, [open, timeout, title, description]);
-  const height =
-    s.height -
-    (description === undefined ? t.toastDescription.line + t.toastText.gap : 0);
+  const height = toastHeight(t, description);
   const pad = content.x + s.stroke.Thickness;
   return (
     <canvasgroup
       {...s.surface}
       AnchorPoint={new Vector2(1, 1)}
-      ZIndex={100}
+      ZIndex={100 - index}
       GroupTransparency={amount.map((f) => 1 - f)}
-      Position={amount.map(
-        (f) => new UDim2(1, -view.right, 1, height - f * (height + view.right)),
+      Position={React.joinBindings({ amount, shift }).map(
+        ({ amount: f, shift: y }) =>
+          new UDim2(1, -view.right, 1, height - f * (height + view.right + y)),
       )}
       Size={new UDim2(1, -2 * view.right, 0, height)}
     >
       <uisizeconstraint MaxSize={new Vector2(view.width, height)} />
       <Edges style={s} />
+      {onExited !== undefined && (
+        <textbutton
+          key="Close"
+          Text="×"
+          {...t.toastDescription.label}
+          BackgroundTransparency={1}
+          AnchorPoint={new Vector2(1, 0)}
+          Position={new UDim2(1, -4, 0, 4)}
+          Size={UDim2.fromOffset(28, 28)}
+          Event={{ Activated: () => dismiss.current?.() }}
+        />
+      )}
       <textlabel
         {...t.toastTitle.label}
         Text={title}
         BackgroundTransparency={1}
         TextXAlignment={Enum.TextXAlignment.Left}
         Position={UDim2.fromOffset(pad, content.y + s.stroke.Thickness)}
-        Size={new UDim2(1, -2 * pad, 0, t.toastTitle.line)}
+        Size={
+          new UDim2(1, -2 * pad - (onExited ? 24 : 0), 0, t.toastTitle.line)
+        }
+        TextTruncate={Enum.TextTruncate.AtEnd}
       />
       {description !== undefined && (
         <textlabel

@@ -108,7 +108,14 @@ export function ActionButton({
       Event={{ Activated: activate }}
       Change={{ GuiState: (n) => change(n.GuiState) }}
     >
-      <Decor s={s} />
+      <Decor
+        s={s}
+        held={
+          s.rim || s.pressedRim
+            ? state.map((v) => v === Enum.GuiState.Press)
+            : undefined
+        }
+      />
       <Hot.Provider value={over}>{children}</Hot.Provider>
     </textbutton>
   );

@@ -382,6 +382,14 @@ test("interactive actions preserve browser branches, icon transforms and loading
     }
     assert.equal(groups["p-badge-12"].href, "/");
     assert.equal(groups["p-button-17"].href, "/");
+    const dark = mode.startsWith("dark");
+    const outline = view(36);
+    assert.equal(outline.style.rim.top, dark);
+    assert.equal(outline.style.rim.color[3], dark ? 15 : 10);
+    assert.equal(outline.down.style.rim?.color[3], dark ? 5 : undefined);
+    assert.equal(view(17).style.rim.inset, 1);
+    assert.deepEqual(view(17).style.rim.color, [255, 255, 255, 41]);
+    assert.deepEqual(view(17).down.style.rim.color, [0, 0, 0, 20]);
     assert.equal(groups["p-badge-20"].kind, "remove");
     assert.equal(groups["p-spinner-1"].views[0].period, 1);
     assert.ok(

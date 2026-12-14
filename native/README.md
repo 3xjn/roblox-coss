@@ -346,7 +346,10 @@ in `dist/actions.json`. The latter include links, a selectable and a removable
 badge, compound buttons, the star count, animated icons and loading states.
 Display uses the compiled spinner. The compiler records the SVG path masks,
 CSS easing, translation and rotation at each breakpoint. Native bindings
-handle hover, press and animation. The avatar button uses initials in place
+handle hover, press and animation. Shared decoration code renders the
+straight portion of one-pixel vertical inset and pseudo-element shadows,
+including the captured pressed paint for action buttons. Curved shadow ends,
+blur and spread remain unverified. The avatar button uses initials in place
 of the remote photo. The copy buttons and editable URL examples use the same
 `CopyLink.Provider` as the toast examples. A confirmed write shows the
 captured success state for the upstream timeout. Otherwise the text is

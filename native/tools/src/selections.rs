@@ -154,15 +154,23 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         if s["backgroundClip"] == "padding-box" {
             write!(out, "insets:{},", s["sides"]).unwrap();
         }
-        if let Some(r) = s.get("rim") {
+    }
+    // Clamp pill radii to the actual box before deriving the straight edge.
+    for (key, style) in [("rim", s), ("pressedRim", &n["down"]["style"])] {
+        if let Some(r) = style.get("rim") {
+            let height = n["bounds"][3].as_f64().unwrap();
+            let width = n["bounds"][2].as_f64().unwrap();
+            let limit = (height.min(width) / 2.).max(0.);
+            let side = |name: &str| r[name].as_f64().unwrap().min(limit);
+            let fade = 1. - (1. - alpha(&r["color"])) * style["opacity"].as_f64().unwrap();
             write!(
                 out,
-                "rim:{{left:{},right:{},top:{},color:{},fade:{}}},",
-                r["left"],
-                r["right"],
+                "{key}:{{left:{},right:{},top:{},inset:{},color:{},fade:{fade}}},",
+                side("left"),
+                side("right"),
                 r["top"],
+                r["inset"].as_f64().unwrap_or(0.),
                 color(&r["color"]),
-                alpha(&r["color"])
             )
             .unwrap();
         }

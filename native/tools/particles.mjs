@@ -254,7 +254,8 @@ export function inspect(el) {
       );
       if (
         rim &&
-        node.matches("[aria-pressed]") &&
+        before.left === "0px" &&
+        before.right === "0px" &&
         before.top === "0px" &&
         before.bottom === "0px"
       ) {
@@ -263,6 +264,24 @@ export function inspect(el) {
         style.rim = { color: rgba(rim[1]), top, left: a, right: b };
       }
       unsupported.push("::before box-shadow");
+    }
+    // Inset shadows begin at the padding edge. Only a single vertical
+    // pixel with no blur or spread can use the same native strip.
+    const inset = c.boxShadow.match(
+      /((?:rgba?|color|oklab|oklch)\([^)]+\)) 0px (-?1)px 0px 0px inset(?:,|$)/,
+    );
+    if (inset && !style.rim) {
+      const top = Number(inset[2]) > 0;
+      const [left, right] = top
+        ? style.corners
+        : style.corners.slice(2).reverse();
+      style.rim = {
+        color: rgba(inset[1]),
+        top,
+        left,
+        right,
+        inset: style.sides[top ? 0 : 2],
+      };
     }
     if (c.letterSpacing !== "normal" && px("letterSpacing"))
       unsupported.push("letter-spacing");

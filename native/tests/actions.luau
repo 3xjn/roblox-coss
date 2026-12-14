@@ -17,12 +17,16 @@ local inset = game:GetService("GuiService"):GetGuiInset()
 local function center(n)
 	return n.AbsolutePosition + n.AbsoluteSize / 2 + inset
 end
-local function click(n)
+local function click(n, checkDown)
 	local p = center(n)
 	mouse:SendMousePosition(p)
 	task.wait(0.06)
 	mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, true, 0)
 	frame:Wait()
+	if checkDown then
+		task.wait(0.05)
+		checkDown()
+	end
 	mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, false, 0)
 	task.wait(0.1)
 end
@@ -63,18 +67,25 @@ for _, mode in { "darkwide", "lightcompact", "lightwide", "darkcompact" } do
 		return assert(gui:FindFirstChild("p-" .. id), id)
 	end
 	local function button(id)
-		return assert(host(id):FindFirstChild("Button1", true), mode .. " " .. id)
+		return (assert(host(id):FindFirstChild("Button1", true), mode .. " " .. id))
 	end
 	local function icon(id)
 		return assert(host(id):FindFirstChild("Icon", true), mode .. " " .. id .. " icon")
 	end
-	assert(#demos == 19)
+	assert(#demos == 21)
 	for _, p in demos do
 		assert(#gui[p[1]]:GetDescendants() > 0, p[1])
 		total += 1
 	end
 	click(button("badge-12"))
-	click(button("button-17"))
+	local linkButton = button("button-17")
+	local rim = assert(linkButton:FindFirstChild("Rim"), "missing inset highlight")
+	local pressed = assert(linkButton:FindFirstChild("PressedRim"), "missing pressed highlight")
+	assert(rim.Visible and not pressed.Visible and rim.BackgroundColor3.R > 0.95)
+	click(linkButton, function()
+		assert(pressed.Visible and not rim.Visible and pressed.BackgroundColor3.R < 0.05)
+	end)
+	assert(rim.Visible and not pressed.Visible, "highlight stuck after release")
 	assert(requests == 2, "links")
 	local badge = button("badge-19")
 	local w = badge.AbsoluteSize.X

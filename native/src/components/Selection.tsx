@@ -80,9 +80,11 @@ export interface Rule {
     left: number;
     right: number;
     top: boolean;
+    inset: number;
     color: Color3;
     fade: number;
   };
+  pressedRim?: Rule["rim"];
   sides?: number[];
   insets?: number[];
   keyRing?: { width: number; color: Color3; fade: number; offset: number };
@@ -489,7 +491,28 @@ function RadioFocus({ s }: { s: Rule }) {
     />
   );
 }
-export function Decor({ s }: { s: Rule }) {
+function RimStrip({
+  r,
+  visible,
+}: {
+  r: NonNullable<Rule["rim"]>;
+  visible?: React.Binding<boolean>;
+}) {
+  return (
+    <frame
+      Visible={visible}
+      BackgroundColor3={r.color}
+      BackgroundTransparency={r.fade}
+      BorderSizePixel={0}
+      Position={
+        new UDim2(0, r.left, r.top ? 0 : 1, r.top ? r.inset : -1 - r.inset)
+      }
+      Size={new UDim2(1, -r.left - r.right, 0, 1)}
+    />
+  );
+}
+
+export function Decor({ s, held }: { s: Rule; held?: React.Binding<boolean> }) {
   const left = s.edge === 3;
   return (
     <>
@@ -505,6 +528,12 @@ export function Decor({ s }: { s: Rule }) {
       )}
       <Corners s={s} />
       {s.focusIndex !== undefined && <RadioFocus s={s} />}
+      {s.rim && (
+        <RimStrip key="Rim" r={s.rim} visible={held?.map((down) => !down)} />
+      )}
+      {held && s.pressedRim && (
+        <RimStrip key="PressedRim" r={s.pressedRim} visible={held} />
+      )}
       {s.ring && (
         <uistroke
           key="FocusRing"
@@ -898,20 +927,7 @@ export function Target({
           }
         />
       )}
-      <Decor s={s} />
-      {s.rim && (
-        <frame
-          key="Rim"
-          Visible={held.map((down) => !down)}
-          BackgroundColor3={s.rim.color}
-          BackgroundTransparency={s.rim.fade}
-          BorderSizePixel={0}
-          Position={
-            new UDim2(0, s.rim.left, s.rim.top ? 0 : 1, s.rim.top ? 0 : -1)
-          }
-          Size={new UDim2(1, -s.rim.left - s.rim.right, 0, 1)}
-        />
-      )}
+      <Decor s={s} held={held} />
       {!linked && !nestedFocus && focused === index && (
         <uistroke
           ApplyStrokeMode={Enum.ApplyStrokeMode.Border}

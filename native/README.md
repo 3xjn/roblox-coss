@@ -14,11 +14,12 @@ It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 the original triggers inside the Coss provider and measures both collapsed
 and expanded stacks. It captures the Undo result, both promise outcomes,
 four message lengths and the success/error replay keyframes. The native
-host shares a queue across the examples, pauses expiration during hover,
-and accepts right or down swipes. The report demo follows the upstream
+host shares a queue across the examples, pauses expiration while the pointer
+is anywhere in the stack (including the gaps between cards), and accepts
+right or down swipes. The report demo follows the upstream
 simulated progress, cancellation and randomized result. It does not transfer a file.
 The save and submit demos anchor notifications to their triggers. The copy
-example selects the link for manual copying in Player. A host that can perform
+example selects a read-only link for manual copying in Player. A host that can perform
 a clipboard write may provide `CopyLink.Provider` from `ToastDemo` with a
 callback returning true only on success. The gallery cannot verify a system
 clipboard write itself. Narrow width reflow, keyboard focus,
@@ -170,7 +171,9 @@ Fields also includes all nine upstream OTP examples. Run
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/otp.luau`
 for editing, focus, masking and validation tests, and
 `node tools/tab-grid.mjs lightcompact otp` for a visual comparison.
-These are local demo inputs. They do not submit codes or implement authentication.
+The active empty slot renders a blinking caret using the measured browser
+font height and CSS caret color. The native editor handles selection of
+occupied slots. These are local demo inputs. They do not submit codes or implement authentication.
 Browser autofill, screen reader announcements and native text selection differ.
 
 All 11 Number Field examples run in Fields, including the quantity form.
@@ -363,7 +366,9 @@ blur and spread remain unverified. The avatar button uses initials in place
 of the remote photo. The copy buttons and editable URL examples use the same
 `CopyLink.Provider` as the toast examples. A confirmed write shows the
 captured success state for the upstream timeout. Otherwise the text is
-selected for manual copying. The download/toast demo is still outstanding. Run `node tools/tab-grid.mjs darkwide actions` for the
+selected for manual copying. Button-only fallbacks are read-only, while
+the editable URL fields retain their original input behavior.
+The download/toast demo is still outstanding. Run `node tools/tab-grid.mjs darkwide actions` for the
 browser/Studio grid and
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/actions.luau`
 for interaction, motion and frame-time checks.

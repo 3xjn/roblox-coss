@@ -446,6 +446,7 @@ function AnchoredPopup({
             {...label(title)}
             BackgroundTransparency={1}
             ClearTextOnFocus={false}
+            TextEditable={false}
             Text={manual}
             Size={UDim2.fromScale(1, 1)}
             Event={{ FocusLost: hide }}
@@ -567,7 +568,6 @@ function Notice({
   y,
   height,
   expanded,
-  hover,
   close,
   replace,
   remove,
@@ -577,7 +577,6 @@ function Notice({
   y: number;
   height: number;
   expanded: boolean;
-  hover: (active: boolean) => void;
   close: () => void;
   replace: (v: View) => void;
   remove: () => void;
@@ -628,7 +627,6 @@ function Notice({
       release.current?.();
       const d = drag.getValue().Magnitude;
       if (d > stack.swipe && peak - d < stack.reverse) {
-        hover(false);
         close();
       } else move(Vector2.zero);
     });
@@ -687,20 +685,18 @@ function Notice({
         ({ progress: p, shift: d, scale: k, replay: r, drag: v }) =>
           new UDim2(
             1,
-            -stack.inset - ((1 - k * r.X) * stack.width) / 2 + r.Y + v.X,
+            -((1 - k * r.X) * stack.width) / 2 + r.Y + v.X,
             1,
-            -p * (stack.inset + d) + v.Y,
+            stack.inset - p * (stack.inset + d) + v.Y,
           ),
       )}
-      Size={h.map((v) => new UDim2(1, -2 * stack.inset, 0, v))}
-      Event={{ MouseEnter: () => hover(true), MouseLeave: () => hover(false) }}
+      Size={h.map((v) => new UDim2(1, 0, 0, v))}
     >
       <uiscale
         Scale={React.joinBindings({ scale, replay }).map(
           ({ scale: k, replay: r }) => k * r.X,
         )}
       />
-      <uisizeconstraint MaxSize={new Vector2(stack.width, math.huge)} />
       <Decor s={box} />
       <textbutton
         key="InputBlocker"
@@ -796,7 +792,11 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
     if (active) expand(true);
     else leave.current = task.delay(0.12, () => expand(false));
   }
+  React.useEffect(() => {
+    if (entries.size() === 0) expand(false);
+  }, [entries]);
   let offset = 0;
+  let bounds = 0;
   const front = entries[0];
   const stack = entries.map((entry, index) => {
     const { rules, view, plan, id } = entry;
@@ -804,6 +804,7 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
       ? rules[view.box][0].size.Y.Offset
       : front.rules[front.view.box][0].size.Y.Offset;
     const y = height + offset;
+    bounds = y;
     offset += expanded ? height + plan.stack.expandedGap : plan.stack.gap;
     return (
       <Notice
@@ -813,7 +814,6 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
         height={height}
         y={y}
         expanded={expanded}
-        hover={hover}
         close={() =>
           set((old) =>
             old.map((e) => (e.id === id ? { ...e, closing: true } : e)),
@@ -838,7 +838,37 @@ export function ToastHost({ children }: React.PropsWithChildren<{}>) {
             ResetOnSpawn={false}
             ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
           >
-            {stack}
+            {/* The stack owns hover, including the gaps. Moving and scaling
+                individual cards must not send competing enter/leave events. */}
+            <frame
+              key="Viewport"
+              BackgroundTransparency={1}
+              AnchorPoint={new Vector2(1, 1)}
+              Position={
+                new UDim2(
+                  1,
+                  -front.plan.stack.inset,
+                  1,
+                  -front.plan.stack.inset,
+                )
+              }
+              Size={new UDim2(1, -2 * front.plan.stack.inset, 0, bounds)}
+              Event={{
+                MouseEnter: () => hover(true),
+                MouseLeave: () => hover(false),
+              }}
+            >
+              <uisizeconstraint
+                MaxSize={new Vector2(front.plan.stack.width, math.huge)}
+              />
+              <frame
+                key="Stack"
+                Size={UDim2.fromScale(1, 1)}
+                BackgroundTransparency={1}
+              >
+                {stack}
+              </frame>
+            </frame>
           </screengui>,
           game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
         )}

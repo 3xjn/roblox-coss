@@ -45,6 +45,7 @@ export interface Rule {
   size: UDim2;
   z: number;
   radius: number;
+  caret?: { height: number; color: Color3; fade: number };
   sweep?: {
     angle: number;
     start: number;

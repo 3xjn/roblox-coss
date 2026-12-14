@@ -172,6 +172,16 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if per_corner || n.get("quantityStep").is_some() {
         write!(out, "corners:{},", s["corners"]).unwrap();
     }
+    if let Some(c) = s.get("caret") {
+        write!(
+            out,
+            "caret:{{height:{},color:{},fade:{}}},",
+            c["height"],
+            color(&c["color"]),
+            alpha(&c["color"])
+        )
+        .unwrap();
+    }
     if let Some(a) = n.get("sweep") {
         write!(
             out,

@@ -66,7 +66,8 @@ task.wait(.25)
 assert(math.abs(b.Notify.AbsolutePosition.Y-before+36)<1,"accordion reflow")
 local stack
 result.toast=click(b.Notify,function()
-    stack=game.Players.LocalPlayer.PlayerGui:FindFirstChild("CossToasts")
+    local portal=game.Players.LocalPlayer.PlayerGui:FindFirstChild("CossToasts")
+    stack=portal and portal:FindFirstChild("Stack",true)
     local newest=stack and stack:FindFirstChild("Toast1")
     return newest and newest.GroupTransparency<1
 end)

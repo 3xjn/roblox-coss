@@ -1,4 +1,5 @@
 -- Verify compiled ToastProvider actions in a disposable Studio session.
+assert(game.Players.LocalPlayer.PlayerGui:WaitForChild("NativeCoss", 15), "gallery not loaded")
 local storage = game.ReplicatedStorage
 local libs = storage.rbxts_include.node_modules["@rbxts"].ReactLua
 local e = require(libs.React).createElement
@@ -101,7 +102,7 @@ for _, dark in { true, false } do
 		)
 		if id == 7 then
 			local link = box.Link
-			assert(link.Text == "https://coss.com" and link:IsFocused(), "manual copy")
+			assert(not link.TextEditable and link.Text == "https://coss.com" and link:IsFocused(), "manual copy")
 			assert(link.SelectionStart == 1 and link.CursorPosition == #link.Text + 1, "select URL")
 			link:ReleaseFocus()
 			task.wait(0.35)

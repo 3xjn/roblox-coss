@@ -1749,6 +1749,10 @@ test("OTP layouts, filtering and validation come from all pinned upstream exampl
       );
       assert.equal(spec.mask, id === "p-otp-field-10");
       assert.ok(focus.ring);
+      assert.deepEqual(focus.caret.color, focus.text);
+      assert.ok(
+        focus.caret.height >= focus.size && focus.caret.height <= focus.line,
+      );
       if (spec.expected || spec.pulse)
         assert.notDeepEqual(invalid.ring, focus.ring);
       for (const layouts of states) {

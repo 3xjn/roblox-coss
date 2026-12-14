@@ -18,6 +18,7 @@ const Owner = React.createContext<{
   active: number;
   mask: boolean;
   focused: Rule;
+  caret: NonNullable<Rule["caret"]>;
   choose: (index: number) => void;
 }>(undefined!);
 
@@ -144,6 +145,7 @@ export function OtpScope({
           value,
           active,
           mask,
+          caret: focus.caret!,
           focused: state === 1 || pulsing ? invalid! : focus,
           choose,
         }}
@@ -181,6 +183,33 @@ export function OtpLabel({ s, name }: { s: Rule; name: string }) {
     </Region>
   );
 }
+// Only the active empty slot mounts a timer. Filled slots represent a
+// selected digit, and the hidden native editor owns selection and input.
+function Caret({ paint }: { paint: NonNullable<Rule["caret"]> }) {
+  const [visible, show] = React.useBinding(true);
+  React.useEffect(() => {
+    const blink = task.spawn(() => {
+      while (true) {
+        task.wait(0.53);
+        show(!visible.getValue());
+      }
+    });
+    return () => task.cancel(blink);
+  }, [visible]);
+  return (
+    <frame
+      key="Caret"
+      Visible={visible}
+      AnchorPoint={new Vector2(0.5, 0.5)}
+      Position={UDim2.fromScale(0.5, 0.5)}
+      Size={UDim2.fromOffset(1, paint.height)}
+      BackgroundColor3={paint.color}
+      BackgroundTransparency={paint.fade}
+      BorderSizePixel={0}
+    />
+  );
+}
+
 export function OtpCell({ s, index }: { s: Rule; index: number }) {
   const owner = React.useContext(Owner);
   const rule = owner.active === index ? owner.focused : s;
@@ -200,6 +229,9 @@ export function OtpCell({ s, index }: { s: Rule; index: number }) {
       Event={{ Activated: () => owner.choose(index) }}
     >
       <Decor s={rule} />
+      {owner.active === index && digit === "" && (
+        <Caret key="Caret" paint={owner.caret} />
+      )}
     </textbutton>
   );
 }

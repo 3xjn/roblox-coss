@@ -1,4 +1,5 @@
 -- Verify compiled clipboard actions in a disposable Studio session.
+assert(game.Players.LocalPlayer.PlayerGui:WaitForChild("NativeCoss", 15), "gallery not loaded")
 local storage = game.ReplicatedStorage
 local libs = storage.rbxts_include.node_modules["@rbxts"].ReactLua
 local e = require(libs.React).createElement
@@ -47,21 +48,15 @@ local function mount(id, confirm)
 			end,
 		}, { demo })
 	end
-	root:render(
-		e(
-			provider,
-			{ dark = true, viewport = 1024 },
-			{
-				Host = e(
-					"Frame",
-					{ Position = UDim2.fromOffset(180, 140), Size = UDim2.fromOffset(300, 200), BackgroundTransparency = 1 },
-					{ demo }
-				),
-			}
-		)
-	)
+	root:render(e(provider, { dark = true, viewport = 1024 }, {
+		Host = e(
+			"Frame",
+			{ Position = UDim2.fromOffset(180, 140), Size = UDim2.fromOffset(300, 200), BackgroundTransparency = 1 },
+			{ demo }
+		),
+	}))
 	task.wait(0.25)
-	return gui.Host
+	return assert(gui:WaitForChild("Host", 5), "copy host not mounted")
 end
 local function press(host)
 	click(assert(host:FindFirstChildWhichIsA("TextButton", true), "missing button"))
@@ -77,6 +72,15 @@ for _, id in { "p-button-35", "p-button-36" } do
 	local host = mount(id, false)
 	press(host)
 	selected(host, "Text copied!")
+	local manual = host:FindFirstChildWhichIsA("TextBox", true)
+	assert(not manual.TextEditable, "copy value must be read-only")
+	mouse:SendKey(true, Enum.KeyCode.X, false)
+	mouse:SendKey(false, Enum.KeyCode.X, false)
+	task.wait(0.12)
+	selected(host, "Text copied!")
+	manual:ReleaseFocus()
+	task.wait(0.12)
+	assert(not host:FindFirstChildWhichIsA("TextBox", true), "copy fallback did not dismiss")
 	host = mount(id, true)
 	press(host)
 	assert(copied == "Text copied!", id)

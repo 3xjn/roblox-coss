@@ -88,6 +88,27 @@ export async function captureOTP(browser, faces, inventory, inspect) {
             throw Error("Unexpected focus");
           await settle(page);
           group.focus = (await first.evaluate(inspect)).style;
+          // The UA draws the caret outside the DOM. Measure a line of its
+          // actual font in the same document and resolve the CSS caret paint.
+          group.focus.caret = await first.evaluate((input) => {
+            const css = getComputedStyle(input);
+            const probe = document.createElement("span");
+            probe.style.cssText = "position:fixed;visibility:hidden";
+            probe.style.font = css.font;
+            probe.textContent = "0";
+            document.body.append(probe);
+            const range = document.createRange();
+            range.selectNodeContents(probe);
+            const height = range.getBoundingClientRect().height;
+            probe.remove();
+            const ctx = document.createElement("canvas").getContext("2d");
+            ctx.fillStyle =
+              css.caretColor === "auto" ? css.color : css.caretColor;
+            ctx.fillRect(0, 0, 1, 1);
+            if (!height || css.textAlign !== "center")
+              throw Error("Unsupported OTP caret");
+            return { height, color: [...ctx.getImageData(0, 0, 1, 1).data] };
+          });
           if (spec.pulse) {
             await page.keyboard.type("9");
             await settle(page);

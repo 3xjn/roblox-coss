@@ -66,7 +66,7 @@ local function render(dark)
 	task.wait(0.8)
 end
 local function stack()
-	return assert(gui.Parent:WaitForChild("CossToasts", 2), "missing toast portal")
+	return assert(gui.Parent:WaitForChild("CossToasts", 2), "missing toast portal").Viewport.Stack
 end
 local function run()
 	click(text(gui, "Default Toast"))
@@ -92,6 +92,22 @@ local function run()
 	text(list, "Success!")
 	text(list, "Uh oh! Something went wrong.")
 	assert(math.abs(front.AbsolutePosition.Y - prev.AbsolutePosition.Y - prev.AbsoluteSize.Y - 12) < 2, "expanded gap")
+	-- Moving between cards and across their gaps must keep the stack expanded.
+	local inset = game:GetService("GuiService"):GetGuiInset()
+	local center = front.AbsolutePosition + front.AbsoluteSize / 2 + inset
+	for _, delta in
+		{ Vector2.new(-30, 0), Vector2.new(25, 7), Vector2.new(0, -front.AbsoluteSize.Y / 2 - 6), Vector2.new(0, -90), Vector2.zero }
+	do
+		mouse:SendMousePosition(center + delta)
+		task.wait(0.24)
+		assert(
+			math.abs(front.AbsolutePosition.Y - prev.AbsolutePosition.Y - prev.AbsoluteSize.Y - 12) < 2,
+			"stack collapsed while hovered"
+		)
+	end
+	mouse:SendMousePosition(Vector2.new(50, 150))
+	task.wait(0.8)
+	assert(math.abs(front.AbsolutePosition.Y - prev.AbsolutePosition.Y - 12) < 2, "stack stayed expanded after leaving")
 	click(text(gui, "Perform Action"))
 	task.wait(0.65)
 	click(text(list, "Undo"))

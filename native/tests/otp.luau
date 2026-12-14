@@ -72,6 +72,14 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		end
 		click(slot(n))
 		assert(editor:IsFocused() and slot(1):FindFirstChild("FocusRing", true), id .. " focus")
+		local caret = assert(slot(1):FindFirstChild("Caret", true), id .. " missing caret")
+		assert(caret.Visible and caret.AbsoluteSize.X == 1 and caret.AbsoluteSize.Y >= 15, id .. " caret sizing")
+		if id == "p-otp-field-1" then
+			task.wait(0.54)
+			assert(not caret.Visible, id .. " blink off")
+			task.wait(0.54)
+			assert(caret.Visible, id .. " blink on")
+		end
 		if id == "p-otp-field-9" then
 			assert(slot(1).TextTransparency == 1, id)
 		end
@@ -108,6 +116,11 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		if id == "p-otp-field-7" then
 			assert(host:FindFirstChild("field-description", true).Text == "Code verified.", id)
 		end
+		if #expected < n then
+			assert(slot(#expected + 1):FindFirstChild("Caret", true), id .. " caret missing after partial entry")
+		else
+			assert(not host:FindFirstChild("Caret", true), id .. " caret on occupied digit")
+		end
 		click(slot(2))
 		assert(slot(2):FindFirstChild("FocusRing", true), id .. " refocus")
 		if id == "p-otp-field-1" then
@@ -127,10 +140,12 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			task.wait(0.06)
 			insert(editor, "2")
 			insert(editor, "3")
+			assert(slot(3):FindFirstChild("Caret", true), id .. " missing advanced caret")
 			assert(editor.Text == "23" and slot(3):FindFirstChild("FocusRing", true), id .. " type " .. editor.Text)
 		end
 		editor:ReleaseFocus()
 		task.wait(0.05)
+		assert(not host:FindFirstChild("Caret", true), id .. " caret survived blur")
 		assert(not host:FindFirstChild("FocusRing", true), id .. " blur")
 		host.Visible = false
 		count += 1

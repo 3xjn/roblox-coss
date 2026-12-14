@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureGroups } from "./toggle-groups.mjs";
 import { captureBinary } from "./binary.mjs";
 import { captureDisclosures } from "./disclosures.mjs";
 import { captureFields } from "./fields.mjs";
@@ -47,6 +48,7 @@ export function inspect(el) {
         rgba(c["border" + k + "Color"]),
       ),
       bg: rgba(c.backgroundColor),
+      backgroundClip: c.backgroundClip,
       text: rgba(c.color),
       stroke: rgba(c.borderTopColor),
       border: px("borderTopWidth"),
@@ -55,6 +57,9 @@ export function inspect(el) {
       ),
       radius: px("borderTopLeftRadius"),
       bottomRadius: px("borderBottomLeftRadius"),
+      corners: ["TopLeft", "TopRight", "BottomRight", "BottomLeft"].map((k) =>
+        px("border" + k + "Radius"),
+      ),
       x: px("paddingLeft"),
       y: px("paddingTop"),
       pb: px("paddingBottom"),
@@ -86,6 +91,8 @@ export function inspect(el) {
       bottom: px("borderBottomWidth"),
     };
     const unsupported = [];
+    if (slot === "separator")
+      style.before = rgba(getComputedStyle(node, "::before").backgroundColor);
     if (node.matches("input,textarea")) {
       style.editor = {
         placeholder: node.placeholder,
@@ -101,9 +108,13 @@ export function inspect(el) {
         unsupported.push("resize handle");
       if (node.readOnly) unsupported.push("read-only selection");
     }
-    const ring = c.boxShadow.match(
-      /(rgba?\([^)]+\)|color\([^)]+\)|oklab\([^)]+\)|oklch\([^)]+\)) 0px 0px 0px ([1-9][\d.]*)px/,
-    );
+    const rings = [
+      ...c.boxShadow.matchAll(
+        /(rgba?\([^)]+\)|color\([^)]+\)|oklab\([^)]+\)|oklch\([^)]+\)) 0px 0px 0px ([1-9][\d.]*)px/g,
+      ),
+    ];
+    const ring = rings.at(-1);
+    if (rings.length > 1) style.ringOffset = Number(rings.at(-2)[2]);
     if (ring) style.ring = { color: rgba(ring[1]), width: Number(ring[2]) };
     for (const pseudo of ["::before", "::after"]) {
       const ps = getComputedStyle(node, pseudo);
@@ -140,8 +151,25 @@ export function inspect(el) {
     }
     if (c.backdropFilter !== "none") unsupported.push("backdrop-filter");
     if (c.boxShadow !== "none") unsupported.push("box-shadow");
-    if (getComputedStyle(node, "::before").boxShadow !== "none")
+    const before = getComputedStyle(node, "::before");
+    if (before.display !== "none" && before.boxShadow !== "none") {
+      // A zero-blur shadow offset by one pixel on a padding-box pseudo
+      // element exposes one stripe over the border. Preserve its CSS color.
+      const rim = before.boxShadow.match(
+        /(rgba?\([^)]+\)|color\([^)]+\)|oklab\([^)]+\)|oklch\([^)]+\)) 0px (-?1)px 0px 0px$/,
+      );
+      if (
+        rim &&
+        node.matches("[aria-pressed]") &&
+        before.top === "0px" &&
+        before.bottom === "0px"
+      ) {
+        const top = Number(rim[2]) < 0;
+        const [a, b] = top ? style.corners : style.corners.slice(2).reverse();
+        style.rim = { color: rgba(rim[1]), top, left: a, right: b };
+      }
       unsupported.push("::before box-shadow");
+    }
     if (c.letterSpacing !== "normal" && px("letterSpacing"))
       unsupported.push("letter-spacing");
     return {
@@ -410,6 +438,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const groups = await captureGroups(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const binary = await captureBinary(
     browser,
     faces,
@@ -441,7 +476,8 @@ export async function particles(browser, faces, inventory) {
         selections[key][name] ||
         fields[key][name] ||
         disclosures[key][name] ||
-        binary[key][name],
+        binary[key][name] ||
+        groups[key][name],
     );
     const gaps = new Set();
     function visit(node) {
@@ -449,7 +485,12 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (binary[key][name]) {
+      if (groups[key][name]) {
+        const group = groups[key][name];
+        group.views.forEach(visit);
+        group.tips.forEach(visit);
+        if (group.tips.length) gaps.add("tooltip / collision positioning");
+      } else if (binary[key][name]) {
         for (const state of binary[key][name].states)
           for (const tree of [...state.layouts, ...state.hover, ...state.press])
             visit(tree);

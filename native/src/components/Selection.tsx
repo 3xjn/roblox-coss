@@ -24,6 +24,19 @@ export interface Rule {
   duration: number;
   curve: number[];
   mask?: number[][];
+  disabled?: boolean;
+  corners?: number[];
+  rim?: {
+    left: number;
+    right: number;
+    top: boolean;
+    color: Color3;
+    fade: number;
+  };
+  sides?: number[];
+  insets?: number[];
+  keyRing?: { width: number; color: Color3; fade: number; offset: number };
+  overlays?: { color: Color3; fade: number }[];
   hoverPaint?: boolean;
   min?: number;
   leading?: number;
@@ -54,6 +67,8 @@ interface Manager {
   choose: (i: number) => void;
   focus: (i: number) => void;
   focused: number;
+  hovered: React.Binding<number>;
+  hover: (index: number, on: boolean) => void;
 }
 const Keys = React.createContext<Manager>(undefined!);
 export const Hot = React.createContext<React.Binding<boolean> | undefined>(
@@ -70,6 +85,7 @@ export function Selection({
   count,
   followsFocus,
   transitions,
+  navigation,
   render,
 }: {
   initial: number;
@@ -77,6 +93,7 @@ export function Selection({
   count: number;
   followsFocus: boolean;
   transitions?: number[][];
+  navigation?: number[][];
   render: (index: number) => React.ReactNode;
 }) {
   const active = React.useContext(PageActive);
@@ -85,6 +102,12 @@ export function Selection({
     setSelected((previous) =>
       transitions ? transitions[previous][index] : index,
     );
+  const [hovered, setHovered] = React.useBinding(-1);
+  const hover = (index: number, on: boolean) => {
+    if (!navigation) return;
+    if (on) setHovered(index);
+    else if (hovered.getValue() === index) setHovered(-1);
+  };
   const [focused, setFocus] = React.useState(-1);
   const owner = React.useRef<() => void>();
   const focus = (value: number) => {
@@ -123,7 +146,28 @@ export function Selection({
         if (phase !== Enum.UserInputState.Begin)
           return Enum.ContextActionResult.Sink;
         const key = event.KeyCode;
-        if (key === forward) index = (index + 1) % count;
+        const destination = navigation?.[index];
+        if (
+          destination &&
+          (key === forward ||
+            key === previous ||
+            key === Enum.KeyCode.Home ||
+            key === Enum.KeyCode.End)
+        ) {
+          const nextIndex =
+            destination[
+              key === forward
+                ? 0
+                : key === previous
+                  ? 1
+                  : key === Enum.KeyCode.Home
+                    ? 2
+                    : 3
+            ];
+          if (nextIndex === undefined || nextIndex < 0)
+            return Enum.ContextActionResult.Pass;
+          index = nextIndex;
+        } else if (key === forward) index = (index + 1) % count;
         else if (key === previous) index = (index + count - 1) % count;
         else if (key === Enum.KeyCode.Home) index = 0;
         else if (key === Enum.KeyCode.End) index = count - 1;
@@ -150,9 +194,71 @@ export function Selection({
     [active, count, vertical, followsFocus],
   );
   return (
-    <Keys.Provider value={{ choose, focus, focused: active ? focused : -1 }}>
+    <Keys.Provider
+      value={{ choose, focus, hovered, hover, focused: active ? focused : -1 }}
+    >
       {render(selected)}
     </Keys.Provider>
+  );
+}
+
+function Corners({ s }: { s: Rule }) {
+  const c = s.corners;
+  if (!c)
+    return s.radius > 0 ? (
+      <uicorner CornerRadius={new UDim(0, s.radius)} />
+    ) : undefined;
+  return (
+    <uicorner
+      TopLeftRadius={new UDim(0, c[0])}
+      TopRightRadius={new UDim(0, c[1])}
+      BottomRightRadius={new UDim(0, c[2])}
+      BottomLeftRadius={new UDim(0, c[3])}
+    />
+  );
+}
+
+// Move the stroke just outside the clipping box on each omitted edge.
+// The neighboring item or separator owns that boundary in the source CSS.
+function PartialStroke({ s }: { s: Rule }) {
+  const [top, right, bottom, left] = s.sides!.map((side) => s.border - side);
+  return (
+    <frame
+      key="Border"
+      ClipsDescendants
+      BackgroundTransparency={1}
+      Size={UDim2.fromScale(1, 1)}
+    >
+      <frame
+        BackgroundTransparency={1}
+        Position={UDim2.fromOffset(-left, -top)}
+        Size={new UDim2(1, left + right, 1, top + bottom)}
+      >
+        <Corners s={s} />
+        <uistroke
+          BorderStrokePosition={Enum.BorderStrokePosition.Inner}
+          Thickness={s.border}
+          Color={s.line}
+          Transparency={s.fade}
+        />
+      </frame>
+    </frame>
+  );
+}
+
+export function GroupDivider({ name, s }: Props) {
+  const { hovered } = React.useContext(Keys);
+  const paint = hovered.map((i) => s.overlays![i + 1]);
+  return (
+    <frame key={name} {...colors(s)} Position={s.pos} Size={s.size}>
+      <frame
+        key="Before"
+        BorderSizePixel={0}
+        Size={UDim2.fromScale(1, 1)}
+        BackgroundColor3={paint.map((p) => p.color)}
+        BackgroundTransparency={paint.map((p) => p.fade)}
+      />
+    </frame>
   );
 }
 
@@ -168,7 +274,7 @@ function Decor({ s }: { s: Rule }) {
           PaddingBottom={new UDim(0, 1)}
         />
       )}
-      {s.radius > 0 && <uicorner CornerRadius={new UDim(0, s.radius)} />}
+      <Corners s={s} />
       {s.ring && (
         <uistroke
           key="FocusRing"
@@ -181,7 +287,9 @@ function Decor({ s }: { s: Rule }) {
       )}
       {s.border > 0 &&
         s.fade < 1 &&
-        (s.edge === 0 ? (
+        (s.sides ? (
+          <PartialStroke s={s} />
+        ) : s.edge === 0 ? (
           <uistroke
             ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
             BorderStrokePosition={Enum.BorderStrokePosition.Inner}
@@ -309,6 +417,35 @@ export function Region({
   );
 }
 
+// CSS padding-box backgrounds stop at the inside of a translucent border.
+function PaddingFill({ s, over }: { s: Rule; over: React.Binding<boolean> }) {
+  const [top, right, bottom, left] = s.insets!;
+  const [tl, tr, br, bl] = s.corners ?? [
+    s.radius,
+    s.radius,
+    s.radius,
+    s.radius,
+  ];
+  const radius = (corner: number, x: number, y: number) =>
+    new UDim(0, math.max(0, corner - math.max(x, y)));
+  return (
+    <frame
+      key="Fill"
+      {...colors(s, over)}
+      ZIndex={0}
+      Position={UDim2.fromOffset(left, top)}
+      Size={new UDim2(1, -left - right, 1, -top - bottom)}
+    >
+      <uicorner
+        TopLeftRadius={radius(tl, left, top)}
+        TopRightRadius={radius(tr, right, top)}
+        BottomLeftRadius={radius(bl, left, bottom)}
+        BottomRightRadius={radius(br, right, bottom)}
+      />
+    </frame>
+  );
+}
+
 export function Target({
   s,
   name,
@@ -320,9 +457,10 @@ export function Target({
 }: React.PropsWithChildren<
   Props & { index: number; tip?: Rule; focusRule?: Rule }
 >) {
-  const { focus, choose, focused } = React.useContext(Keys);
+  const { focus, choose, focused, hover } = React.useContext(Keys);
   const [over, setOver] = React.useBinding(false);
   const [shown, show] = React.useBinding(false);
+  const [held, hold] = React.useBinding(false);
   const timer = React.useRef<thread>();
   const active = React.useContext(PageActive);
   const cancel = () => {
@@ -338,17 +476,25 @@ export function Target({
     <textbutton
       key={name}
       LayoutOrder={order}
-      {...colors(s, over)}
+      {...(s.insets
+        ? { BackgroundTransparency: 1, BorderSizePixel: 0 }
+        : colors(s, over))}
       {...label(s, over)}
       Position={s.pos}
       Size={s.size}
       AutoButtonColor={false}
+      Interactable={!s.disabled}
+      Selectable={!s.disabled}
       Change={{
-        GuiState: (n) =>
-          setOver(
+        GuiState: (n) => {
+          const on =
             n.GuiState === Enum.GuiState.Hover ||
-              n.GuiState === Enum.GuiState.Press,
-          ),
+            n.GuiState === Enum.GuiState.Press;
+          setOver(on);
+          if (s.rim || held.getValue())
+            hold(n.GuiState === Enum.GuiState.Press);
+          hover(index, on);
+        },
       }}
       Event={{
         Activated: () => {
@@ -369,15 +515,30 @@ export function Target({
         MouseLeave: cancel,
       }}
     >
+      {s.insets && <PaddingFill s={s} over={over} />}
       <Decor s={s} />
+      {s.rim && (
+        <frame
+          key="Rim"
+          Visible={held.map((down) => !down)}
+          BackgroundColor3={s.rim.color}
+          BackgroundTransparency={s.rim.fade}
+          BorderSizePixel={0}
+          Position={
+            new UDim2(0, s.rim.left, s.rim.top ? 0 : 1, s.rim.top ? 0 : -1)
+          }
+          Size={new UDim2(1, -s.rim.left - s.rim.right, 0, 1)}
+        />
+      )}
       {focused === index && (
         <uistroke
           ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
           key="FocusRing"
           BorderStrokePosition={Enum.BorderStrokePosition.Outer}
-          Color={focusRule?.ring?.color ?? s.base.fg}
-          Thickness={focusRule?.ring?.width ?? 2}
-          Transparency={focusRule?.ring?.fade ?? 0.5}
+          BorderOffset={new UDim(0, s.keyRing?.offset ?? 0)}
+          Color={s.keyRing?.color ?? focusRule?.ring?.color ?? s.base.fg}
+          Thickness={s.keyRing?.width ?? focusRule?.ring?.width ?? 2}
+          Transparency={s.keyRing?.fade ?? focusRule?.ring?.fade ?? 0.5}
         />
       )}
       {children !== undefined && (

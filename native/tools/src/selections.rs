@@ -47,6 +47,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         [false, false, false, false] | [true, true, true, true] => 0,
         [false, false, true, false] => 2,
         [false, false, false, true] => 3,
+        sides if n["choice"] == true => sides.iter().position(|s| *s).unwrap(),
         _ => panic!("Unsupported edges {}", s["sides"]),
     };
     let border = &s["edge"][edge];
@@ -71,6 +72,49 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
       s["sides"][edge],color(border),1.-(1.-alpha(border))*s["opacity"].as_f64().unwrap(),text_literal(&n["text"])).unwrap();
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
+    }
+    if n["choice"] == true {
+        if n["disabled"] == true {
+            out.push_str("disabled:true,");
+        }
+        let sides = s["sides"].as_array().unwrap();
+        if sides.iter().any(|v| v != &sides[0]) {
+            assert!(sides.iter().all(|v| v == &0 || v == &sides[edge]));
+            write!(out, "sides:{},corners:{},", s["sides"], s["corners"]).unwrap();
+        }
+        if s["backgroundClip"] == "padding-box" {
+            write!(out, "insets:{},", s["sides"]).unwrap();
+        }
+        if let Some(r) = s.get("rim") {
+            write!(
+                out,
+                "rim:{{left:{},right:{},top:{},color:{},fade:{}}},",
+                r["left"],
+                r["right"],
+                r["top"],
+                color(&r["color"]),
+                alpha(&r["color"])
+            )
+            .unwrap();
+        }
+        if let Some(r) = s.get("keyRing") {
+            write!(
+                out,
+                "keyRing:{{offset:{},width:{},color:{},fade:{}}},",
+                r["offset"],
+                r["width"],
+                color(&r["color"]),
+                alpha(&r["color"])
+            )
+            .unwrap();
+        }
+    }
+    if let Some(overlays) = s.get("overlays") {
+        out.push_str("overlays:[");
+        for v in std::iter::once(&s["before"]).chain(overlays.as_array().unwrap()) {
+            write!(out, "{{color:{},fade:{}}},", color(v), alpha(v)).unwrap();
+        }
+        out.push_str("],");
     }
     if let Some(min) = s.get("minContainer") {
         write!(out, "min:{min},").unwrap();
@@ -148,7 +192,7 @@ impl Sheet {
                 n["slot"]
             );
         }
-        let button = n["role"] == "tab";
+        let button = n["role"] == "tab" || n["choice"] == true;
         let hot: Vec<_> = if button {
             nodes.iter().map(|n| &n["hover"]).collect()
         } else {
@@ -157,6 +201,8 @@ impl Sheet {
         let id = self.slot(&nodes, &hot);
         let kind = if button {
             "Target"
+        } else if n["style"].get("overlays").is_some() {
+            "GroupDivider"
         } else if n["style"].get("editor").is_some() {
             "Editor"
         } else if tag == "label" {
@@ -171,7 +217,11 @@ impl Sheet {
         if button {
             let index = self.tab;
             self.tab += 1;
-            name = format!("Tab{}", index + 1);
+            name = format!(
+                "{}{}",
+                if n["choice"] == true { "Item" } else { "Tab" },
+                index + 1
+            );
             write!(extra, " index={{{index}}}").unwrap();
             if let Some(tip) = tips.get(index) {
                 let mut leaf = tip;
@@ -270,7 +320,32 @@ impl Sheet {
         writeln!(self.jsx,"export const accordionExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
     }
 }
+impl Sheet {
+    fn groups(&mut self, groups: &Value) {
+        let mut list = vec![];
+        for (id, group) in groups.as_object().unwrap() {
+            let label = format!("ToggleGroup{}", id.strip_prefix("p-toggle-group-").unwrap());
+            let states = group["states"].as_array().unwrap();
+            let transitions: Vec<_> = states.iter().map(|s| &s["next"]).collect();
+            let count = group["navigation"].as_array().unwrap().len();
+            self.tab = 0;
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Selection initial={{0}} vertical={{{}}} followsFocus={{false}} count={{{count}}} navigation={{{}}} transitions={{{}}} render={{i=>",group["vertical"],group["navigation"],serde_json::to_string(&transitions).unwrap()).unwrap();
+            self.node(
+                group["views"].as_array().unwrap().iter().collect(),
+                vec![],
+                group["tips"].as_array().unwrap(),
+                true,
+            );
+            assert_eq!(self.tab, count);
+            self.jsx.push_str("}/>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(self.jsx,"export const groupExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
+}
 pub fn compile() {
+    let groups: Value =
+        serde_json::from_str(&fs::read_to_string("dist/toggle-groups.json").unwrap()).unwrap();
     let binaries: Value =
         serde_json::from_str(&fs::read_to_string("dist/binary.json").unwrap()).unwrap();
     let disclosures: Value =
@@ -279,7 +354,7 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator,GroupDivider} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -337,6 +412,7 @@ pub fn compile() {
         writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
         sheet.disclosures(&disclosures[mode]);
         sheet.binaries(&binaries[mode]);
+        sheet.groups(&groups[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

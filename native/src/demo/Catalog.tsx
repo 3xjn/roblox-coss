@@ -5,6 +5,8 @@ import { Context, fill } from "../components/shared";
 import { registryExamples } from "../components/generated/examples";
 import {
   Toggle1 as Toggle,
+  ToggleGroup1 as ToggleGroup,
+  groupExamples,
   accordionExamples,
   binaryExamples,
   fieldExamples,
@@ -25,7 +27,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
-  Toggles: binaryExamples,
+  Toggles: [...binaryExamples, ...groupExamples],
 };
 const exampleSections = [
   "Buttons & badges",
@@ -508,10 +510,7 @@ function examples(page: string, report: Report): Example[][] {
             </C.Group>,
           ],
           ["Toggle", <Toggle />],
-          [
-            "ToggleGroup",
-            <C.ToggleGroup square items={["B", "I", "U"]} initial={["B"]} />,
-          ],
+          ["ToggleGroup", <ToggleGroup />],
         ],
         [
           [
@@ -625,7 +624,6 @@ export function Catalog({
     ContextMenu: 384,
     Skeleton: 368,
     Toolbar: 429,
-    ToggleGroup: 100,
     Group: 192,
     Pagination: 322,
     Collapsible: 156,

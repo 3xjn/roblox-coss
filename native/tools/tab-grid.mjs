@@ -6,10 +6,12 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
+const replay = process.argv[3] === "group-states";
+const groups = replay || process.argv[3] === "groups";
 const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
 const fields = process.argv[3] === "fields";
-const ids = Object.keys(
+const names = Object.keys(
   binary
     ? JSON.parse(readFileSync("dist/binary.json"))[mode]
     : fields
@@ -20,28 +22,54 @@ const ids = Object.keys(
     (n) =>
       binary ||
       fields ||
-      (accordion ? /^p-accordion-\d+$/ : /^p-tabs-\d+$/).test(n),
+      (groups
+        ? /^p-toggle-group-\d+$/
+        : accordion
+          ? /^p-accordion-\d+$/
+          : /^p-tabs-\d+$/
+      ).test(n),
   )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-const width = binary ? 320 : fields ? 280 : 390,
-  height = accordion ? 330 : fields ? 130 : 134,
-  columns = binary ? 4 : accordion ? 2 : fields ? 4 : 3,
+const captures = replay
+  ? JSON.parse(readFileSync("dist/toggle-groups.json"))[mode]
+  : undefined;
+const cells = names.flatMap((name) =>
+  captures
+    ? captures[name].states.map(({ path, pressed }, index) => ({
+        name,
+        key: name + "-" + index,
+        path,
+        pressed,
+        paint: captures[name].views[index].children
+          .filter((n) => n.choice)
+          .map((n) => 1 - (n.style.bg[3] * n.style.opacity) / 255),
+      }))
+    : [{ name, key: name }],
+);
+const ids = cells.map((c) => c.key);
+const width = groups ? 160 : binary ? 320 : fields ? 280 : 390,
+  height = replay ? 120 : accordion ? 330 : fields ? 130 : 134,
+  columns = replay ? 8 : binary ? 4 : accordion ? 2 : fields ? 4 : 3,
   left = 184,
-  top = 4;
+  top = replay ? 66 : 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
 const out =
-  (binary
-    ? "dist/binary-grid/"
-    : accordion
-      ? "dist/accordion-grid/"
-      : fields
-        ? "dist/field-grid/"
-        : "dist/tab-grid/") + mode;
+  (replay
+    ? "dist/group-states/"
+    : groups
+      ? "dist/group-grid/"
+      : binary
+        ? "dist/binary-grid/"
+        : accordion
+          ? "dist/accordion-grid/"
+          : fields
+            ? "dist/field-grid/"
+            : "dist/tab-grid/") + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields,accordion,rows,binary=${fields},${accordion},${rows},${binary}`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -61,9 +89,9 @@ console.log(
   ),
 );
 const { code, css } = await browserBundle(
-  ids,
+  names,
   `
-const examples=Object.entries(items).map(([name,Demo])=><div key={name}><Demo/></div>);
+const examples=${JSON.stringify(cells)}.map(({name,key})=>{const Demo=items[name];return <div key={key}><Demo/></div>});
 createRoot(document.querySelector("main")).render(examples);`,
 );
 const browser = await chromium.launch({
@@ -93,15 +121,35 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      binary
-        ? "main>div"
-        : accordion
-          ? "[data-slot=accordion]"
-          : fields
-            ? "main input,main textarea"
-            : "[data-slot=tab-indicator]",
+      groups
+        ? "[data-slot=toggle-group]"
+        : binary
+          ? "main>div"
+          : accordion
+            ? "[data-slot=accordion]"
+            : fields
+              ? "main input,main textarea"
+              : "[data-slot=tab-indicator]",
     ],
   );
+  if (replay)
+    await page.evaluate(async (cells) => {
+      const groups = document.querySelectorAll("main [data-slot=toggle-group]");
+      for (const [i, { path, pressed }] of cells.entries()) {
+        const buttons = groups[i].querySelectorAll("button");
+        for (const j of path) {
+          buttons[j].click();
+          await Promise.resolve();
+        }
+        if (
+          [...buttons].some(
+            (b, j) =>
+              (b.getAttribute("aria-pressed") === "true") !== pressed[j],
+          )
+        )
+          throw Error("Browser state mismatch " + i);
+      }
+    }, cells);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
   const reference = await page.screenshot({

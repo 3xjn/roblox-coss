@@ -3,7 +3,8 @@
 This project contains React Roblox TypeScript controls. The registry compiler
 generates both AlertDialog examples, PreviewCard, all four Accordion examples,
 15 interactive Tabs examples, 20 Input and Textarea examples, 16 Checkbox,
-Switch and Toggle examples, and 41 static Badge and Button examples from upstream TSX.
+Switch and Toggle examples, all nine Toggle Group examples, and 41 static
+Badge and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
 `upstream` directory for browser reference components.
 The game loads React Roblox, the generated style tables and the native controls.
@@ -81,6 +82,17 @@ opacity of disabled layers, shadows and very narrow inline labels remain
 fidelity gaps. Run `stud exec -p dist/native.rbxlx --play --timeout 120s dist/binary.luau`
 to exercise these examples or `node tools/tab-grid.mjs darkwide binary`
 for a pixel comparison. The original component API remains available for custom content.
+
+The same section includes the upstream toggle groups. The compiler walks
+the reachable pressed states, records keyboard destinations, and captures
+corner radii, borders, hover-dependent separators and tooltips. Actions
+uses the first generated group. Run `stud exec -p dist/native.rbxlx --play
+--timeout 120s dist/toggle-groups.luau` to exercise them and
+`node tools/tab-grid.mjs darkwide groups` to compare initial pixels. Use
+`node tools/tab-grid.mjs lightcompact group-states` to replay every reachable
+selection in both Studio and Chromium before comparing. The runner checks
+selection state before writing per-state pixel counts in `dist/group-states`.
+Tooltip edge placement and CSS shadows are still approximate.
 
 For Accordion, `tools/disclosures.mjs` replays button clicks against the
 actual React examples and enumerates reachable states. It records panel text,

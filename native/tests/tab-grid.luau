@@ -14,13 +14,18 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if binary
-	then selections.binaryExamples
+local examples = if groups
+	then selections.groupExamples
+	elseif binary then selections.binaryExamples
 	elseif accordion then selections.accordionExamples
 	elseif fields then selections.fieldExamples
 	else selections.tabExamples
-for i, pair in examples do
-	items[pair[1]] = e("Frame", {
+local byName = {}
+for _, pair in examples do
+	byName[pair[1]] = pair[2]
+end
+for i, cell in cells do
+	items[cell.key] = e("Frame", {
 		Size = UDim2.fromOffset(w - (if fields then 24 else 0), h),
 		Position = UDim2.fromOffset(
 			left + (if fields then 12 else 0) + ((i - 1) % columns) * w,
@@ -28,7 +33,7 @@ for i, pair in examples do
 		),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-	}, { e(pair[2]) })
+	}, { e(byName[cell.name]) })
 end
 root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = viewport }, {
 	Canvas = e(
@@ -37,15 +42,51 @@ root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = viewp
 		items
 	),
 }))
-game:GetService("UserInputService"):CreateVirtualInput():SendMousePosition(Vector2.new(48, 180))
+local mouse = game:GetService("UserInputService"):CreateVirtualInput()
+mouse:SendMousePosition(Vector2.new(48, 180))
 task.wait(0.9)
 local canvas = gui:WaitForChild("Canvas", 3)
 assert(
 	canvas.AbsoluteSize.X >= left + w * columns and canvas.AbsoluteSize.Y >= top + h * rows,
 	tostring(canvas.AbsoluteSize)
 )
+if cells[1].path then
+	for _, cell in cells do
+		local host = canvas[cell.key]
+		for _, index in cell.path do
+			local b = host:FindFirstChild("Item" .. (index + 1), true)
+			local p = b.AbsolutePosition - canvas.AbsolutePosition + b.AbsoluteSize / 2
+			mouse:SendMousePosition(p)
+			task.wait(0.03)
+			mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, true, 0)
+			task.wait(0.03)
+			mouse:SendMouseButton(p, Enum.UserInputType.MouseButton1, false, 0)
+			task.wait(0.04)
+		end
+	end
+	mouse:SendMousePosition(Vector2.new(48, 180))
+	task.wait(0.35)
+	for _, cell in cells do
+		for i, fade in cell.paint do
+			local b = canvas[cell.key]:FindFirstChild("Item" .. i, true)
+			assert(
+				math.abs((b:FindFirstChild("Fill") or b).BackgroundTransparency - fade) < 0.01,
+				"Studio state mismatch "
+					.. cell.key
+					.. " button "
+					.. i
+					.. " expected "
+					.. fade
+					.. " got "
+					.. (b:FindFirstChild("Fill") or b).BackgroundTransparency
+			)
+		end
+	end
+end
 for name in items do
-	if binary then
+	if groups then
+		assert(canvas[name]:FindFirstChild("Item3", true), name)
+	elseif binary then
 		assert(canvas[name]:FindFirstChild("Hit", true), name)
 	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)

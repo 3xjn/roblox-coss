@@ -6,6 +6,62 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("toggle groups preserve keyboard destinations, masks and every pressed combination", () => {
+  const groups = JSON.parse(readFileSync("dist/toggle-groups.json"));
+  const inventory = JSON.parse(readFileSync("dist/registry.json"));
+  const ids = Object.keys(inventory.examples).filter((id) =>
+    /^p-toggle-group-\d+$/.test(id),
+  );
+  assert.equal(Object.keys(groups).length, 4);
+  for (const mode of Object.values(groups)) {
+    assert.deepEqual(Object.keys(mode), ids);
+    assert.deepEqual(
+      Object.values(mode).map((g) => g.states.length),
+      [4, 4, 4, 4, 4, 1, 3, 8, 8],
+    );
+    for (const [
+      id,
+      { states, views, tips, navigation, vertical },
+    ] of Object.entries(mode)) {
+      assert.equal(states.length, views.length);
+      assert.equal(vertical, id === "p-toggle-group-5");
+      assert.equal(tips.length, id === "p-toggle-group-9" ? 3 : 0);
+      const controls = views[0].children.filter((c) => c.choice);
+      assert.equal(controls.length, 3);
+      for (const [index, button] of controls.entries()) {
+        assert.ok(button.children[0].runs.length);
+        if (button.disabled) assert.deepEqual(navigation[index], []);
+        else {
+          assert.ok(button.style.keyRing.width > 0);
+          assert.equal(navigation[index].length, 4);
+          for (const dest of navigation[index])
+            assert.equal(controls[dest].disabled, false);
+        }
+      }
+      for (const [stateIndex, state] of states.entries()) {
+        assert.equal(
+          state.path.reduce((s, a) => states[s].next[a], 0),
+          stateIndex,
+        );
+        for (const [index, target] of state.next.entries()) {
+          const expected = state.pressed.map((value, i) =>
+            controls[index].disabled
+              ? value
+              : index === i
+                ? !value
+                : states.length === 8 && value,
+          );
+          assert.deepEqual(states[target].pressed, expected);
+        }
+        for (const child of views[stateIndex].children) {
+          if (child.choice) assert.ok(child.hover);
+          else assert.equal(child.style.overlays.length, 3);
+        }
+      }
+    }
+  }
+});
+
 test("binary controls retain independent states and measured breakpoints", () => {
   const groups = JSON.parse(readFileSync("dist/binary.json"));
   assert.equal(Object.keys(groups).length, 4);

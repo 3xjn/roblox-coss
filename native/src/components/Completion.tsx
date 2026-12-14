@@ -17,12 +17,14 @@ interface Spec {
   disabled: boolean;
   combo?: boolean;
   zones?: string[][];
+  countries?: string[];
   initial?: string;
   focusOpen?: boolean;
   auto?: boolean;
   inline?: boolean;
   kind?: "movie" | "address";
   gap?: number;
+  fade?: number;
   cap?: number;
   inset?: number;
   pad?: number;
@@ -41,6 +43,12 @@ interface Props {
   order?: number;
   spec: Spec;
   normal: Rule;
+  caption?: Rule;
+  chosen?: Rule;
+  header?: Rule;
+  search?: Rule;
+  opened?: Rule;
+  chevron?: Rule;
   field: Rule;
   focus?: Rule;
   filled?: Rule;
@@ -91,7 +99,11 @@ export function Completion(props: Props) {
   const active = React.useContext(PageActive);
   const editor = React.useRef<TextBox>();
   const anchor = React.useRef<Frame>();
-  const [value, setValue] = React.useState(spec.initial ?? "");
+  const detached = props.header !== undefined;
+  const [value, setValue] = React.useState(
+    detached ? "" : (spec.initial ?? ""),
+  );
+  const [over, hover] = React.useBinding(false);
   // A combobox commits an option separately from its transient search text.
   const [selected, selectRow] = React.useState(spec.initial ?? "");
   const triggerFocus = React.useRef(false);
@@ -121,15 +133,16 @@ export function Completion(props: Props) {
   }
   function close() {
     show(false);
-    if (spec.combo) {
+    if (detached) setValue("");
+    else if (spec.combo) {
       write(selected);
       setValue(selected);
     } else if (spec.inline) write(value);
   }
   function pick(row: Row) {
     const target = display(row);
-    write(target);
-    setValue(target);
+    if (!detached) write(target);
+    setValue(detached ? "" : target);
     if (spec.combo) selectRow(target);
     show(false);
     validate(false);
@@ -142,7 +155,7 @@ export function Completion(props: Props) {
     external.current = undefined;
     setValue(text);
     validate(false);
-    if (spec.combo && text === "") selectRow("");
+    if (spec.combo && !detached && text === "") selectRow("");
     show(
       spec.combo ||
         (text !== "" && (spec.kind !== "address" || trim(text) !== "")),
@@ -162,6 +175,9 @@ export function Completion(props: Props) {
     });
     return () => c.Disconnect();
   }, [focused, open, active]);
+  React.useEffect(() => {
+    if (active && detached && open) editor.current?.CaptureFocus();
+  }, [active, detached, open]);
   const textProps = {
     FontFace: field.font,
     TextSize: field.px,
@@ -169,6 +185,162 @@ export function Completion(props: Props) {
     BackgroundTransparency: 1,
     Size: full,
   };
+  const inputField = (
+    <>
+      {addon && (
+        <Region name="Addon" s={addon.s}>
+          {addon.icon()}
+        </Region>
+      )}
+      <frame
+        BackgroundTransparency={1}
+        Size={
+          detached
+            ? new UDim2(1, -2 * field.pos.X.Offset, 0, field.size.Y.Offset)
+            : field.size
+        }
+        Position={field.pos}
+      >
+        <uipadding
+          PaddingLeft={new UDim(0, e.left)}
+          PaddingRight={new UDim(0, e.right)}
+          PaddingTop={new UDim(0, e.top - 1)}
+          PaddingBottom={new UDim(0, e.bottom + 1)}
+        />
+        <textbox
+          key="Editor"
+          ref={editor}
+          {...textProps}
+          Text={detached ? "" : (spec.initial ?? "")}
+          TextColor3={field.base.fg}
+          TextTransparency={field.base.ft}
+          ClearTextOnFocus={false}
+          TextEditable={!spec.disabled}
+          Interactable={!spec.disabled}
+          ClipsDescendants
+          Event={{
+            Focused: () => {
+              focus(true);
+              if (spec.focusOpen && !triggerFocus.current) show(true);
+              triggerFocus.current = false;
+            },
+            FocusLost: () => focus(false),
+            InputBegan: (_, k) => {
+              if (
+                spec.focusOpen &&
+                !spec.disabled &&
+                (k.UserInputType === Enum.UserInputType.MouseButton1 ||
+                  k.UserInputType === Enum.UserInputType.Touch)
+              )
+                show(true);
+            },
+          }}
+          Change={{ Text: (n) => edit(n.Text) }}
+        />
+        <textlabel
+          key="Placeholder"
+          {...textProps}
+          Visible={value === ""}
+          Text={e.placeholder}
+          TextColor3={e.hint}
+          TextTransparency={e.fade}
+        />
+      </frame>
+    </>
+  );
+  if (props.header) {
+    const caption = selected === "" ? props.caption! : props.chosen!;
+    const face = open ? props.opened! : normal;
+    const search = props.search!;
+    return (
+      <frame
+        ref={anchor}
+        LayoutOrder={props.order}
+        Size={normal.size}
+        BackgroundTransparency={1}
+      >
+        <textbutton
+          key="Trigger"
+          {...colors(face, over)}
+          Text=""
+          Size={full}
+          AutoButtonColor={false}
+          Event={{
+            MouseEnter: () => hover(true),
+            MouseLeave: () => hover(false),
+            Activated: () => (open ? close() : show(true)),
+          }}
+        >
+          <Decor s={face} />
+          <textlabel
+            key="Value"
+            {...colors(caption)}
+            {...label(caption)}
+            Text={selected || caption.text}
+            TextTruncate={Enum.TextTruncate.AtEnd}
+            TextXAlignment={Enum.TextXAlignment.Left}
+            Position={caption.pos}
+            Size={
+              new UDim2(
+                0,
+                props.chevron!.pos.X.Offset - 2 * caption.pos.X.Offset,
+                0,
+                caption.size.Y.Offset,
+              )
+            }
+          />
+          <Region name="Chevron" s={props.chevron!} />
+        </textbutton>
+        {active && open && (
+          <Results
+            config={props}
+            anchor={anchor.current!}
+            query={value}
+            selected={selected}
+            close={close}
+            pick={pick}
+            write={write}
+            header={
+              <frame
+                key="Search"
+                {...colors(props.header)}
+                Size={
+                  new UDim2(
+                    1,
+                    -2 * props.panel!.border,
+                    0,
+                    props.header.size.Y.Offset,
+                  )
+                }
+                Position={UDim2.fromOffset(
+                  props.panel!.border,
+                  props.panel!.border,
+                )}
+              >
+                <Decor s={props.header} />
+                <frame
+                  key="Control"
+                  {...colors(props.focus!)}
+                  Position={search.pos}
+                  Size={
+                    new UDim2(
+                      1,
+                      -2 * search.pos.X.Offset,
+                      0,
+                      search.size.Y.Offset,
+                    )
+                  }
+                >
+                  <Decor s={props.focus!} />
+                  {inputField}
+                </frame>
+              </frame>
+            }
+          />
+        )}
+      </frame>
+    );
+  }
   function submitMessage() {
     const found = props.groups[0].rows.findIndex(
       (r) => display(r) === committed,
@@ -204,61 +376,7 @@ export function Completion(props: Props) {
         Size={normal.size}
       >
         <Decor s={control} />
-        {addon && (
-          <Region name="Addon" s={addon.s}>
-            {addon.icon()}
-          </Region>
-        )}
-        <frame
-          BackgroundTransparency={1}
-          Size={field.size}
-          Position={field.pos}
-        >
-          <uipadding
-            PaddingLeft={new UDim(0, e.left)}
-            PaddingRight={new UDim(0, e.right)}
-            PaddingTop={new UDim(0, e.top - 1)}
-            PaddingBottom={new UDim(0, e.bottom + 1)}
-          />
-          <textbox
-            key="Editor"
-            ref={editor}
-            {...textProps}
-            Text={spec.initial ?? ""}
-            TextColor3={field.base.fg}
-            TextTransparency={field.base.ft}
-            ClearTextOnFocus={false}
-            TextEditable={!spec.disabled}
-            Interactable={!spec.disabled}
-            ClipsDescendants
-            Event={{
-              Focused: () => {
-                focus(true);
-                if (spec.focusOpen && !triggerFocus.current) show(true);
-                triggerFocus.current = false;
-              },
-              FocusLost: () => focus(false),
-              InputBegan: (_, k) => {
-                if (
-                  spec.focusOpen &&
-                  !spec.disabled &&
-                  (k.UserInputType === Enum.UserInputType.MouseButton1 ||
-                    k.UserInputType === Enum.UserInputType.Touch)
-                )
-                  show(true);
-              },
-            }}
-            Change={{ Text: (n) => edit(n.Text) }}
-          />
-          <textlabel
-            key="Placeholder"
-            {...textProps}
-            Visible={value === ""}
-            Text={e.placeholder}
-            TextColor3={e.hint}
-            TextTransparency={e.fade}
-          />
-        </frame>
+        {inputField}
         {tool && (
           <textbutton
             key={clearing ? "Clear" : "Trigger"}
@@ -330,6 +448,7 @@ export function Completion(props: Props) {
 
 interface ResultsProps {
   config: Props;
+  header?: React.Element;
   anchor: GuiObject;
   query: string;
   selected: string;
@@ -339,6 +458,7 @@ interface ResultsProps {
 }
 function Results({
   config,
+  header,
   anchor,
   query,
   selected,
@@ -351,6 +471,7 @@ function Results({
   const surface = React.useRef<Frame>(),
     scroll = React.useRef<ScrollingFrame>();
   const [cursor, highlight] = React.useBinding(-1);
+  const [scrollY, scrollTo] = React.useBinding(0);
   const [response, resolve] = React.useState<{
     query: string;
     failed: boolean;
@@ -377,33 +498,36 @@ function Results({
   }, [query]);
   const needle = trim(query).lower();
   const [start, move] = React.useState(0);
-  const zones = React.useMemo(() => {
-    if (!spec.zones) return undefined;
+  const options = React.useMemo(() => {
+    const choices = spec.zones ?? spec.countries?.map((name) => [name]);
+    if (!choices) return undefined;
     const template = config.groups[0].rows[0];
-    return spec.zones
-      .filter((pair) =>
-        pair.some(
+    const filtered: Row[] = [];
+    let width = 0;
+    choices.forEach((pair, i) => {
+      if (
+        needle !== "" &&
+        !pair.some(
           (part) => part.lower().find(needle, 1, true)[0] !== undefined,
-        ),
+        )
       )
-      .map(
-        (pair): Row => ({
-          s: template.s,
-          lines: template.lines,
-          value: pair[0],
-        }),
-      );
-  }, [needle, spec.zones]);
+        return;
+      width = math.max(width, panel.optionWidths?.[i] ?? 0);
+      filtered.push({ s: template.s, lines: template.lines, value: pair[0] });
+    });
+    return { filtered, width };
+  }, [needle, spec.zones, spec.countries, panel]);
+  const virtualRows = options?.filtered;
   const rowHeight = config.groups[0].rows[0].s.size.Y.Offset;
-  const entries: Row[] = zones ?? [],
+  const entries: Row[] = virtualRows ?? [],
     positions: number[] = [],
     labels: React.Element[] = [];
   let y = spec.pad!,
     total = 0;
   const rowY = (i: number) =>
-    zones ? spec.pad! + i * rowHeight : positions[i];
-  if (zones) {
-    total = zones.size();
+    virtualRows ? spec.pad! + i * rowHeight : positions[i];
+  if (virtualRows) {
+    total = virtualRows.size();
     y += total * rowHeight;
   } else if (!loading && !failed)
     for (const group of config.groups) {
@@ -467,6 +591,7 @@ function Results({
       ? config.emptyText
       : undefined;
   const statusHeight = status?.size.Y.Offset ?? 0;
+  const headerHeight = config.header?.size.Y.Offset ?? 0;
   const content = count > 0 ? y + spec.pad! : 0;
   const camera = game.GetService("Workspace").CurrentCamera!;
   const [inset] = game.GetService("GuiService").GetGuiInset();
@@ -475,21 +600,35 @@ function Results({
   const above = origin.Y - spec.gap!;
   const screen = camera.ViewportSize;
   const border = panel.border;
-  const width = math.min(
-    screen.X - 16,
-    math.max(panel.size.X.Offset, (status?.size.X.Offset ?? 0) + 2 * border),
-  );
+
   const height = math.min(
-    content + statusHeight + 2 * border,
+    content + statusHeight + headerHeight + 2 * border,
     spec.cap! + 2 * border,
     math.max(above, screen.Y - below) - 8,
   );
-  const viewport = math.max(0, height - 2 * border - statusHeight);
+  const viewport = math.max(
+    0,
+    height - 2 * border - statusHeight - headerHeight,
+  );
+  const gutter = content > viewport ? (spec.gutter ?? 0) : 0;
+  // The popup trigger is start-aligned. A negative captured x is the
+  // browser's collision correction for the unfiltered list at capture width.
+  // Reapply the measured viewport inset after each change in intrinsic width.
+  const margin = header ? 5 : 8;
+  const width = math.min(
+    screen.X - 2 * margin,
+    header
+      ? math.max(anchor.AbsoluteSize.X, (options?.width ?? 0) + gutter)
+      : math.max(
+          panel.size.X.Offset,
+          (status?.size.X.Offset ?? 0) + 2 * border,
+        ),
+  );
   const position = UDim2.fromOffset(
     math.clamp(
-      math.round(origin.X) + panel.pos.X.Offset,
-      8,
-      math.max(8, screen.X - width - 8),
+      math.round(origin.X) + (header ? 0 : panel.pos.X.Offset),
+      margin,
+      math.max(margin, screen.X - width - margin),
     ),
     below + height <= screen.Y - 8 || screen.Y - below >= above
       ? below
@@ -506,7 +645,12 @@ function Results({
     if (scroll.current)
       scroll.current.CanvasPosition = new Vector2(
         0,
-        index < 0 ? 0 : math.max(0, rowY(index) - viewport / 2),
+        index < 0
+          ? 0
+          : math.max(
+              0,
+              rowY(index) + entries[index].s.size.Y.Offset - viewport,
+            ),
       );
   }, [query, loading, count, selected]);
   React.useEffect(() => {
@@ -570,8 +714,37 @@ function Results({
       c.Disconnect();
     };
   });
-  const first = zones ? math.min(start, math.max(0, count - 1)) : 0;
-  const last = zones
+  const listY = border + headerHeight + (spec.limit ? 0 : statusHeight);
+  function fade(top: boolean) {
+    if (!spec.fade || content <= viewport) return undefined;
+    const limit = math.min(spec.fade, viewport);
+    return (
+      <frame
+        key={top ? "FadeTop" : "FadeBottom"}
+        BackgroundColor3={panel.base.bg}
+        BorderSizePixel={0}
+        ZIndex={2}
+        AnchorPoint={new Vector2(0, top ? 0 : 1)}
+        Position={UDim2.fromOffset(border, listY + (top ? 0 : viewport))}
+        Size={scrollY.map(
+          (y) =>
+            new UDim2(
+              1,
+              -2 * border,
+              0,
+              math.clamp(top ? y : content - viewport - y, 0, limit),
+            ),
+        )}
+      >
+        <uigradient
+          Rotation={top ? 90 : -90}
+          Transparency={new NumberSequence(0, 1)}
+        />
+      </frame>
+    );
+  }
+  const first = virtualRows ? math.min(start, math.max(0, count - 1)) : 0;
+  const last = virtualRows
     ? math.min(count, first + math.ceil(viewport / rowHeight) + 5)
     : count;
   const visible: number[] = [];
@@ -588,7 +761,6 @@ function Results({
         query,
       )
     : "";
-  const gutter = content > viewport ? (spec.gutter ?? 0) : 0;
   return createPortal(
     <screengui
       key="CossOverlay"
@@ -606,13 +778,14 @@ function Results({
         Position={position}
       >
         <Decor s={panel} />
+        {header}
         {status && mark && (
           <frame
             key="Status"
             BackgroundTransparency={1}
             Position={UDim2.fromOffset(
               border,
-              border + (spec.limit ? viewport : 0),
+              border + headerHeight + (spec.limit ? viewport : 0),
             )}
             Size={new UDim2(1, -2 * border, 0, statusHeight)}
           >
@@ -641,15 +814,13 @@ function Results({
           key="Items"
           BackgroundTransparency={1}
           BorderSizePixel={0}
-          Position={UDim2.fromOffset(
-            border,
-            border + (spec.limit ? 0 : statusHeight),
-          )}
+          Position={UDim2.fromOffset(border, listY)}
           Size={new UDim2(1, -2 * border, 0, viewport)}
           CanvasSize={UDim2.fromOffset(0, content)}
           Change={{
             CanvasPosition: (frame) => {
-              if (zones)
+              scrollTo(frame.CanvasPosition.Y);
+              if (virtualRows)
                 move(
                   math.max(
                     0,
@@ -703,19 +874,26 @@ function Results({
                         key={tostring(k)}
                         {...colors(s)}
                         {...label(s)}
-                        Text={zones ? display(r) : s.text}
+                        Text={virtualRows ? display(r) : s.text}
                         TextXAlignment={Enum.TextXAlignment.Left}
                         TextTruncate={Enum.TextTruncate.AtEnd}
                         Position={s.pos}
                         Size={
-                          spec.combo
-                            ? s.size
-                            : new UDim2(
+                          header
+                            ? new UDim2(
                                 1,
-                                -2 * s.pos.X.Offset,
+                                s.size.X.Offset - r.s.size.X.Offset,
                                 0,
                                 s.size.Y.Offset,
                               )
+                            : spec.combo
+                              ? s.size
+                              : new UDim2(
+                                  1,
+                                  -2 * s.pos.X.Offset,
+                                  0,
+                                  s.size.Y.Offset,
+                                )
                         }
                       />
                     ))}
@@ -725,6 +903,8 @@ function Results({
             })}
           </React.Fragment>
         </scrollingframe>
+        {fade(true)}
+        {fade(false)}
       </frame>
     </screengui>,
     game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),

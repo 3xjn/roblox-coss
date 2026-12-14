@@ -11,6 +11,12 @@ impl Sheet {
             writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();const i=0;return <Completion order={{order}} spec={{{}}}",text_literal(&g["spec"])).unwrap();
             for key in [
                 "normal",
+                "caption",
+                "chosen",
+                "header",
+                "search",
+                "opened",
+                "chevron",
                 "field",
                 "filled",
                 "focus",
@@ -28,7 +34,11 @@ impl Sheet {
                 "busy",
             ] {
                 if let Some(n) = g.get(key) {
-                    let slot = self.slot(&[n], &[]);
+                    let slot = if key == "normal" && g["hover"].is_object() {
+                        self.slot(&[n], &[&g["hover"]])
+                    } else {
+                        self.slot(&[n], &[])
+                    };
                     writeln!(self.jsx, "{key}={{p[{slot}][0]}}").unwrap();
                 }
             }

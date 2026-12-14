@@ -592,7 +592,7 @@ export async function particles(browser, faces, inventory) {
         }
         gaps.add(
           (g.spec.combo ? "combobox" : "autocomplete") +
-            " / 256px sample, native text metrics, Unicode matching, scroll fades and collision handling",
+            " / 256px sample, native text metrics, Unicode matching, scrollbar and collision handling",
         );
         if (g.spec.zones)
           gaps.add("combobox / timezone offsets fixed at capture date");

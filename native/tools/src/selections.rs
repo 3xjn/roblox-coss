@@ -159,6 +159,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         )
         .unwrap();
     }
+    if let Some(widths) = s.get("optionWidths") {
+        write!(out, "optionWidths:{widths},").unwrap();
+    }
     if let Some(min) = s.get("minContainer") {
         write!(out, "min:{min},").unwrap();
     }

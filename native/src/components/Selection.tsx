@@ -60,6 +60,7 @@ export interface Rule {
   medium?: boolean;
   rotation?: number;
   textInset?: number;
+  optionWidths?: number[];
   pressFade?: number;
   leading?: number;
   press?: { x: number; width: number; duration: number; delay: number };

@@ -38,6 +38,21 @@ test("single-select combobox captures selected checks, triggers, grouped rows an
       tz.spec.zones.find(([, id]) => id === "Europe/London"),
       [tz.spec.initial, "Europe/London"],
     );
+    for (const i of [10, 17, 18]) {
+      const g = mode["p-combobox-" + i];
+      assert.ok(
+        g.header && g.focus && g.search && g.addon && g.chosen && g.indicator,
+      );
+      assert.equal(g.spec.auto, i === 17);
+      assert.equal(g.spec.gap, 4);
+      assert.equal(g.header.style.sides[2], 1);
+    }
+    assert.equal(mode["p-combobox-10"].spec.countries.length, 188);
+    assert.deepEqual(mode["p-combobox-17"].spec.zones, tz.spec.zones);
+    assert.equal(
+      mode["p-combobox-17"].panel.style.optionWidths.length,
+      tz.spec.zones.length,
+    );
     const form = mode["p-combobox-11"];
     assert.equal(form.spec.message, "Favorite item: {value}");
     assert.ok(form.error && form.busy && form.invalid);

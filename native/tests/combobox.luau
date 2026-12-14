@@ -102,9 +102,46 @@ local function rows()
 	end
 	return n
 end
-local ids = { 1, 2, 3, 4, 5, 6, 7, 8, 11, 13, 15, 16 }
+local ids = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 15, 16, 17, 18 }
 for _, i in ids do
 	local demo = sample("p-combobox-" .. i)
+	if i == 10 or i == 17 or i == 18 then
+		local trigger = find(demo, "Trigger")
+		click(trigger)
+		local editor = find(overlay(), "Editor")
+		assert(editor:IsFocused(), "popup focus " .. i)
+		local expected = if i == 10 then "United Kingdom" elseif i == 17 then "(GMT+0) Europe/London" else "Banana"
+		local initial = overlay().AbsoluteSize.X
+		fill(editor, "zzzz")
+		assert(rows() == 0)
+		fill(editor, if i == 10 then "united" elseif i == 17 then "london" else "ban")
+		if i == 17 then
+			assert(
+				initial == 338 and overlay().AbsoluteSize.X == 256,
+				"intrinsic width " .. initial .. " " .. overlay().AbsoluteSize.X
+			)
+			key(Enum.KeyCode.Return)
+		else
+			click(text(overlay(), expected))
+		end
+		assert(find(trigger, "Value").Text == expected, "chosen " .. i)
+		click(trigger)
+		assert(find(overlay(), "Editor").Text == "")
+		local chosen = find(overlay(), "Selected").Parent
+		if i == 17 then
+			local items = find(overlay(), "Items")
+			assert(
+				math.abs(
+					chosen.AbsolutePosition.Y + chosen.AbsoluteSize.Y - items.AbsolutePosition.Y - items.AbsoluteSize.Y
+				) < 1,
+				"selection should align to lower edge"
+			)
+			assert(find(overlay(), "FadeTop").AbsoluteSize.Y == 24)
+			assert(find(overlay(), "FadeBottom").AbsoluteSize.Y == 24)
+		end
+		close()
+		continue
+	end
 	local editor = find(demo, "Editor")
 	if i == 2 then
 		assert(not editor.TextEditable and editor.Text == "Orange")
@@ -129,6 +166,7 @@ for _, i in ids do
 		list.CanvasPosition = Vector2.new(0, list.AbsoluteCanvasSize.Y)
 		task.wait(0.2)
 		text(list, "(GMT+14) Pacific/Kiritimati")
+		assert(find(overlay(), "FadeBottom").AbsoluteSize.Y == 0, "last row should not fade")
 		fill(editor, "America/New_York")
 		assert(rows() == 1)
 		key(Enum.KeyCode.Return)
@@ -175,6 +213,6 @@ for _, i in ids do
 	end
 	close()
 end
-click(find(sample("p-combobox-1"), "Editor"))
+click(find(sample("p-combobox-17"), "Trigger"))
 find(overlay(), "Selected")
 return { clicks = clicks, examples = #ids }

@@ -39,7 +39,7 @@ export async function captureAutocomplete(
   const ids = Object.keys(inventory.examples)
     .filter((n) =>
       combo
-        ? /^p-combobox-(?:[1-8]|11|13|15|16)$/.test(n)
+        ? /^p-combobox-(?:[1-8]|10|11|13|15|16|17|18)$/.test(n)
         : /^p-autocomplete-\d+$/.test(n),
     )
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
@@ -114,27 +114,57 @@ export async function captureAutocomplete(
           }, id);
           await settle(page);
           const root = await read(main);
-          const base = find(root, role("input-group"));
-          g.normal = find(base, "input-control");
-          g.normal.y = base.bounds[1] - root.bounds[1];
-          g.label = find(root, "field-label") ?? find(root, "label");
-          g.addon = find(base, role("start-addon"));
-          g.toggle = find(base, role("trigger"));
-          g.field = find(base, role("input"));
-          spec.disabled = g.field.disabled;
-          if (combo) {
+          const detached = combo && [10, 17, 18].includes(num);
+          const trigger = slot("trigger");
+          let base = find(root, role("input-group"));
+          if (detached) {
+            base = find(root, role("trigger"));
+            g.normal = base;
+            g.caption = base.children[0];
+            g.chevron = base.children.at(-1);
+            await trigger.hover();
+            await settle(page);
+            g.hover = await read(trigger);
+            await trigger.click();
+            await page.mouse.move(1, 800);
+            await settle(page);
+            g.opened = await read(trigger);
+            const head = await read(popup.locator(":scope > div").first());
+            g.header = head;
+            g.search = find(head, role("input-group"));
+            g.focus = find(head, "input-control");
+            g.field = find(head, role("input"));
+            g.addon = find(head, role("start-addon"));
             spec.combo = true;
-            spec.initial = await input.inputValue();
+            spec.disabled = false;
+            spec.initial = (await slot("item")
+              .and(page.locator("[aria-selected=true]"))
+              .first()
+              .count())
+              ? g.caption.text
+              : "";
+          } else {
+            g.normal = find(base, "input-control");
+            g.normal.y = base.bounds[1] - root.bounds[1];
+            g.label = find(root, "field-label") ?? find(root, "label");
+            g.addon = find(base, role("start-addon"));
+            g.toggle = find(base, role("trigger"));
+            g.field = find(base, role("input"));
+            spec.disabled = g.field.disabled;
+            if (combo) {
+              spec.combo = true;
+              spec.initial = await input.inputValue();
+            }
+            if (spec.disabled) {
+              for (const n of descendants(base))
+                if (n !== base) n.style.opacity *= base.style.opacity;
+              continue;
+            }
+            await input.click();
+            await page.mouse.move(1, 800);
+            await settle(page);
+            g.focus = find(await read(main), "input-control");
           }
-          if (spec.disabled) {
-            for (const n of descendants(base))
-              if (n !== base) n.style.opacity *= base.style.opacity;
-            continue;
-          }
-          await input.click();
-          await page.mouse.move(1, 800);
-          await settle(page);
-          g.focus = find(await read(main), "input-control");
           spec.focusOpen =
             (await input.getAttribute("aria-expanded")) === "true";
           const remote = !combo && (num === 12 || num === 16);
@@ -170,10 +200,24 @@ export async function captureAutocomplete(
             (n) => getComputedStyle(n).maxHeight,
           );
           spec.cap = Number(cap.match(/([\d.]+)px\)?$/)[1]);
+          const viewport = popup.locator("[data-slot=scroll-area-viewport]");
+          if (await viewport.count()) {
+            spec.fade = await viewport.evaluate((el) => {
+              const style = getComputedStyle(el);
+              if (style.maskImage === "none") return 0;
+              const size = style.getPropertyValue("--fade-size").trim();
+              if (!size.endsWith("rem"))
+                throw Error("Unsupported scroll fade " + size);
+              return (
+                parseFloat(size) *
+                parseFloat(getComputedStyle(document.documentElement).fontSize)
+              );
+            });
+          }
           spec.pad = items.style.y;
           spec.inset = items.style.x;
           g.status = find(body, role("status"));
-          if (num === 16)
+          if (num === 16 || (detached && num !== 18))
             spec.gutter =
               find(body, "scroll-area-viewport").style.width -
               items.style.width;
@@ -181,6 +225,23 @@ export async function captureAutocomplete(
             (n) => n.slot === role("item"),
           );
           if (!rows.length) throw Error("No items");
+          if (detached && num !== 18) {
+            const widths = await slot("item").evaluateAll((nodes) => {
+              const labels = nodes.map((n) => n.lastElementChild);
+              const styles = labels.map((n) => n.style.cssText);
+              for (const n of labels)
+                n.style.cssText = "width:max-content;flex:none";
+              const result = labels.map((n) => n.getBoundingClientRect().width);
+              labels.forEach((n, i) => (n.style.cssText = styles[i]));
+              return result;
+            });
+            const label = rows[0].children.at(-1);
+            const chrome =
+              items.style.width - label.style.width + 2 * surface.style.border;
+            surface.style.optionWidths = widths.map((w) =>
+              Math.round(w + chrome),
+            );
+          }
           const plain = structuredClone(rows[1]);
           const previous = await input.inputValue();
           if (combo && spec.initial) {
@@ -274,7 +335,8 @@ export async function captureAutocomplete(
           if (combo) {
             surface.x = [0, surface.bounds[0] - base.bounds[0]];
             const first = slot("item").first();
-            await fill(rows[0].children.at(-1).text);
+            const sample = rows[spec.initial ? 1 : 0].children.at(-1).text;
+            await fill(sample);
             spec.auto = await first.evaluate((el) =>
               el.hasAttribute("data-highlighted"),
             );
@@ -282,9 +344,14 @@ export async function captureAutocomplete(
             await settle(page);
             const selected = await read(main);
             g.clear = find(selected, role("clear"));
-            await input.click();
+            if (detached) {
+              g.chosen = find(selected, role("trigger")).children[0];
+              await trigger.click();
+            } else await input.click();
             await settle(page);
-            const selectedRow = await read(first);
+            const selectedRow = await read(
+              slot("item").and(page.locator("[aria-selected=true]")).first(),
+            );
             g.indicator = selectedRow.children.find((c) => c.tag === "span");
             if (!g.indicator?.children.length)
               throw Error("Missing check indicator");
@@ -293,7 +360,7 @@ export async function captureAutocomplete(
               if (!label.text) throw Error("Missing combobox item label");
               row.choice = label.text;
             }
-            if (num === 16) {
+            if (num === 16 || num === 17) {
               const zones = await page.evaluate(() =>
                 Intl.supportedValuesOf("timeZone"),
               );
@@ -312,6 +379,9 @@ export async function captureAutocomplete(
               if (spec.zones.length !== zones.length)
                 throw Error("Incomplete timezones");
               g.groups[0].rows = [template];
+            } else if (num === 10) {
+              spec.countries = rows.map((r) => r.choice);
+              g.groups[0].rows = [rows[1]];
             }
           }
           surface.children = [];
@@ -326,7 +396,7 @@ export async function captureAutocomplete(
           }
           const filled = await read(main);
           if (!combo) g.clear = find(filled, role("clear"));
-          g.filled = find(filled, role("input"));
+          if (!detached) g.filled = find(filled, role("input"));
           if (num === (combo ? 11 : 13)) {
             const submit = page.locator("button[type=submit]");
             g.submit = find(root, "button");

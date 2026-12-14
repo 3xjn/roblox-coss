@@ -40,8 +40,10 @@ const actions =
   process.argv[3] === "actions"
     ? JSON.parse(readFileSync("dist/actions.json"))[mode]
     : undefined;
+const cards = ["cards", "card-frames", "card-panels"].includes(process.argv[3]);
 const wrappers = process.argv[3] === "field-controls";
 const fields =
+  cards ||
   !!actions ||
   wrappers ||
   flights ||
@@ -59,7 +61,8 @@ const fields =
     "input-groups",
   ].includes(process.argv[3]);
 const names = Object.keys(
-  actions ??
+  (cards ? JSON.parse(readFileSync("dist/cards.json"))[mode] : undefined) ??
+    actions ??
     (wrappers ? source().examples : undefined) ??
     content ??
     checks ??
@@ -109,6 +112,9 @@ const names = Object.keys(
           : fields
             ? {
                 actions: /^p-/,
+                cards: /^p-card-(1|4|5)$/,
+                "card-frames": /^p-card-[678]$/,
+                "card-panels": /^p-card-(9|10|11)$/,
                 "field-controls": /^p-field-(7|8|9|1[1-7])$/,
                 fields: /^p-field(set)?-/,
                 otp: /^p-otp-field-/,
@@ -204,6 +210,19 @@ const grids = {
   groups: [160, 134, 3, "group-grid"],
   binary: [320, 134, 4, "binary-grid"],
   accordion: [390, 330, 2, "accordion-grid"],
+  cards: [mode.endsWith("compact") ? 280 : 344, 450, 3, "card-grid"],
+  "card-frames": [
+    mode.endsWith("compact") ? 280 : 344,
+    450,
+    3,
+    "card-frame-grid",
+  ],
+  "card-panels": [
+    mode.endsWith("compact") ? 280 : 344,
+    450,
+    3,
+    "card-panel-grid",
+  ],
   fields: [280, 300, 4, "field-grid"],
   otp: [360, 154, 3, "otp-grid"],
   routes: [536, 130, 2, "route-grid"],
@@ -227,7 +246,7 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal cards=${cards}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(

@@ -26,6 +26,7 @@ export async function captureSelects(
   attachIcons,
   embedded,
   previewProps = {},
+  containerWidth = previewProps.totalResults ? 512 : 256,
 ) {
   const ids =
     embedded ??
@@ -60,8 +61,7 @@ export async function captureSelects(
         documentHTML(
           theme,
           faces,
-          css +
-            `main{width:${previewProps.totalResults ? 512 : 256}px;margin:330px auto 0}`,
+          css + `main{width:${containerWidth}px;margin:330px auto 0}`,
         ),
       );
       await page.addScriptTag({ content: code });

@@ -24,7 +24,7 @@ export function intervals(root, [min, max] = [180, 1536]) {
       const range = document.createRange(),
         breaks = [];
       let previous;
-      for (const word of el.textContent.matchAll(/\S+/g)) {
+      for (const word of el.textContent.matchAll(/[^\s-]+-?|-+/g)) {
         range.setStart(el, word.index);
         range.setEnd(el, word.index + word[0].length);
         const y = range.getBoundingClientRect().y;

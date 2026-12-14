@@ -1,6 +1,7 @@
 mod actions;
 mod autocomplete;
 mod binary;
+mod cards;
 mod commands;
 mod flights;
 mod selects;
@@ -361,6 +362,11 @@ impl Sheet {
                 self.jsx.push('}');
             }
             self.jsx.push_str("/>");
+            return;
+        }
+        if n["cardSelect"] == true {
+            let s = self.slot(&nodes, &[]);
+            write!(self.jsx,"<frame key='Picker' BackgroundTransparency={{1}} Position={{p[{s}][i].pos}} Size={{p[{s}][i].size}}>{{picker}}</frame>").unwrap();
             return;
         }
         if let Some(embedded) = n.get("embedded") {
@@ -1097,6 +1103,8 @@ pub fn compile(particles: &Value) {
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();
+    let cards: Value =
+        serde_json::from_str(&fs::read_to_string("dist/cards.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {TableViewport,TableBand,TableCheck} from '../TableParts';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
@@ -1104,6 +1112,7 @@ pub fn compile(particles: &Value) {
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
     let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
+    field_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
@@ -1143,6 +1152,8 @@ pub fn compile(particles: &Value) {
         .unwrap();
         {
             let mut sheet = Sheet::default();
+            sheet.select_arrows = selects[mode]["p-select-13"].clone();
+            sheet.cards(&cards[mode]);
             let mut fields_list = vec![];
             let mut entries = fields[mode].as_object().unwrap().iter().collect::<Vec<_>>();
             entries.sort_by_key(|(id, _)| {

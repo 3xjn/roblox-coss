@@ -9,6 +9,7 @@ import { captureJoined } from "./joined.mjs";
 import { captureNumbers } from "./numbers.mjs";
 import { captureOTP } from "./otp.mjs";
 import { captureActions } from "./actions.mjs";
+import { captureCards } from "./cards.mjs";
 import { captureFlights } from "./flights.mjs";
 import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
@@ -196,7 +197,7 @@ export function inspect(el) {
       const lines = [""];
       for (const part of parts) {
         let start = 0;
-        for (const word of part.textContent.matchAll(/\S+/g)) {
+        for (const word of part.textContent.matchAll(/[^\s-]+-?|-+/g)) {
           range.setStart(part, word.index);
           range.setEnd(part, word.index + word[0].length);
           const top = range.getBoundingClientRect().top;
@@ -989,6 +990,13 @@ export async function particles(browser, faces, inventory) {
     attachIcons,
   );
   const otp = await captureOTP(browser, faces, inventory, inspect);
+  const cards = await captureCards(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const fields = await captureFields(
     browser,
     faces,
@@ -1015,6 +1023,7 @@ export async function particles(browser, faces, inventory) {
         joined[key][name] ||
         numbers[key][name] ||
         otp[key][name] ||
+        cards[key][name] ||
         fields[key][name] ||
         disclosures[key][name] ||
         binary[key][name] ||
@@ -1099,6 +1108,17 @@ export async function particles(browser, faces, inventory) {
           );
         gaps.add(
           "command / backdrop blur, transition, native text, scrollbar and Unicode search",
+        );
+      } else if (cards[key][name]) {
+        const { layouts, select } = cards[key][name];
+        layouts.flat().forEach(visit);
+        if (select) {
+          for (const part of Object.values(select).flat())
+            if (part?.style) visit(part);
+          gaps.add("card / native text editing, select collision and focus");
+        }
+        gaps.add(
+          "card / native text, button transitions and small container wrapping",
         );
       } else if (flights[key][name]) {
         const f = flights[key][name];

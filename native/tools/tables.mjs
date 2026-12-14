@@ -83,24 +83,7 @@ export async function tableLayouts(page, root, read, inspect, attachIcons) {
   // A separated CSS table ignores row-group and row borders. Its cell
   // borders were hoisted into the body bands above for native rendering.
   if (separate) for (const row of rows(view)) row.style.sides = [0, 0, 0, 0];
-  if (view.slot === "card-frame") {
-    view.style.bg = await root.evaluate((el) => {
-      const layer = getComputedStyle(el, "::before");
-      const base = getComputedStyle(el);
-      if (
-        layer.inset !== "0px" ||
-        layer.opacity !== "1" ||
-        layer.backgroundImage !== "none"
-      )
-        throw Error("Unsupported card frame overlay");
-      const ctx = document.createElement("canvas").getContext("2d");
-      for (const paint of [base.backgroundColor, layer.backgroundColor]) {
-        ctx.fillStyle = paint;
-        ctx.fillRect(0, 0, 1, 1);
-      }
-      return [...ctx.getImageData(0, 0, 1, 1).data];
-    });
-  }
+  await paintCardFrame(root, view);
   if (selectable && body.children.length > 32)
     throw Error("Table selection exceeds native bitset");
   const footer = find(view, "table-footer");
@@ -173,4 +156,25 @@ export async function tableLayouts(page, root, read, inspect, attachIcons) {
     }
   }
   return [view];
+}
+
+export async function paintCardFrame(root, view) {
+  if (view.slot === "card-frame") {
+    view.style.bg = await root.evaluate((el) => {
+      const layer = getComputedStyle(el, "::before");
+      const base = getComputedStyle(el);
+      if (
+        layer.inset !== "0px" ||
+        layer.opacity !== "1" ||
+        layer.backgroundImage !== "none"
+      )
+        throw Error("Unsupported card frame overlay");
+      const ctx = document.createElement("canvas").getContext("2d");
+      for (const paint of [base.backgroundColor, layer.backgroundColor]) {
+        ctx.fillStyle = paint;
+        ctx.fillRect(0, 0, 1, 1);
+      }
+      return [...ctx.getImageData(0, 0, 1, 1).data];
+    });
+  }
 }

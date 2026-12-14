@@ -12,6 +12,8 @@ import {
   ContextMenu1 as ContextMenu,
 } from "../components/generated/joined";
 import {
+  Card1 as Card,
+  cardExamples,
   fieldExamples,
   otpExamples,
   quantityExamples,
@@ -85,6 +87,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Checks: checkExamples,
   Sliders: sliderExamples,
   Meters: gaugeExamples,
+  Cards: cardExamples,
   Content: contentExamples.filter(([name]) => !name.match("^p%-table%-")[0]),
   Tables: [
     ...contentExamples.filter(
@@ -131,6 +134,7 @@ const exampleSections = [
   "Checks",
   "Sliders",
   "Meters",
+  "Cards",
   "Content",
   "Tables",
   "Commands",
@@ -157,7 +161,6 @@ fieldControls.sort(
 );
 compiled["Field controls"] = fieldControls;
 
-const options = ["Next.js", "Vite", "Astro"];
 const names = ["Avery", "Kai", "Mia", "Roman"];
 type Example = [string, React.ReactElement];
 type Report = (title: string, description?: string) => void;
@@ -335,33 +338,7 @@ function examples(page: string, report: Report): Example[][] {
         [
           ["Alert", <Alert />],
           ["Avatar", <C.Avatar initials="AV" />],
-          [
-            "Card",
-            <C.Card
-              title="Create project"
-              description="Deploy your new project in one-click."
-            >
-              <C.Field label="Name">
-                <C.Input placeholder="Name of your project" />
-              </C.Field>
-              <C.Field order={1} label="Framework">
-                <C.Select items={options} defaultValue="Next.js" />
-              </C.Field>
-              <C.Button
-                order={2}
-                width={fill}
-                text="Deploy"
-                onClick={() => report("Deploy selected")}
-              />
-              <Copy
-                order={3}
-                text="This will take a few seconds to complete."
-                small
-                muted
-                wrap
-              />
-            </C.Card>,
-          ],
+          ["Card", <Card />],
           ["Frame", <Frame />],
         ],
         [

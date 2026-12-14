@@ -16,6 +16,7 @@ local items = {}
 local selections = require(r.Coss.generated.selections)
 local examples = if actions
 	then selections.actionExamples
+	elseif cards then require(r.Coss.generated.fields).cardExamples
 	elseif content then selections.contentExamples
 	elseif gauges then selections.gaugeExamples
 	elseif sliders then selections.sliderExamples
@@ -185,6 +186,9 @@ for name in items do
 				or canvas[name]:FindFirstChildWhichIsA("TextBox", true),
 			name
 		)
+	elseif cards then
+		assert(canvas[name]:FindFirstChild("card", true), name)
+		assert(canvas[name]:FindFirstChild(if name == "p-card-11" then "empty-title" else "Trigger", true), name)
 	elseif fields then
 		assert(canvas[name]:FindFirstChildWhichIsA("TextBox", true), name)
 	else

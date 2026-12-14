@@ -32,6 +32,10 @@ impl Sheet {
         let s = controlled.unwrap_or_else(|| self.slot(&[base], &[]));
         let index = if controlled.is_some() { "page" } else { "0" };
         writeln!(self.jsx,"<NativeSelect order={{{order}}} initial={{{initial}}} trigger={{p[{s}][{index}]}} disabled={{{}}}",base["disabled"]).unwrap();
+        if let Some(label) = g.get("label").filter(|v| v.is_object()) {
+            let l = self.slot(&[label], &[]);
+            write!(self.jsx, " fieldLabel={{p[{l}][0]}} ").unwrap();
+        }
         if controlled.is_some() {
             self.jsx.push_str(" value={page} onValueChange={update} ");
         }

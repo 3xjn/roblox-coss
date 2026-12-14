@@ -1,6 +1,6 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
-import { colors, label, Decor, Rule, Submit } from "./Selection";
+import { colors, label, Decor, Region, Rule, Submit } from "./Selection";
 import { full, PageActive } from "./shared";
 
 interface Row {
@@ -30,6 +30,7 @@ interface Props {
   down?: Arrow;
   order?: number;
   trigger: Rule;
+  fieldLabel?: Rule;
   caption: () => React.Element;
   initial: number[];
   value?: number;
@@ -69,6 +70,7 @@ export function NativeSelect(props: Props) {
   const [localSelection, update] = React.useState(initial);
   const selected = props.value !== undefined ? [props.value] : localSelection;
   const [invalid, validate] = React.useState(false);
+  const buttonRef = React.useRef<TextButton>();
   const [anchor, show] = React.useState<TextButton>();
   const active = React.useContext(PageActive);
   React.useEffect(() => {
@@ -101,14 +103,31 @@ export function NativeSelect(props: Props) {
       key="SelectRoot"
       LayoutOrder={order}
       BackgroundTransparency={1}
-      Size={UDim2.fromOffset(
-        s.size.X.Offset,
-        bottom.pos.Y.Offset + bottom.size.Y.Offset,
-      )}
+      Size={
+        new UDim2(
+          s.size.X.Scale,
+          s.size.X.Offset,
+          0,
+          bottom.pos.Y.Offset + bottom.size.Y.Offset,
+        )
+      }
     >
       {props.decor}
+      {props.fieldLabel && (
+        <Region name="field-label" s={props.fieldLabel}>
+          <textbutton
+            key="OpenSelect"
+            Text=""
+            BackgroundTransparency={1}
+            Size={full}
+            Interactable={!disabled}
+            Event={{ Activated: () => show(buttonRef.current) }}
+          />
+        </Region>
+      )}
       <textbutton
         key="Trigger"
+        ref={buttonRef}
         {...colors(s)}
         Position={s.pos}
         Size={s.size}
@@ -182,7 +201,10 @@ function Options({ config, selected, anchor, pick, close }: Open) {
   const [inset] = game.GetService("GuiService").GetGuiInset();
   const origin = anchor.AbsolutePosition.add(inset);
   const pad = panel.border;
-  const width = math.min(screen.X - 20, panel.size.X.Offset);
+  const width = math.min(
+    screen.X - 20,
+    panel.size.X.Scale * anchor.AbsoluteSize.X + panel.size.X.Offset,
+  );
   const x = math.clamp(
     origin.X + panel.pos.X.Offset,
     10,

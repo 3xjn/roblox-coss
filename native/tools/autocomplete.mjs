@@ -544,7 +544,20 @@ export async function captureAutocomplete(
             g.invalidSubmit = find(invalid, "button");
             g.invalid = find(invalid, chips ? role("chips") : "input-control");
             await fill(fruits[0].label);
-            if (combo) await slot("item").first().click();
+            if (combo) {
+              await slot("item")
+                .filter({ hasText: fruits[0].label })
+                .first()
+                .click();
+              // Wait for Base UI to commit the selection before Escape can
+              // dismiss the list and restore the previous form value.
+              await page.waitForFunction(({ label, value }) => {
+                const data = new FormData(document.querySelector("main form"));
+                return [...data.values()].some(
+                  (item) => item === value || item === label,
+                );
+              }, fruits[0]);
+            }
             await page.keyboard.press("Escape");
             await settle(page);
             await page.evaluate(() => {
@@ -560,7 +573,9 @@ export async function captureAutocomplete(
               window.restore = () => (window.setTimeout = timer);
               window.alert = (s) => (window.message = s);
             });
-            await submit.click();
+            // The validation message can collapse beneath the pointer while
+            // the popup exits. Activate the form's actual submit button by DOM.
+            await submit.evaluate((button) => button.click());
             await settle(page);
             spec.period = await submit.locator("svg").evaluate((n) => {
               const a = n.getAnimations()[0];

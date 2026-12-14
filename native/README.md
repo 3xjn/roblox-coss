@@ -27,6 +27,18 @@ pass `dark={false}` for the light theme. Parent layouts own spacing and order.
 The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
 
+The Cards section under Examples compiles the eight Create project variants
+and the empty project example. The Display page uses the first compiled card.
+The two login examples remain unported. The compiler measures container widths
+from 180 to 1536 px, resolves field labels through the browser's control
+association and fits the framework menu to the trigger. The upstream form
+prevents submission, so Deploy leaves the entered text in place.
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/cards.luau`
+to check label activation, selection and resize in four modes. Use
+`node tools/tab-grid.mjs lightcompact cards` and repeat with `card-frames`
+and `card-panels` for screenshot comparisons. Text rasterization, shadow
+layers, focus, clipping and menu collision handling still need visual review.
+
 The Tooltips section under Examples includes all four pinned tooltip demos.
 The compiler measures the popup in Chromium and reads placement, delay and
 group timing from Coss and Base UI. Studio renders the hint in a separate

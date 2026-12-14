@@ -1435,6 +1435,70 @@ test("OTP layouts, filtering and validation come from all pinned upstream exampl
   }
 });
 
+test("project cards measure responsive form layouts and all framework choices", () => {
+  const samples = JSON.parse(readFileSync("dist/cards.json"));
+  const flat = (n) => [n, ...n.children.flatMap(flat)];
+  for (const mode of ["darkwide", "lightwide", "darkcompact", "lightcompact"]) {
+    const groups = samples[mode];
+    assert.equal(Object.keys(groups).length, 9);
+    const [frame] = groups["p-card-6"].layouts.findLast(
+      ([view]) => view.style.minContainer <= 256,
+    );
+    assert.equal(
+      frame.children[0].children[1].text,
+      "Deploy your new project in one-\nclick.",
+    );
+    assert.deepEqual(
+      frame.style.bg,
+      mode.startsWith("dark") ? [31, 31, 31, 255] : [248, 248, 248, 255],
+    );
+    for (const [id, { layouts, select }] of Object.entries(groups)) {
+      assert.equal(Boolean(select), id !== "p-card-11");
+      assert.equal(layouts[0][0].style.minContainer, 180);
+      if (select) {
+        assert.deepEqual(select.initial, [0]);
+        assert.deepEqual(
+          select.rows.map((n) => n.label),
+          ["Next.js", "Vite", "Remix", "Astro"],
+        );
+        assert.deepEqual(select.base.w, [1, 0]);
+        assert.equal(select.label.text, "Framework");
+        assert.equal(select.base.y, mode.endsWith("compact") ? 26 : 24);
+        assert.deepEqual(select.panel.w, [1, 30]);
+        assert.equal(layouts.at(-1)[0].style.minContainer, 320);
+      }
+      let previous = 0;
+      for (const [view, focus] of layouts) {
+        assert.ok(view.style.minContainer > previous);
+        previous = view.style.minContainer;
+        const nodes = flat(view);
+        const action = nodes.find((n) => n.fieldAction);
+        assert.ok(action.press && action.hover);
+        assert.equal(
+          nodes.filter((n) => n.style.editor).length,
+          Number(!!select),
+        );
+        if (select) {
+          assert.equal(nodes.filter((n) => n.cardSelect).length, 1);
+          assert.equal(
+            nodes.find((n) => n.slot === "input-control").style.ring,
+            undefined,
+          );
+          assert.equal(
+            flat(focus).find((n) => n.slot === "input-control").style.ring
+              .width,
+            3,
+          );
+          assert.deepEqual(
+            flat(focus).map((n) => n.slot),
+            nodes.map((n) => n.slot),
+          );
+        }
+      }
+    }
+  }
+});
+
 test("native field views follow the upstream editor plans and capture focus rings", () => {
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));

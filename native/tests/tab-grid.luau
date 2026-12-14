@@ -14,8 +14,9 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if sliders
-	then selections.sliderExamples
+local examples = if gauges
+	then selections.gaugeExamples
+	elseif sliders then selections.sliderExamples
 	elseif checks then selections.checkExamples
 	elseif radios then selections.radioExamples
 	elseif groups then selections.groupExamples
@@ -29,10 +30,10 @@ for _, pair in examples do
 end
 for i, cell in cells do
 	items[cell.key] = e("Frame", {
-		Size = UDim2.fromOffset(w - (if sliders then 40 elseif fields then 24 else 0), h),
+		Size = UDim2.fromOffset(w - (if sliders or gauges then 40 elseif fields then 24 else 0), h),
 		Position = UDim2.fromOffset(
-			left + (if sliders then 20 elseif fields then 12 else 0) + ((i - 1) % columns) * w,
-			top + (if sliders then 20 elseif fields then 4 else 0) + math.floor((i - 1) / columns) * h
+			left + (if sliders or gauges then 20 elseif fields then 12 else 0) + ((i - 1) % columns) * w,
+			top + (if sliders or gauges then 20 elseif fields then 4 else 0) + math.floor((i - 1) / columns) * h
 		),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -47,7 +48,7 @@ root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = viewp
 }))
 local mouse = game:GetService("UserInputService"):CreateVirtualInput()
 mouse:SendMousePosition(Vector2.new(48, 180))
-task.wait(0.9)
+task.wait(if gauges then 0.3 else 0.9)
 local canvas = gui:WaitForChild("Canvas", 3)
 assert(
 	canvas.AbsoluteSize.X >= left + w * columns and canvas.AbsoluteSize.Y >= top + h * rows,
@@ -98,7 +99,9 @@ if cells[1].path then
 	end
 end
 for name in items do
-	if sliders then
+	if gauges then
+		assert(canvas[name]:FindFirstChild("Indicator", true), name)
+	elseif sliders then
 		assert(canvas[name]:FindFirstChild("Track1", true), name)
 	elseif radios or checks then
 		assert(canvas[name]:FindFirstChild("Item2", true), name)

@@ -209,6 +209,16 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some(spec) = n.get("gauge") {
+            let track = self.slot(&[n], &[]);
+            let bar = self.slot(&[&n["children"][0]], &[]);
+            writeln!(
+                self.jsx,
+                "<Gauge track={{p[{track}][0]}} bar={{p[{bar}][0]}} spec={{{spec}}}/>"
+            )
+            .unwrap();
+            return;
+        }
         if self.slider_node(n) {
             return;
         }
@@ -351,6 +361,22 @@ impl Sheet {
     }
 }
 impl Sheet {
+    fn gauges(&mut self, groups: &Value) {
+        let mut list = Vec::new();
+        for (id, g) in groups.as_object().unwrap() {
+            let label = if let Some(n) = id.strip_prefix("p-progress-") {
+                format!("Progress{n}")
+            } else {
+                format!("Meter{}", id.strip_prefix("p-meter-").unwrap())
+            };
+            let root = self.slots.len();
+            writeln!(self.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();const i=0;return <frame BackgroundTransparency={{1}} LayoutOrder={{order}} Size={{new UDim2(width??new UDim(1,0),p[{root}][0].size.Y)}}>").unwrap();
+            self.node(vec![&g["view"]], vec![], &[], false);
+            self.jsx.push_str("</frame>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(self.jsx,"export const gaugeExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
     fn disclosures(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, group) in groups.as_object().unwrap() {
@@ -482,6 +508,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let gauges: Value =
+        serde_json::from_str(&fs::read_to_string("dist/gauges.json").unwrap()).unwrap();
     let sliders: Value =
         serde_json::from_str(&fs::read_to_string("dist/sliders.json").unwrap()).unwrap();
     let checks: Value =
@@ -498,7 +526,7 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -560,6 +588,7 @@ pub fn compile() {
         sheet.groups(&radios[mode], true);
         sheet.check_groups(&checks[mode]);
         sheet.sliders(&sliders[mode]);
+        sheet.gauges(&gauges[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

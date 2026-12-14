@@ -5,7 +5,6 @@ import {
   Button,
   Badge,
   Separator,
-  Progress,
   ToastStack,
   useToasts,
   SegmentedControl,
@@ -16,6 +15,7 @@ import { Catalog, groups } from "./Catalog";
 import { Copy, Stack, Row } from "../components/Parts";
 
 import {
+  Progress1 as Progress,
   Slider1 as Slider,
   Accordion1 as Accordion,
   Checkbox1 as Checkbox,
@@ -132,18 +132,9 @@ function Gallery({ toggle }: { toggle: () => void }) {
           <Caption order={3} text="Switch" />
           <Switch key="Switch" order={4} />
           <Caption order={5} text="Slider" />
-          <Slider
-            key="Slider"
-            order={6}
-            width={new UDim(0, 256)}
-          />
+          <Slider key="Slider" order={6} width={new UDim(0, 256)} />
           <Caption order={7} text="Progress" />
-          <Progress
-            key="Progress"
-            width={new UDim(0, 256)}
-            order={8}
-            value={20}
-          />
+          <Progress key="Progress" width={new UDim(0, 256)} order={8} />
           <Caption order={9} text="Input" />
           <Input key="Input" order={10} width={new UDim(0, 256)} />
           <Caption order={11} text="Textarea" />

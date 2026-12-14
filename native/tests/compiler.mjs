@@ -6,6 +6,44 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("meter and progress layouts preserve the browser range, labels and transition", () => {
+  const groups = JSON.parse(readFileSync("dist/gauges.json"));
+  const ids = Object.keys(
+    JSON.parse(readFileSync("dist/registry.json")).examples,
+  ).filter((n) => /^p-(meter|progress)-/.test(n));
+  assert.equal(ids.length, 7);
+  assert.equal(Object.keys(groups).length, 4);
+  const source = readFileSync(
+    "src/components/generated/selections.tsx",
+    "utf8",
+  );
+  for (const group of Object.values(groups)) {
+    assert.deepEqual(Object.keys(group), ids);
+    for (const [id, { view, samples }] of Object.entries(group)) {
+      assert.ok(source.includes('["' + id + '",'));
+      const track = view.children.find((n) => n.gauge);
+      const { min, max, initial, period, increment } = track.gauge;
+      const bar = track.children[0];
+      assert.deepEqual(bar.w, [(initial - min) / (max - min), 0]);
+      assert.equal(track.style.height, id.startsWith("p-meter-") ? 8 : 6);
+      assert.ok(!view.children.some((n) => n.text === "x"));
+      if (id === "p-progress-1") {
+        assert.deepEqual([initial, period, increment], [20, 1, 25]);
+        assert.equal(bar.style.durations[0], 0.5);
+        assert.deepEqual(
+          samples.map((v) => Math.round(v * 1000)),
+          [200, 259, 394, 440, 450],
+        );
+      } else assert.equal(samples, undefined);
+    }
+    assert.equal(group["p-meter-4"].view.children[1].children[0].w[0], 0.4);
+    assert.deepEqual(
+      group["p-progress-3"].view.children[0].children.map((n) => n.text),
+      ["Upload", "502 / 512"],
+    );
+  }
+});
+
 test("slider controls compile browser-measured ranges, collision rules and live labels", () => {
   const data = JSON.parse(readFileSync("dist/sliders.json"));
   const ids = Object.keys(

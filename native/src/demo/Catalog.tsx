@@ -1,7 +1,7 @@
 import React from "@rbxts/react";
 import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
-import { Context, fill } from "../components/shared";
+import { Context, fill, useTextWidth } from "../components/shared";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
@@ -11,6 +11,8 @@ import {
   CheckboxGroup1 as CheckboxGroup,
   checkExamples,
   sliderExamples,
+  Meter1 as Meter,
+  gaugeExamples,
   RadioGroup1 as RadioGroup,
   radioExamples,
   accordionExamples,
@@ -33,6 +35,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Radios: radioExamples,
   Checks: checkExamples,
   Sliders: sliderExamples,
+  Meters: gaugeExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
@@ -47,6 +50,7 @@ const exampleSections = [
   "Radios",
   "Checks",
   "Sliders",
+  "Meters",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -107,25 +111,6 @@ function Trails() {
           onClick={() => go(paths.size())}
         />
       )}
-    </Stack>
-  );
-}
-function Usage() {
-  const t = React.useContext(Context);
-  return (
-    <Stack>
-      <Row height={20} gap={0}>
-        <Copy width={new UDim(1, -32)} text="Storage usage" />
-        <textlabel
-          {...t.meterValue.label}
-          LayoutOrder={1}
-          Text="75%"
-          TextXAlignment={Enum.TextXAlignment.Right}
-          BackgroundTransparency={1}
-          Size={UDim2.fromOffset(32, 20)}
-        />
-      </Row>
-      <C.Meter order={1} value={75} />
     </Stack>
   );
 }
@@ -478,7 +463,7 @@ function examples(page: string, report: Report): Example[][] {
               </Row>
             </Stack>,
           ],
-          ["Meter", <Usage />],
+          ["Meter", <Meter />],
           [
             "Skeleton",
             <Stack gap={24}>
@@ -585,6 +570,52 @@ function examples(page: string, report: Report): Example[][] {
       return [[], []];
   }
 }
+// Each segment receives equal width. Switch to a picker when the longest
+// compiled section label would overflow, independently of the column layout.
+function ExampleNav({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (name: string) => void;
+}) {
+  const t = React.useContext(Context);
+  const longest = useTextWidth(exampleSections.join("\n"), t.tabsTab);
+  const required =
+    longest !== undefined
+      ? (longest + t.tabsList.gap) * exampleSections.size() + 2 * t.tabsList.x
+      : undefined;
+  const [available, setAvailable] = React.useState(0);
+  const ref = React.useRef<Frame>();
+  React.useLayoutEffect(() => {
+    setAvailable(ref.current!.AbsoluteSize.X);
+  }, []);
+  const Nav =
+    required !== undefined && available >= required
+      ? C.SegmentedControl
+      : C.Select;
+  return (
+    <frame
+      ref={ref}
+      key="ExampleNav"
+      BackgroundTransparency={1}
+      Position={new UDim2(0.5, 0, 0, 122)}
+      AnchorPoint={new Vector2(0.5, 0)}
+      Size={new UDim2(1, -48, 0, 40)}
+      Change={{ AbsoluteSize: (n) => setAvailable(n.AbsoluteSize.X) }}
+    >
+      <uisizeconstraint
+        MaxSize={new Vector2(math.max(740, required ?? 740), 40)}
+      />
+      <Nav
+        key="Sections"
+        value={value}
+        items={exampleSections}
+        onValueChange={onChange}
+      />
+    </frame>
+  );
+}
 export function Catalog({
   visible,
   page,
@@ -646,29 +677,17 @@ export function Catalog({
     Breadcrumb: 332,
     Kbd: 254,
   };
-  const SectionNav = small ? C.Select : C.SegmentedControl;
   const top = page === "Examples" ? 182 : 132;
   return (
     <>
       {page === "Examples" && (
-        <frame
-          key="ExampleNav"
-          BackgroundTransparency={1}
-          Position={new UDim2(0.5, 0, 0, 122)}
-          AnchorPoint={new Vector2(0.5, 0)}
-          Size={new UDim2(1, -48, 0, 40)}
-        >
-          <uisizeconstraint MaxSize={new Vector2(740, 40)} />
-          <SectionNav
-            key="Sections"
-            value={section}
-            items={exampleSections}
-            onValueChange={(value) => {
-              if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
-              change(value);
-            }}
-          />
-        </frame>
+        <ExampleNav
+          value={section}
+          onChange={(value) => {
+            if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
+            change(value);
+          }}
+        />
       )}
       <scrollingframe
         ref={scroll}

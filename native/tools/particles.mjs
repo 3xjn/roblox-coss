@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureGauges } from "./gauges.mjs";
 import { captureSliders } from "./sliders.mjs";
 import { captureChecks } from "./check-groups.mjs";
 import { captureRadios } from "./radios.mjs";
@@ -456,6 +457,7 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const gauges = await captureGauges(browser, faces, inventory, inspect);
   const sliders = await captureSliders(
     browser,
     faces,
@@ -518,6 +520,7 @@ export async function particles(browser, faces, inventory) {
         binary[key][name] ||
         groups[key][name] ||
         radios[key][name] ||
+        gauges[key][name] ||
         sliders[key][name] ||
         checks[key][name],
     );
@@ -527,7 +530,16 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (sliders[key][name]) {
+      if (gauges[key][name]) {
+        const { view, samples } = gauges[key][name];
+        visit(view);
+        if (samples)
+          gaps.add(
+            "progress / independent random sequence and frame scheduling",
+          );
+        if (view.children.length > 1)
+          gaps.add("labels / native glyph rasterization and narrow wrapping");
+      } else if (sliders[key][name]) {
         const { view } = sliders[key][name];
         visit(view);
         gaps.add(

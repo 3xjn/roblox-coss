@@ -75,6 +75,15 @@ with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
 
+The Meters section compiles all four meter and three progress examples.
+Chromium supplies resolved numeric ranges, label positions and the indicator
+width transition. The compiler steps the actual upstream timer with known
+random inputs and checks the rounded increment and upper bound. The native
+demo samples its own random values and suspends the timer on inactive pages.
+Run `stud exec -p dist/native.rbxlx --play --timeout 90s dist/gauges.luau`
+for layout and motion checks, and `node tools/tab-grid.mjs darkwide gauges`
+for initial pixel comparisons. Text rasterization and line wrapping still differ.
+
 The Sliders section compiles all 23 pinned slider examples. Chromium measures
 track and thumb geometry, drags the first thumb past its neighbors, samples
 value labels, and records price histogram intervals. React bindings update the

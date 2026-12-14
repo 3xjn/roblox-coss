@@ -285,6 +285,9 @@ key(Enum.KeyCode.J)
 mouse:SendKey(false, Enum.KeyCode.LeftControl, false)
 assert(not root:FindFirstChild("CossOverlay"), "hidden command shortcut fired")
 open("Examples")
+for _, node in gallery.ExampleNav.Sections:GetChildren() do
+ if node:IsA("TextButton") then assert(node.TextFits,"section label clipped "..node.Text) end
+end
 assert(button("p-button-1").Text=="Button")
 click(gallery.ExampleNav.Sections.Tabs)
 local upstream = sample("p-tabs-1")
@@ -320,6 +323,19 @@ local original=bold.Parent.BackgroundTransparency
 click(bold)
 move(nil)
 assert(bold.Parent.BackgroundTransparency~=original)
+click(gallery.ExampleNav.Sections.Meters)
+local bandwidth = sample("p-meter-4")
+text(bandwidth,"Bandwidth (Mbps)")
+local bar=find(bandwidth,"Indicator")
+assert(math.abs(bar.AbsoluteSize.X-.4*bar.Parent.AbsoluteSize.X)<=1)
+text(sample("p-progress-3"),"502 / 512")
+local full=gallery.Size
+gallery.Size=UDim2.new(0,390,1,0)
+task.wait(.25)
+assert(text(gallery.ExampleNav,"Meters").TextFits,"narrow section selection clipped")
+assert(not gallery.ExampleNav:FindFirstChild("Sliders",true),"narrow section bar did not collapse")
+gallery.Size=full
+task.wait(.25)
 click(gallery.ExampleNav.Sections.Sliders)
 local volume=sample("p-slider-2")
 local track=find(volume,"Track1")

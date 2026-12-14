@@ -89,6 +89,9 @@ impl Sheet {
                 ("", "")
             };
             writeln!(self.jsx,"export function {name}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return {open}<ActionExample kind={} ",g["kind"]).unwrap();
+            if let Some(copy) = g.get("copy") {
+                write!(self.jsx, " copy={} ", text_literal(copy)).unwrap();
+            }
             if let Some(href) = g.get("href") {
                 write!(self.jsx, "href={href} ").unwrap();
             }

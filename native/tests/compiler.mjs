@@ -356,12 +356,22 @@ test("interactive actions preserve browser branches, icon transforms and loading
   const tree = (n) => [n, ...n.children.flatMap(tree)];
   for (const mode of ["lightwide", "darkwide", "lightcompact", "darkcompact"]) {
     const groups = samples[mode];
-    assert.equal(Object.keys(groups).length, 40);
+    assert.equal(Object.keys(groups).length, 42);
+    for (const id of ["p-button-35", "p-button-36"]) {
+      const group = groups[id];
+      assert.equal(group.kind, "copy");
+      assert.equal(group.copy, "Text copied!");
+      assert.equal(group.delay, 2);
+      const masks = group.views.map(
+        (v) => tree(v).find((n) => n.tag === "svg").runs,
+      );
+      assert.notDeepEqual(masks[0], masks[1]);
+    }
     const view = (id, i = 0) => groups["p-button-" + id].views[i];
     for (const group of Object.values(groups)) {
       assert.equal(
         group.views.length,
-        ["toggle", "timed"].includes(group.kind) ? 2 : 1,
+        ["toggle", "timed", "copy"].includes(group.kind) ? 2 : 1,
       );
       for (const v of group.views) {
         for (const node of tree(v)) {
@@ -1820,6 +1830,19 @@ test("field examples preserve dynamic branches and upstream timing", () => {
       assert.equal(parts.find((n) => n.tip).tip.text, "Voice search");
       assert.equal(parts.find((n) => n.style.editor).style.editor.value, "");
     }
+    for (const id of ["p-group-2", "p-input-group-8"]) {
+      const group = groups[id];
+      assert.equal(group.delay, 2);
+      assert.equal(group.views.length, 4);
+      for (const view of group.views) {
+        const parts = flat(view);
+        assert.equal(
+          parts.find((n) => n.style.editor).style.editor.value,
+          "https://coss.com",
+        );
+        assert.ok(parts.some((n) => n.fieldAction === "copy"));
+      }
+    }
     const composer = groups["p-group-12"];
     assert.equal(composer.maxWidth, mode.endsWith("compact") ? 290 : 260);
     assert.equal(
@@ -1857,7 +1880,7 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 56);
+  assert.equal(names.length, 58);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -1875,7 +1898,7 @@ test("native field views follow the upstream editor plans and capture focus ring
             : 4
           : plan === "format"
             ? 8
-            : ["clear", "email", "search"].includes(plan)
+            : ["clear", "email", "search", "copy"].includes(plan)
               ? 4
               : count + 1,
       );

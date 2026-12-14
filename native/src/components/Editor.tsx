@@ -1,3 +1,4 @@
+import { CopyLink, selectValue } from "./Clipboard";
 import React from "@rbxts/react";
 import { HintGroup, Region, Rule, label } from "./Selection";
 import { DisplayButton } from "./Responsive";
@@ -9,9 +10,11 @@ type Plan =
   | "fieldset"
   | "tips"
   | "search"
+  | "copy"
   | "email"
   | "format";
 const Owner = React.createContext<{
+  copy: () => void;
   boxes: Map<number, TextBox>;
   focus: (index: number, on: boolean) => void;
   change: (box: TextBox) => void;
@@ -89,6 +92,22 @@ export function FieldScope({
     }
   }
   React.useEffect(() => cancel, []);
+  const write = React.useContext(CopyLink);
+  function copy() {
+    const box = boxes.get(0);
+    if (!box || box.Text === "") return;
+    cancel();
+    if (!write?.(box.Text)) {
+      setVariant(0);
+      selectValue(box);
+      return;
+    }
+    setVariant(1);
+    timer.current = task.delay(delay!, () => {
+      timer.current = undefined;
+      setVariant(0);
+    });
+  }
   function toggle(mask: number) {
     setVariant((old) => bit32.bxor(old, mask));
   }
@@ -146,7 +165,9 @@ export function FieldScope({
       {maxWidth !== undefined && (
         <uisizeconstraint MaxSize={new Vector2(maxWidth, math.huge)} />
       )}
-      <Owner.Provider value={{ boxes, focus, change, counter, toggle, submit }}>
+      <Owner.Provider
+        value={{ copy, boxes, focus, change, counter, toggle, submit }}
+      >
         {plan === "tips" ? (
           <HintGroup>{render(active, variant)}</HintGroup>
         ) : (
@@ -176,7 +197,7 @@ export function FieldAction({
   children,
 }: React.PropsWithChildren<{
   s: Rule;
-  action: "button" | "disabled" | "clear" | "toggle0" | "toggle1";
+  action: "copy" | "button" | "disabled" | "clear" | "toggle0" | "toggle1";
 }>) {
   const owner = React.useContext(Owner);
   function clear() {
@@ -191,11 +212,13 @@ export function FieldAction({
       s={s}
       disabled={action === "disabled"}
       onActivate={
-        action === "clear"
-          ? clear
-          : action === "toggle0" || action === "toggle1"
-            ? () => owner.toggle(action === "toggle0" ? 1 : 2)
-            : undefined
+        action === "copy"
+          ? owner.copy
+          : action === "clear"
+            ? clear
+            : action === "toggle0" || action === "toggle1"
+              ? () => owner.toggle(action === "toggle0" ? 1 : 2)
+              : undefined
       }
     >
       {children}

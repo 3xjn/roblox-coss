@@ -992,6 +992,10 @@ export async function particles(browser, faces, inventory) {
         );
       } else if (actions[key][name]) {
         actions[key][name].views.forEach(visit);
+        if (actions[key][name].kind === "copy")
+          gaps.add(
+            "clipboard / selectable text unless a host confirms the write",
+          );
         gaps.add(
           "actions / focus ring, native text, shadow and paint transition",
         );
@@ -1200,6 +1204,10 @@ export async function particles(browser, faces, inventory) {
         );
       } else if (fields[key][name]) {
         fields[key][name].views.forEach(visit);
+        if (fields[key][name].plan === "copy")
+          gaps.add(
+            "clipboard / selects the editor value unless a host confirms the write",
+          );
         gaps.add(
           "editor / native text metrics, wrapping and focus transitions",
         );

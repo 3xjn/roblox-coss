@@ -1,3 +1,4 @@
+export { CopyLink } from "./Clipboard";
 export { Provider } from "./shared";
 export { Slider } from "./Slider";
 export {

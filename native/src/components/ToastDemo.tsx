@@ -1,3 +1,4 @@
+import { CopyLink, selectValue } from "./Clipboard";
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
 import {
@@ -326,11 +327,7 @@ function useReplay(view: View, revision?: number) {
   }, [revision, view]);
   return replay;
 }
-// A host can opt in to confirming an actual clipboard write. Player falls
-// back to a selected, editable URL without claiming it reached the clipboard.
-export const CopyLink = React.createContext<
-  ((value: string) => boolean) | undefined
->(undefined);
+export { CopyLink } from "./Clipboard";
 
 function AnchoredPopup({
   button,
@@ -394,9 +391,7 @@ function AnchoredPopup({
   React.useEffect(() => {
     if (!manual || !open) return;
     const box = input.current!;
-    box.CaptureFocus();
-    box.CursorPosition = manual.size() + 1;
-    box.SelectionStart = 1;
+    selectValue(box);
   }, [manual, open, revision]);
   React.useEffect(() => {
     if (!open) {

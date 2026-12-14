@@ -173,7 +173,7 @@ const names = Object.keys(
                   textareas: /^p-textarea-/,
                   "input-groups": /^p-input-group-/,
                   "field-states":
-                    /^p-(field-[46]|input-group-(19|23)|textarea-12|group-12)$/,
+                    /^p-(field-[46]|input-group-(19|23)|textarea-12|group-(2|12))$/,
                 }[process.argv[3]].test(n)
               : checks || radios || binary
                 ? !n.startsWith("p-field-")

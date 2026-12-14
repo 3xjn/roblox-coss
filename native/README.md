@@ -347,8 +347,10 @@ badge, compound buttons, the star count, animated icons and loading states.
 Display uses the compiled spinner. The compiler records the SVG path masks,
 CSS easing, translation and rotation at each breakpoint. Native bindings
 handle hover, press and animation. The avatar button uses initials in place
-of the remote photo. The two clipboard buttons and download/toast demo are
-still outstanding. Run `node tools/tab-grid.mjs darkwide actions` for the
+of the remote photo. The copy buttons and editable URL examples use the same
+`CopyLink.Provider` as the toast examples. A confirmed write shows the
+captured success state for the upstream timeout. Otherwise the text is
+selected for manual copying. The download/toast demo is still outstanding. Run `node tools/tab-grid.mjs darkwide actions` for the
 browser/Studio grid and
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/actions.luau`
 for interaction, motion and frame-time checks.

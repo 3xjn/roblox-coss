@@ -1,3 +1,4 @@
+import { captureCopy } from "./copy.mjs";
 import { captureAvatars } from "./avatars.mjs";
 import { readTip } from "./tips.mjs";
 import { writeFileSync } from "node:fs";
@@ -18,6 +19,8 @@ export const actions = {
   "p-button-27": "static",
   "p-button-28": "static",
   "p-button-33": "static",
+  "p-button-35": "copy",
+  "p-button-36": "copy",
   "p-button-37": "toggle",
   "p-button-38": "static",
   "p-button-39": "toggle",
@@ -231,6 +234,15 @@ export async function captureActions(
             group.views.push(view);
           }
           await read();
+          if (kind === "copy") {
+            const { value, delay } = await captureCopy(main.locator("button"));
+            group.copy = value;
+            group.delay = delay;
+            await settle(page);
+            await read();
+            await page.evaluate(() => window.resetCopy());
+            await settle(page);
+          }
           if (kind === "toggle" || kind === "remove" || kind === "timed") {
             if (kind === "timed")
               await page.evaluate(() => {

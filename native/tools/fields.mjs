@@ -1,3 +1,4 @@
+import { captureCopy } from "./copy.mjs";
 import { readTip } from "./tips.mjs";
 import { writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
@@ -70,6 +71,18 @@ export async function captureFields(
           const tips = [];
           if (limit > 0) group.limit = limit;
           let lengths = [0];
+          if (plan === "copy") {
+            lengths = [0, 1];
+            await box.fill("edited URL");
+            const probe = await captureCopy(buttons);
+            if (probe.value !== "edited URL")
+              throw Error("Copy did not read the live text");
+            group.delay = probe.delay;
+            await page.evaluate(() => window.resetCopy());
+            await box.fill(initial);
+            await box.blur();
+            await settle(page);
+          }
           if (plan === "clear") {
             await buttons.click();
             await settle(page);
@@ -106,6 +119,12 @@ export async function captureFields(
             lengths = [0, 1, 2, 3];
           }
           for (const length of lengths) {
+            if (plan === "copy" && length) {
+              const result = await captureCopy(buttons);
+              if (result.value !== initial || result.delay !== group.delay)
+                throw Error("Inconsistent copy behavior");
+              await settle(page);
+            }
             if (plan === "format") {
               for (let k = 0; k < 2; k++) {
                 const toggle = toggles.nth(k);
@@ -176,6 +195,8 @@ export async function captureFields(
               function prepare(n, opacity) {
                 const s = n.style;
                 s.opacity *= opacity;
+                if (s.sides.some((side) => side !== s.sides[0]))
+                  n.partial = true;
                 if (n.tag === "svg") {
                   const period = periods[icon++];
                   if (period) {
@@ -235,6 +256,7 @@ export async function captureFields(
                     : n.disabled
                       ? "disabled"
                       : "button";
+                if (plan === "copy") n.fieldAction = "copy";
                 if (plan === "format" && n.slot === "toggle")
                   n.fieldAction = "toggle" + index;
                 if (!n.disabled) {

@@ -1,3 +1,4 @@
+import { captureAvatars } from "./avatars.mjs";
 import { readTip } from "./tips.mjs";
 import { writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
@@ -40,24 +41,34 @@ async function icons(root, tree, attachIcons) {
       const animated = children.some(
         (p) => getComputedStyle(p).transitionDuration !== "0s",
       );
+      const fills = children.map((n) => getComputedStyle(n).fill);
+      const layered = new Set(fills).size > 1 && !fills.includes("none");
+      function color(fill) {
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.fillStyle = fill;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+      }
       return {
         width: svg.clientWidth,
         height: svg.clientHeight,
         period: animation?.effect.getTiming().duration / 1000 || 0,
-        paths: animated
-          ? children.map((p) => {
-              const s = getComputedStyle(p),
-                offset = s.translate.split(" ");
-              return {
-                rotation: parseFloat(s.rotate) || 0,
-                dy:
-                  ((parseFloat(offset[1]) || 0) * svg.clientHeight) /
-                  svg.viewBox.baseVal.height,
-                duration: parseFloat(s.transitionDuration),
-                curve: s.transitionTimingFunction,
-              };
-            })
-          : [],
+        paths:
+          animated || layered
+            ? children.map((p) => {
+                const s = getComputedStyle(p),
+                  offset = s.translate.split(" ");
+                return {
+                  paint: layered ? color(s.fill) : undefined,
+                  rotation: parseFloat(s.rotate) || 0,
+                  dy:
+                    ((parseFloat(offset[1]) || 0) * svg.clientHeight) /
+                    svg.viewBox.baseVal.height,
+                  duration: parseFloat(s.transitionDuration),
+                  curve: s.transitionTimingFunction,
+                };
+              })
+            : [],
       };
     }),
   );
@@ -95,11 +106,13 @@ async function icons(root, tree, attachIcons) {
         style: {
           ...n.style,
           opacity: 1,
+          text: p.paint ?? n.style.text,
           rotation: p.rotation,
           durations: [p.duration],
           curve: p.curve,
         },
-        motion: p.dy,
+        motion: p.duration ? p.dy : undefined,
+        stack: index + 1,
       };
       await attachIcons(root, layer, "svg[data-isolate]");
       await root.locator("[data-isolate]").evaluate((n) => n.remove());
@@ -259,6 +272,14 @@ export async function captureActions(
   }
   await Promise.all(
     ["darkwide", "darkcompact", "lightwide", "lightcompact"].map(mode),
+  );
+  await captureAvatars(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    (root, tree) => icons(root, tree, attachIcons),
+    out,
   );
   writeFileSync("dist/actions.json", JSON.stringify(out));
   return out;

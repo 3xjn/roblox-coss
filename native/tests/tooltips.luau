@@ -4,6 +4,7 @@ local r = game.ReplicatedStorage
 local libs = r.rbxts_include.node_modules["@rbxts"].ReactLua
 local e = require(libs.React).createElement
 local Coss = require(r.Coss)
+local actions=require(r.Coss.generated.actions)
 local examples = require(r.Coss.generated.selections)
 local fields = require(r.Coss.generated.fields)
 local playerGui = game.Players.LocalPlayer.PlayerGui
@@ -43,7 +44,7 @@ for _, mode in { "darkwide", "lightcompact", "darkcompact", "lightwide" } do
 		end
 		move(nil)
 		local key = mode .. example[1]
-		local demo = examples[example[1]] or fields[example[1]]
+		local demo = examples[example[1]] or actions[example[1]] or fields[example[1]]
 		local color = require(r.Coss.styles).themes[mode].body.surface.BackgroundColor3
 		root:render(
 			e(

@@ -13,8 +13,24 @@ impl Sheet {
     fn action_node(&mut self, n: &Value, hot: Option<&Value>, root: bool) {
         let hover = n.get("hot").or(hot);
         let slot = self.slot(&[n], &hover.into_iter().collect::<Vec<_>>());
-        let order = if root { " order={order}" } else { "" };
+        let mut order = if root {
+            " order={order}".to_string()
+        } else {
+            String::new()
+        };
+        if let Some(stack) = n.get("stack") {
+            write!(order, " stack={{{stack}}}").unwrap();
+        }
         let s = format!("s={{p[{slot}][0]}}");
+        if let Some(photo) = n.get("photo") {
+            write!(
+                self.jsx,
+                "<AvatarPhoto {s}{order} pixels={}/>",
+                photo["pixels"]
+            )
+            .unwrap();
+            return;
+        }
         if let Some(period) = n.get("period") {
             write!(self.jsx, "<Spinner {s} period={{{period}}}/>").unwrap();
             return;
@@ -54,9 +70,17 @@ impl Sheet {
             self.jsx.push_str("</canvasgroup>");
         }
     }
-    pub(super) fn actions(&mut self, groups: &Value) {
+    pub(super) fn actions(&mut self, groups: &Value, avatars: bool) {
         let mut list = vec![];
+        let export = if avatars {
+            "avatarExamples"
+        } else {
+            "actionExamples"
+        };
         for (id, g) in groups.as_object().unwrap() {
+            if id.starts_with("p-avatar-") != avatars {
+                continue;
+            }
             let name = example_name(id);
             let views = g["views"].as_array().unwrap();
             let (open, close) = if id.starts_with("p-tooltip-") {
@@ -81,6 +105,11 @@ impl Sheet {
             writeln!(self.jsx, "}}/>{close};}}").unwrap();
             list.push(format!("[{id:?},{name}]"));
         }
-        writeln!(self.jsx,"export const actionExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+        writeln!(
+            self.jsx,
+            "export const {export}:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",
+            list.join(",")
+        )
+        .unwrap();
     }
 }

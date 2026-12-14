@@ -116,6 +116,7 @@ export interface Rule {
   };
 }
 interface Props {
+  stack?: number;
   name: string;
   s: Rule;
   order?: number;
@@ -557,12 +558,14 @@ export function label(s: Rule, over?: React.Binding<boolean>) {
 }
 
 export function Glyph({
+  stack,
   s,
   over,
   rotation,
 }: {
   s: Rule;
   over?: React.Binding<boolean>;
+  stack?: number;
   rotation?: React.Binding<number>;
 }) {
   // Keep the mask instances stable across value changes.
@@ -596,6 +599,7 @@ export function Glyph({
   return (
     <frame
       key="Icon"
+      ZIndex={stack}
       Rotation={rotation}
       Size={s.size}
       Position={s.pos}
@@ -728,6 +732,7 @@ function VectorLayers({ s }: { s: Rule }) {
 }
 
 export function Region({
+  stack,
   name,
   s,
   order,
@@ -735,8 +740,9 @@ export function Region({
 }: React.PropsWithChildren<Props>) {
   const over = React.useContext(Hot);
   const hot = s.hoverPaint ? over : undefined;
-  if (s.mask) return <Glyph s={s} over={hot} />;
+  if (s.mask) return <Glyph s={s} over={hot} stack={stack} />;
   const box = {
+    ZIndex: stack,
     ...colors(s, hot),
     Size: s.size,
     Position: s.pos,

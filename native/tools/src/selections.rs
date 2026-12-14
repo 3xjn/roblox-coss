@@ -1155,7 +1155,10 @@ pub fn compile(particles: &Value) {
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
     let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {TableViewport,TableBand,TableCheck} from '../TableParts';\nimport {ScrollBox} from '../ScrollBox';\nimport {Responsive,DisplayButton,FoldBox,FoldArrow} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
-    imports.push_str("import {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {Spinner} from '../Selection';\n");
+    let mut avatar_common = None;
+    let mut avatar_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Hint} from '../Selection';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {ActionExample,ActionButton} from '../ActionExample';\n");
+    let mut action_common = None;
+    let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
     let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\n");
@@ -1276,7 +1279,24 @@ pub fn compile(particles: &Value) {
         sheet.sliders(&sliders[mode]);
         sheet.gauges(&gauges[mode]);
         sheet.content(&content[mode]);
-        sheet.actions(&actions[mode]);
+        let mut avatars = Sheet::default();
+        avatars.actions(&actions[mode], true);
+        emit_sheet(
+            "avatar",
+            mode,
+            avatars,
+            &mut avatar_common,
+            &mut avatar_imports,
+        );
+        let mut buttons = Sheet::default();
+        buttons.actions(&actions[mode], false);
+        emit_sheet(
+            "action",
+            mode,
+            buttons,
+            &mut action_common,
+            &mut action_imports,
+        );
         emit_sheet("selection", mode, sheet, &mut common, &mut imports);
         let mut sheet = Sheet::default();
         sheet.commands(&commands[mode]);
@@ -1341,6 +1361,8 @@ pub fn compile(particles: &Value) {
     for (file, mut header, body) in [
         ("joined", joined_imports, joined_common),
         ("selections", imports, common),
+        ("avatars", avatar_imports, avatar_common),
+        ("actions", action_imports, action_common),
         ("fields", field_imports, field_common),
         ("pickers", picker_imports, picker_common),
     ] {

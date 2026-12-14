@@ -14,8 +14,8 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if actions
-	then selections.actionExamples
+local examples = if avatars then require(r.Coss.generated.avatars).avatarExamples elseif actions
+	then require(r.Coss.generated.actions).actionExamples
 	elseif cards then require(r.Coss.generated.fields).cardExamples
 	elseif content then selections.contentExamples
 	elseif gauges then selections.gaugeExamples
@@ -176,6 +176,8 @@ for name in items do
 		assert(canvas[name]:FindFirstChild("Hit", true), name)
 	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
+	elseif avatars then
+		assert(canvas[name]:FindFirstChild("avatar-image",true) or canvas[name]:FindFirstChild("avatar-fallback",true),name)
 	elseif actions then
 		assert(canvas[name]:FindFirstChild(name == "p-spinner-1" and "Icon" or "Button1", true), name)
 	elseif wrappers then

@@ -32,6 +32,7 @@ export function ActionExample({ kind, href, delay, render }: ExampleProps) {
 }
 
 export function ActionButton({
+  stack,
   s,
   name,
   order,
@@ -43,6 +44,7 @@ export function ActionButton({
   s: Rule;
   name: string;
   order?: number;
+  stack?: number;
   down: Rule;
   activate: () => void;
   disabled: boolean;
@@ -63,6 +65,7 @@ export function ActionButton({
   return (
     <textbutton
       key={name}
+      ZIndex={stack}
       LayoutOrder={order}
       Size={s.size}
       Position={s.pos}

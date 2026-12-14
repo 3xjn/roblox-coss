@@ -8,6 +8,24 @@ handwritten controls while migration is in progress.
 The game loads React Roblox, the generated style tables and the native controls.
 It does not load a DOM, CSS parser, Tailwind engine or web React runtime.
 
+## Avatars
+
+The Avatars section uses the 21 upstream examples. On the first uncached
+capture, the driver fetches the image URLs requested by Base UI and checks
+their SHA-256 digests against `tools/avatar-assets.json`. The source images
+stay in `dist/avatar-assets`. Only the small, cropped photo textures are
+embedded in the compiled place. Text, badges, status dots, tooltips, buttons
+and group spacing use the native component tree. The renderer shares
+identical textures and displays the measured Coss fallback if Roblox cannot
+create an EditableImage. Published experiences need the applicable Roblox
+image API permissions for photos. The group gap uses the theme background,
+so a patterned or contrasting parent can differ from a transparent CSS cutout.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/avatars.luau`
+for image, link, hover and texture sharing checks. Compare the browser and
+Studio with `node tools/tab-grid.mjs darkwide avatars` and
+`node tools/tab-grid.mjs darkwide avatar-groups`.
+
 ## Fast iteration
 
 After a build, `npm run styles:cached` reuses intact browser captures by
@@ -17,11 +35,11 @@ A missing or modified capture, screenshot or generated Studio probe forces a
 fresh measurement for its family. Driver imports, probe templates, the
 pinned registry, theme, font data, browser version and dependency lockfile
 contribute to the cache keys. Use `npm test` for a fresh capture and full
-compiler checks, especially after changing installed dependencies locally.
+compiler checks, including a Luau load check for register limits. Run it especially after changing installed dependencies locally.
 
 ## Build and run
 
-From this directory, use Git, Node 22.18 or newer, Rust with Cargo, Chrome, Roblox
+From this directory, use Git, Node 22.18 or newer, Rust with Cargo, Lune, Chrome, Roblox
 Studio and Rojo. Set `ROBLOX_FONT_DIR` to Studio's `content/fonts` folder when
 it cannot be discovered under LocalAppData. `CHROME_CHANNEL` selects the local
 Playwright browser channel and defaults to `chrome`.

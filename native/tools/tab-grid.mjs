@@ -40,8 +40,9 @@ const numbers = process.argv[3] === "numbers";
 const otp = process.argv[3] === "otp";
 const flights = ["flights", "flight-card"].includes(process.argv[3]);
 const routes = flights || process.argv[3] === "routes";
+const avatars = ["avatars", "avatar-groups"].includes(process.argv[3]);
 const actions =
-  process.argv[3] === "actions"
+  avatars || process.argv[3] === "actions"
     ? JSON.parse(readFileSync("dist/actions.json"))[mode]
     : undefined;
 const cards = ["cards", "card-frames", "card-panels"].includes(process.argv[3]);
@@ -117,7 +118,9 @@ const names = Object.keys(
               (process.argv[3] === "sliders")
           : fields
             ? {
-                actions: /^p-/,
+                actions: /^p-(?!avatar-)/,
+                avatars: /^p-avatar-([1-9]|1[0-2])$/,
+                "avatar-groups": /^p-avatar-(1[3-9]|2[01])$/,
                 cards: /^p-card-(1|4|5)$/,
                 "card-frames": /^p-card-[678]$/,
                 "card-panels": /^p-card-(9|10|11)$/,
@@ -197,6 +200,8 @@ const cells = folds
 const ids = cells.map((c) => c.key);
 // Width, height, columns and output directory for each Studio capture.
 const grids = {
+  avatars: [280, 180, 4, "avatars-grid"],
+  "avatar-groups": [280, 180, 4, "avatar-groups-grid"],
   actions: [240, 156, 5, "actions-grid"],
   "field-controls": [280, 160, 3, "field-controls-grid"],
   flights: [984, 600, 1, "flight-grid"],
@@ -262,7 +267,7 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal cards=${cards}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal cards=${cards}\nlocal avatars=${avatars}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -294,7 +299,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: viewport, height: 800 },
   });
-  if (actions)
+  if (actions && !avatars)
     await page.route("https://images.unsplash.com/**", (r) => r.abort());
   const grid = `main{display:grid;grid-template-columns:repeat(${columns},${width}px);grid-auto-rows:${height}px;width:${width * columns}px}`;
   await page.setContent(
@@ -335,6 +340,21 @@ try {
                   : "[data-slot=tab-indicator]",
     ],
   );
+  if (avatars) {
+    const count = names.reduce((sum, id) => {
+      function images(n) {
+        return (
+          Number(!!n.photo) +
+          n.children.reduce((total, c) => total + images(c), 0)
+        );
+      }
+      return sum + images(actions[id].views[0]);
+    }, 0);
+    await page.waitForFunction((n) => document.images.length === n, count);
+    await page.evaluate(() =>
+      Promise.all([...document.images].map((img) => img.decode())),
+    );
+  }
   if (folds)
     await page.evaluate((cells) => {
       const hosts = document.querySelectorAll("main>div");

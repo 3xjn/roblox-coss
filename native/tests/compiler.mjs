@@ -85,12 +85,64 @@ test("tooltip probes retain popup content, provider timing and placement", () =>
   }
 });
 
+test("avatars preserve source textures, fallback geometry, overlap and hints", () => {
+  const data = JSON.parse(readFileSync("dist/actions.json"));
+  const pins = JSON.parse(readFileSync("tools/avatar-assets.json"));
+  const flat = (n) => [n, ...n.children.flatMap(flat)];
+  for (const mode of Object.values(data)) {
+    let photos = 0;
+    for (let i = 1; i <= 21; i++) {
+      const root = mode["p-avatar-" + i].views[0];
+      const nodes = flat(root);
+      assert.ok(!nodes.some((n) => n.screenReaderOnly));
+      for (const n of nodes.filter((n) => n.photo)) {
+        const p = n.photo;
+        assert.equal(p.digest, pins[p.url]);
+        assert.equal(n.slot, "avatar-fallback");
+        assert.ok(n.text.length);
+        assert.equal(n.bounds[2], p.size);
+        assert.equal(
+          Buffer.from(p.pixels, "base64").length,
+          p.size * p.size * 4,
+        );
+        photos++;
+      }
+      if (root.slot === "avatar-group") {
+        const items = root.children;
+        assert.ok(
+          items.slice(1).every((n) => n.style.ring.width === n.bounds[2] / 16),
+        );
+        assert.equal(items[0].bounds[0] === 0, i === 15 || i === 16);
+      }
+      if (i === 21)
+        assert.deepEqual(
+          nodes
+            .filter((n) => n.tip)
+            .sort((a, b) => a.action - b.action)
+            .map((n) => n.tip.text),
+          ["Frida Kahlo", "Nadia Ekman", "Eli Wren"],
+        );
+    }
+    const verified = flat(mode["p-avatar-12"].views[0]).filter(
+      (n) => n.tag === "svg",
+    );
+    assert.deepEqual(
+      verified.map((n) => n.stack),
+      [1, 2, 3],
+    );
+    assert.deepEqual(verified[0].style.text, verified[2].style.text);
+    assert.notDeepEqual(verified[0].style.text, verified[1].style.text);
+    assert.equal(photos, 38);
+    assert.equal(mode["p-avatar-18"].href, "#people");
+  }
+});
+
 test("interactive actions preserve browser branches, icon transforms and loading time", () => {
   const samples = JSON.parse(readFileSync("dist/actions.json"));
   const tree = (n) => [n, ...n.children.flatMap(tree)];
   for (const mode of ["lightwide", "darkwide", "lightcompact", "darkcompact"]) {
     const groups = samples[mode];
-    assert.equal(Object.keys(groups).length, 19);
+    assert.equal(Object.keys(groups).length, 40);
     const view = (id, i = 0) => groups["p-button-" + id].views[i];
     for (const group of Object.values(groups)) {
       assert.equal(

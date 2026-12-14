@@ -31,9 +31,15 @@ import { LinkHandler } from "../components/Joined";
 import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
+  avatarExamples,
+  Avatar1 as Avatar,
+} from "../components/generated/avatars";
+import {
   actionExamples,
   Tooltip1 as Tooltip,
   Spinner1 as Spinner,
+} from "../components/generated/actions";
+import {
   Toggle1 as Toggle,
   ToggleGroup1 as ToggleGroup,
   groupExamples,
@@ -114,6 +120,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
     ...otpExamples,
   ],
   Accordion: accordionExamples,
+  Avatars: avatarExamples,
   Toggles: [
     ...binaryExamples,
     ...groupExamples.filter(([id]) => !id.match("^p%-tooltip%-")[0]),
@@ -131,6 +138,7 @@ const exampleSections = [
   "Breadcrumbs",
   "Navigation",
   "Accordion",
+  "Avatars",
   "Toggles",
   "Tooltips",
   "Radios",
@@ -340,7 +348,7 @@ function examples(page: string, report: Report): Example[][] {
       return [
         [
           ["Alert", <Alert />],
-          ["Avatar", <C.Avatar initials="AV" />],
+          ["Avatar", <Avatar />],
           ["Card", <Card />],
           ["Frame", <Frame />],
         ],

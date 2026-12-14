@@ -2,6 +2,7 @@ import React from "@rbxts/react";
 import * as C from "../components";
 import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill } from "../components/shared";
+import { FormResult } from "../components/Selection";
 import { registryExamples } from "../components/generated/examples";
 import {
   Toggle1 as Toggle,
@@ -599,7 +600,14 @@ export function Catalog({
   if (page === "Examples") {
     const demos = compiled[section];
     if (demos) {
-      demos.forEach(([name, Demo], i) => columns[i % 2].push([name, <Demo />]));
+      demos.forEach(([name, Demo], i) =>
+        columns[i % 2].push([
+          name,
+          <FormResult.Provider value={report}>
+            <Demo />
+          </FormResult.Provider>,
+        ]),
+      );
     } else {
       for (const row of registryExamples(t.particles)) {
         columns[row[0].sub(1, 7) === "p-badge" ? 0 : 1].push(row);

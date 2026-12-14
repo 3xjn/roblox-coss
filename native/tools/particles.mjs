@@ -446,7 +446,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
-  const radios = await captureRadios(browser, faces, inventory, inspect);
+  const radios = await captureRadios(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const groups = await captureGroups(
     browser,
     faces,
@@ -499,6 +505,11 @@ export async function particles(browser, faces, inventory) {
         const group = groups[key][name] ?? radios[key][name];
         if (radios[key][name])
           gaps.add("radio / narrow text wrapping and focus placement");
+        if (inventory.examples[name].components.includes("form")) {
+          gaps.add("form / browser alert presented as native toast");
+          for (const view of group.views)
+            visit(view.children.find((n) => n.submit).submit.busy);
+        }
         group.views.forEach(visit);
         group.tips.forEach(visit);
         if (group.tips.length) gaps.add("tooltip / collision positioning");

@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { svgLayers } from "./svg-layers.mjs";
 import { geometry, settle } from "./tabs.mjs";
 
 function all(n) {
@@ -30,11 +31,62 @@ function normalize(n, opacity = 1) {
   }
   return n;
 }
-export async function captureRadios(browser, faces, inventory, inspect) {
-  const ids = Object.keys(inventory.examples).filter(
-    (id) =>
-      id.startsWith("p-radio-group-") &&
-      !inventory.examples[id].components.includes("field"),
+// Run the example's own submit handler with each selected value. Keep its
+// exact delay and result string. Stop only the spinner clock for measurement.
+async function captureSubmit(page, root, view, inspect, attachIcons) {
+  const button = root.locator("button[type=submit]");
+  const action = all(view).find((n) => n.tag === "button");
+  await button.hover();
+  await settle(page);
+  action.hover = await button.evaluate(inspect);
+  const delays = await root.evaluate((form) => {
+    const timer = window.setTimeout,
+      delays = [];
+    window.alert = (message) => (window.submitted = message);
+    window.submitted = undefined;
+    window.setTimeout = (handler, ms, ...args) => {
+      delays.push(ms);
+      return timer(handler, ms, ...args);
+    };
+    try {
+      form.requestSubmit();
+    } finally {
+      window.setTimeout = timer;
+    }
+    return delays;
+  });
+  if (delays.length !== 1 || delays[0] <= 0)
+    throw Error("Expected one submit delay");
+  const icon = button.locator("svg");
+  await icon.waitFor();
+  const period = await icon.evaluate((n) => {
+    const [spin] = n.getAnimations();
+    spin.pause();
+    spin.currentTime = 0;
+    return spin.effect.getTiming().duration / 1000;
+  });
+  const busy = normalize(await button.evaluate(inspect));
+  if (!busy.disabled) throw Error("Unexpected submit state");
+  const spinner = busy.children.find((n) => n.tag === "svg");
+  await attachIcons(button, busy);
+  geometry(spinner, spinner, busy.bounds, busy.bounds);
+  busy.x = action.x;
+  busy.y = action.y;
+  busy.w = action.w;
+  await page.waitForFunction(() => window.submitted !== undefined);
+  const result = await page.evaluate(() => window.submitted);
+  await icon.waitFor({ state: "detached" });
+  action.submit = { busy, period, delay: delays[0] / 1000, result };
+}
+export async function captureRadios(
+  browser,
+  faces,
+  inventory,
+  inspect,
+  attachIcons,
+) {
+  const ids = Object.keys(inventory.examples).filter((id) =>
+    id.startsWith("p-radio-group-"),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -69,6 +121,7 @@ export async function captureRadios(browser, faces, inventory, inspect) {
           await settle(page);
           const info = await controls.evaluateAll((nodes) =>
             nodes.map((n, i) => ({
+              clipped: getComputedStyle(n).clipPath === "inset(50%)",
               disabled: n.matches(
                 "[aria-disabled=true],[data-disabled],:disabled",
               ),
@@ -80,6 +133,9 @@ export async function captureRadios(browser, faces, inventory, inspect) {
               ),
             })),
           );
+          const vectors = [];
+          for (const svg of await root.locator("svg").all())
+            vectors.push(await svg.evaluate(svgLayers));
           const initial = await selected();
           if (initial < 0) throw Error("Missing default value");
           const order = [
@@ -117,6 +173,14 @@ export async function captureRadios(browser, faces, inventory, inspect) {
             await page.locator("main").evaluate((n) => (n.style.width = ""));
             await settle(page);
             geometry(view, other, [0, 0, width, 800], [0, 0, otherWidth, 800]);
+            const previews = all(view).filter((n) =>
+              n.children.some((c) => c.tag === "svg"),
+            );
+            if (previews.length !== vectors.length)
+              throw Error("Unexpected SVG grouping");
+            previews.forEach((n, i) => {
+              n.style.layers = vectors[i];
+            });
             const buttons = choices(view);
             for (const [i, b] of buttons.entries()) {
               const target = controls.nth(i);
@@ -133,7 +197,11 @@ export async function captureRadios(browser, faces, inventory, inspect) {
                 wrapper.disabled = hit.disabled;
               }
               if (hit !== b) b.focusIndex = i;
-              await target.hover({ force: true });
+              await (
+                wrapper && hit === wrapper
+                  ? page.locator("main label").nth(label)
+                  : target
+              ).hover({ force: true });
               await settle(page);
               const hot = await capture();
               hit.hover =
@@ -148,6 +216,8 @@ export async function captureRadios(browser, faces, inventory, inspect) {
                 await popup.waitFor({ state: "hidden" });
               }
             }
+            if (view.tag === "form")
+              await captureSubmit(page, root, view, inspect, attachIcons);
             states.push({
               index,
               next: info.map((c, i) => order.indexOf(c.disabled ? index : i)),
@@ -168,6 +238,10 @@ export async function captureRadios(browser, faces, inventory, inspect) {
                   n.children.push(hidden);
                 }
           }
+          for (const view of views)
+            choices(view).forEach((b, i) => {
+              if (info[i].clipped) b.hiddenRadio = true;
+            });
           await clear();
           for (const [i, c] of info.entries()) {
             const target = controls.nth(i),
@@ -229,8 +303,9 @@ export function writeRadioProbe(result) {
       { info, states, navigation, views, tips },
     ] of Object.entries(rows)) {
       const v = views[0];
-      const kind =
-        v.slot === "segmented-control"
+      const kind = all(v).some((n) => n.style.layers)
+        ? "preview"
+        : v.slot === "segmented-control"
           ? "segment"
           : tips.length
             ? "palette"
@@ -252,6 +327,7 @@ export function writeRadioProbe(result) {
           );
           return {
             index: index + 1,
+            result: all(view).find((n) => n.submit)?.submit.result,
 
             offset: indicator?.bounds[0],
             width: indicator?.bounds[2],

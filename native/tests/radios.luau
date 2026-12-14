@@ -3,6 +3,7 @@ local r = game.ReplicatedStorage
 local vendor = r.rbxts_include.node_modules["@rbxts"].ReactLua
 local React = require(vendor.React)
 local Coss = require(r.Coss)
+local FormResult = require(r.Coss.Selection).FormResult
 local examples = require(r.Coss.generated.selections).radioExamples
 local e = React.createElement
 local gui = Instance.new("ScreenGui")
@@ -13,6 +14,7 @@ local root = require(vendor.ReactRoblox).createRoot(gui)
 local mouse = game:GetService("UserInputService"):CreateVirtualInput()
 local inset = game:GetService("GuiService"):GetGuiInset()
 local clicks, checks = 0, 0
+local previewInstances, previewLayers = 0, 0
 local function click(node, delay)
 	local pos = node.AbsolutePosition + node.AbsoluteSize / 2 + inset
 	mouse:SendMousePosition(pos)
@@ -30,6 +32,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		local name = pair[1]
 		local ref = cases[mode][name]
 		local selected = ref.states[1].index
+		local result
 		root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = width }, {
 			[name .. mode] = e(
 				"Frame",
@@ -38,13 +41,32 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 					Position = UDim2.fromOffset(200, 140),
 					BackgroundTransparency = 1,
 				},
-				{ e(pair[2]) }
+				{ e(FormResult.Provider, {
+					value = function(message)
+						result = message
+					end,
+				}, { e(pair[2]) }) }
 			),
 		}))
 		local host = gui:WaitForChild(name .. mode, 4)
 		task.wait(0.09)
 		local function item(i)
 			return assert(host:FindFirstChild("Item" .. i, true), name)
+		end
+		local vectors = {}
+		if ref.kind == "preview" then
+			previewInstances = #host:GetDescendants()
+			previewLayers = 0
+			for i in ref.info do
+				local v = assert(item(i):FindFirstChild("Vector", true))
+				vectors[i] = v
+				for _, child in v:GetChildren() do
+					if child:IsA("Frame") then
+						previewLayers += 1
+					end
+				end
+			end
+			assert(previewLayers == 24, "unexpected SVG layer count")
 		end
 		local function check()
 			local state
@@ -69,6 +91,18 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				if ref.kind == "dot" then
 					local dot = b:FindFirstChild("Dot", true)
 					assert((dot ~= nil and dot.BackgroundTransparency < 1) == (i == selected), label .. " dot " .. i)
+				elseif ref.kind == "preview" then
+					local vector = assert(b:FindFirstChild("Vector", true))
+					assert(vector == vectors[i], label .. " remounted illustration")
+					assert(
+						math.abs(vector.GroupTransparency - (if i == selected then 0 else 0.2)) < 0.001,
+						label .. " opacity"
+					)
+					local ring = vector.Parent:FindFirstChild("FocusRing")
+					assert((ring ~= nil) == (i == selected), label .. " selected outline")
+					if ring then
+						assert(ring.Thickness == 2 and ring.BorderOffset.Offset == 1, label .. " ring geometry")
+					end
 				elseif ref.kind == "palette" then
 					local fill = b:FindFirstChild("Fill") or b
 					assert((fill.BackgroundTransparency < 1) == (i == selected), label .. " palette " .. i)
@@ -107,6 +141,28 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				selected = i
 			end
 			check()
+			if ref.states[1].result then
+				local button = assert(host:FindFirstChild("Submit", true))
+				local expected
+				for _, s in ref.states do
+					if s.index == selected then
+						expected = s.result
+					end
+				end
+				result = nil
+				click(button, 0.1)
+				assert(not button.Interactable and button.Text == "", "loading state")
+				local icon = assert(button:FindFirstChild("Icon"))
+				local rotation = icon.Rotation
+				task.wait(0.11)
+				assert(rotation ~= icon.Rotation and result == nil, "spinner motion")
+				task.wait(0.72)
+				assert(
+					result == expected and button.Interactable and not button:FindFirstChild("Icon"),
+					"submitted " .. tostring(result)
+				)
+				click(item(i), 0.08)
+			end
 		end
 		for k, key in
 			{
@@ -130,4 +186,4 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		end
 	end
 end
-return { clicks = clicks, checks = checks }
+return { clicks = clicks, checks = checks, previewInstances = previewInstances, previewLayers = previewLayers }

@@ -134,8 +134,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(r) = s.get("ring") {
         write!(
             out,
-            "ring:{{width:{},color:{},fade:{}}},",
-            r["width"],
+            "ring:{{width:{},offset:{},color:{},fade:{}}},",
+            r["width"].as_f64().unwrap() - s["ringOffset"].as_f64().unwrap_or(0.),
+            s["ringOffset"].as_f64().unwrap_or(0.),
             color(&r["color"]),
             alpha(&r["color"])
         )
@@ -145,7 +146,16 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         write!(out,"editor:{{placeholder:{},value:{},disabled:{},readOnly:{},multi:{},hint:{},fade:{},left:{},right:{},top:{},bottom:{},line:{}}},",text_literal(&e["placeholder"]),text_literal(&e["value"]),e["disabled"],e["readOnly"],e["multi"],color(&e["hint"]),1.-(1.-alpha(&e["hint"]))*s["opacity"].as_f64().unwrap(),s["x"],s["pr"],s["y"],s["pb"],s["line"]).unwrap();
     }
     if let Some(id) = mask {
-        write!(out, "mask:m[{id}],").unwrap();
+        if s.get("layers").is_some() {
+            write!(
+                out,
+                "layers:m[{id}],groupFade:{},",
+                1. - s["opacity"].as_f64().unwrap()
+            )
+            .unwrap();
+        } else {
+            write!(out, "mask:m[{id}],").unwrap();
+        }
     }
     write!(
         out,
@@ -159,16 +169,19 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
 impl Sheet {
     fn slot(&mut self, nodes: &[&Value], hover: &[&Value]) -> usize {
         let mut row = Vec::new();
-        let mask = nodes[0].get("runs").map(|v| {
-            let pixels = v.to_string();
-            self.masks
-                .iter()
-                .position(|r| r == &pixels)
-                .unwrap_or_else(|| {
-                    self.masks.push(pixels);
-                    self.masks.len() - 1
-                })
-        });
+        let mask = nodes[0]
+            .get("runs")
+            .or_else(|| nodes[0]["style"].get("layers"))
+            .map(|v| {
+                let pixels = v.to_string();
+                self.masks
+                    .iter()
+                    .position(|r| r == &pixels)
+                    .unwrap_or_else(|| {
+                        self.masks.push(pixels);
+                        self.masks.len() - 1
+                    })
+            });
         for (i, node) in nodes.iter().enumerate() {
             let code = rule(node, hover.get(i).copied().unwrap_or(&Value::Null), mask);
             let next = self.ids.len();
@@ -183,6 +196,9 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if n["hiddenRadio"] == true {
+            return;
+        }
         let tag = &n["tag"];
         let children = n["children"].as_array().unwrap().len();
         for other in &nodes {
@@ -195,6 +211,27 @@ impl Sheet {
                 n["slot"]
             );
         }
+        if n.get("submit").is_some() {
+            let submit = &n["submit"];
+            let hover: Vec<_> = nodes.iter().map(|v| &v["hover"]).collect();
+            let idle = self.slot(&nodes, &hover);
+            let busy = self.slot(&[&submit["busy"]], &[]);
+            let icon = submit["busy"]["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v["tag"] == "svg")
+                .unwrap();
+            let spin = self.slot(&[icon], &[]);
+            let messages = Value::Array(
+                nodes
+                    .iter()
+                    .map(|v| v["submit"]["result"].clone())
+                    .collect(),
+            );
+            writeln!(self.jsx,"<Submit idle={{p[{idle}][i]}} busy={{p[{busy}][0]}} spinner={{p[{spin}][0]}} delay={{{}}} period={{{}}} message={{{}[i]}}/>",submit["delay"],submit["period"],text_literal(&messages)).unwrap();
+            return;
+        }
         let button = n["role"] == "tab" || n["choice"] == true;
         let hot: Vec<_> = if button {
             nodes.iter().map(|n| &n["hover"]).collect()
@@ -202,9 +239,7 @@ impl Sheet {
             hover
         };
         let id = self.slot(&nodes, &hot);
-        let kind = if button {
-            "Target"
-        } else if n["link"].is_number() {
+        let kind = if button || n["link"].is_number() {
             "Target"
         } else if n["style"].get("overlays").is_some() {
             "GroupDivider"
@@ -249,13 +284,21 @@ impl Sheet {
             extra.push_str(" order={order}");
         }
         writeln!(self.jsx, "<{kind} name={name:?} s={{p[{id}][i]}}{extra}>").unwrap();
-        for j in 0..children {
-            self.node(
-                nodes.iter().map(|n| &n["children"][j]).collect(),
-                hot.iter().map(|n| &n["children"][j]).collect(),
-                tips,
-                false,
-            );
+        if n["style"].get("layers").is_some() {
+            assert!(nodes
+                .iter()
+                .all(|v| v["style"]["layers"] == n["style"]["layers"]));
+            assert_eq!(children, 1);
+            assert_eq!(n["children"][0]["tag"], "svg");
+        } else {
+            for j in 0..children {
+                self.node(
+                    nodes.iter().map(|n| &n["children"][j]).collect(),
+                    hot.iter().map(|n| &n["children"][j]).collect(),
+                    tips,
+                    false,
+                );
+            }
         }
         writeln!(self.jsx, "</{kind}>").unwrap();
     }
@@ -372,7 +415,7 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator,GroupDivider} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {

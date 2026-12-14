@@ -11,7 +11,34 @@ test("radio selection follows the browser across labels, disabled items and segm
   assert.equal(Object.keys(modes).length, 4);
   const flatten = (n) => [n, ...n.children.flatMap(flatten)];
   for (const [mode, groups] of Object.entries(modes)) {
-    assert.equal(Object.keys(groups).length, 8);
+    assert.equal(Object.keys(groups).length, 10);
+    const submissions = groups["p-radio-group-5"].views.map(
+      (v) => flatten(v).find((n) => n.submit).submit,
+    );
+    assert.deepEqual(
+      submissions.map((x) => x.result),
+      ["Selected: next", "Selected: vite", "Selected: astro"],
+    );
+    for (const s of submissions) {
+      assert.equal(s.delay, 0.8);
+      assert.equal(s.period, 1);
+      assert.ok(s.busy.disabled);
+      assert.ok(s.busy.children.find((n) => n.tag === "svg").runs.length > 0);
+    }
+    for (const [index, view] of groups["p-radio-group-6"].views.entries()) {
+      const boxes = flatten(view).filter((n) => n.style.layers);
+      assert.deepEqual(
+        boxes.map((n) => n.style.layers.length),
+        [12, 6, 6],
+      );
+      assert.equal(boxes.filter((n) => n.style.ring).length, 1);
+      assert.equal(boxes[index].style.ringOffset, 1);
+      assert.deepEqual(
+        boxes.map((n) => n.style.opacity),
+        [0, 1, 2].map((i) => (i === index ? 1 : 0.8)),
+      );
+      assert.equal(flatten(view).filter((n) => n.hiddenRadio).length, 3);
+    }
     assert.deepEqual(
       groups["p-radio-group-3"].info.map((c) => c.label),
       [0, 1],

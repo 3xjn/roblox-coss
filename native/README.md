@@ -3,7 +3,7 @@
 This project contains React Roblox TypeScript controls. The registry compiler
 generates both AlertDialog examples, PreviewCard, all four Accordion examples,
 15 interactive Tabs examples, 20 Input and Textarea examples, 16 Checkbox,
-Switch and Toggle examples, all nine Toggle Group examples, eight Radio Group
+Switch and Toggle examples, all nine Toggle Group examples, all ten Radio Group
 examples, and 41 static
 Badge and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
@@ -101,7 +101,14 @@ and records both arrow axes and disabled destinations. Forms uses the
 first compiled radio group. Run `stud exec -p dist/native.rbxlx --play
 --timeout 120s dist/radios.luau` to replay the controls or
 `node tools/tab-grid.mjs darkwide radios` for initial-state pixel comparisons.
-The form submission and SVG theme preview examples still need adapters.
+The browser driver submits the upstream form for each selection and records
+its loading delay, spinner period and alert text. The gallery presents each
+result through its toast stack. For the theme picker, `tools/svg-layers.mjs`
+reads SVG fills in Chromium, verifies the shapes against the path at pixel
+centers and emits native rounded rectangles. Unsupported shapes stop compilation.
+Run `stud exec -p dist/native.rbxlx --play --timeout 90s tests/preview-performance.luau`
+to compare managed Studio frame times with the picker unmounted, mounted and
+unmounted again. This uses virtual mouse input and cannot establish Player FPS.
 Narrow text wrapping, focus placement, shadows, and text rasterization remain
 fidelity gaps.
 

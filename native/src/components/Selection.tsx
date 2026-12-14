@@ -24,6 +24,8 @@ export interface Rule {
   duration: number;
   curve: number[];
   mask?: number[][];
+  layers?: number[][];
+  groupFade?: number;
   disabled?: boolean;
   corners?: number[];
   rim?: {
@@ -43,7 +45,7 @@ export interface Rule {
   leading?: number;
   press?: { x: number; width: number; duration: number; delay: number };
   wraps?: [number, number, string][];
-  ring?: { width: number; color: Color3; fade: number };
+  ring?: { width: number; color: Color3; fade: number; offset?: number };
   editor?: {
     placeholder: string;
     value: string;
@@ -309,6 +311,7 @@ function Decor({ s }: { s: Rule }) {
           ApplyStrokeMode={Enum.ApplyStrokeMode.Border}
           BorderStrokePosition={Enum.BorderStrokePosition.Outer}
           Thickness={s.ring.width}
+          BorderOffset={new UDim(0, s.ring.offset ?? 0)}
           Color={s.ring.color}
           Transparency={s.ring.fade}
         />
@@ -363,7 +366,15 @@ function label(s: Rule, over?: React.Binding<boolean>) {
   };
 }
 
-function Glyph({ s, over }: { s: Rule; over?: React.Binding<boolean> }) {
+function Glyph({
+  s,
+  over,
+  rotation,
+}: {
+  s: Rule;
+  over?: React.Binding<boolean>;
+  rotation?: React.Binding<number>;
+}) {
   // Keep the mask instances stable across value changes.
   const [paint, update] = React.useBinding(s);
   React.useLayoutEffect(() => {
@@ -395,6 +406,7 @@ function Glyph({ s, over }: { s: Rule; over?: React.Binding<boolean> }) {
   return (
     <frame
       key="Icon"
+      Rotation={rotation}
       Size={s.size}
       Position={s.pos}
       BorderSizePixel={0}
@@ -402,6 +414,123 @@ function Glyph({ s, over }: { s: Rule; over?: React.Binding<boolean> }) {
     >
       {runs}
     </frame>
+  );
+}
+
+export const FormResult = React.createContext<(message: string) => void>(
+  (message) => print(message),
+);
+function Spinner({ s, period }: { s: Rule; period: number }) {
+  const [rotation, rotate] = React.useBinding(0);
+  React.useLayoutEffect(() => {
+    const start = os.clock();
+    const connection = game
+      .GetService("RunService")
+      .PreRender.Connect(() =>
+        rotate((((os.clock() - start) % period) * 360) / period),
+      );
+    return () => connection.Disconnect();
+  }, [period]);
+  return <Glyph s={s} rotation={rotation} />;
+}
+
+export function Submit({
+  idle,
+  busy,
+  spinner,
+  delay,
+  period,
+  message,
+}: {
+  idle: Rule;
+  busy: Rule;
+  spinner: Rule;
+  delay: number;
+  period: number;
+  message: string;
+}) {
+  const report = React.useContext(FormResult);
+  const timer = React.useRef<thread>();
+  const [loading, setLoading] = React.useState(false);
+  const [over, hover] = React.useBinding(false);
+  const s = loading ? busy : idle;
+  React.useEffect(
+    () => () => {
+      if (timer.current) task.cancel(timer.current);
+    },
+    [],
+  );
+  return (
+    <textbutton
+      key="Submit"
+      {...colors(s, loading ? undefined : over)}
+      {...label(s, loading ? undefined : over)}
+      Size={s.size}
+      Position={s.pos}
+      Interactable={!loading}
+      AutoButtonColor={false}
+      Change={{
+        GuiState: (n) =>
+          hover(
+            n.GuiState === Enum.GuiState.Hover ||
+              n.GuiState === Enum.GuiState.Press,
+          ),
+      }}
+      Event={{
+        Activated: () => {
+          if (timer.current) return;
+          setLoading(true);
+          timer.current = task.delay(delay, () => {
+            timer.current = undefined;
+            setLoading(false);
+            report(message);
+          });
+        },
+      }}
+    >
+      <Decor s={s} />
+      {loading && <Spinner s={spinner} period={period} />}
+    </textbutton>
+  );
+}
+
+// Keep the SVG geometry mounted. Only the group opacity and outline change
+// when a different radio is selected.
+function VectorLayers({ s }: { s: Rule }) {
+  const layers = React.useMemo(
+    () =>
+      s.layers!.map(([x, y, w, h, tl, tr, br, bl, r, g, b, a], i) => (
+        <frame
+          key={tostring(i)}
+          ZIndex={i + 1}
+          Size={UDim2.fromOffset(w, h)}
+          Position={UDim2.fromOffset(x, y)}
+          BackgroundColor3={Color3.fromRGB(r, g, b)}
+          BackgroundTransparency={1 - a / 255}
+          BorderSizePixel={0}
+        >
+          {tl + tr + br + bl > 0 && (
+            <uicorner
+              TopLeftRadius={new UDim(0, tl)}
+              TopRightRadius={new UDim(0, tr)}
+              BottomRightRadius={new UDim(0, br)}
+              BottomLeftRadius={new UDim(0, bl)}
+            />
+          )}
+        </frame>
+      )),
+    [s.layers],
+  );
+  return (
+    <canvasgroup
+      key="Vector"
+      Size={UDim2.fromScale(1, 1)}
+      BackgroundTransparency={1}
+      GroupTransparency={s.groupFade}
+    >
+      <Corners s={s} />
+      {layers}
+    </canvasgroup>
   );
 }
 
@@ -440,6 +569,7 @@ export function Region({
   return (
     <frame key={name} {...box}>
       <Decor s={s} />
+      {s.layers && <VectorLayers s={s} />}
       {children}
     </frame>
   );

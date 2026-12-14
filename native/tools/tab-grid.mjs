@@ -209,6 +209,7 @@ try {
               delta,
               Math.abs(data[0][offset + k] - data[1][offset + k]),
             );
+          if (!stats) continue;
           if (delta) stats.changed++;
           if (delta > 10) stats.over10++;
           stats.peak = Math.max(stats.peak, delta);

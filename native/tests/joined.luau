@@ -54,7 +54,7 @@ local function send(node, button)
 	mouse:SendMouseButton(p, button, false, 0)
 	task.wait(0.09)
 end
-assert(#examples == 26)
+assert(#examples == 29)
 local choices = {
 	["p-menu-3"] = "check",
 	["p-context-menu-4"] = "check",
@@ -100,6 +100,9 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	for _, pair in examples do
 		local id = pair[1]
 		local host = gui[id]
+		if id == "p-menu-1" then
+			host.Position = UDim2.fromOffset(370, 15)
+		end
 		host.Visible = true
 		task.wait(0.05)
 		local function find(name)
@@ -150,7 +153,54 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			press(Enum.KeyCode.Down)
 			assert(second.BackgroundTransparency < normal and first.BackgroundTransparency == normal, id .. " next")
 			local kind = choices[id]
-			if kind then
+			if id == "p-menu-1" then
+				assert(not second.Interactable, id .. " disabled")
+				press(Enum.KeyCode.Return)
+				assert(overlay.Parent, id .. " disabled activation")
+				click(panel:FindFirstChild("Item5", true))
+				click(panel:FindFirstChild("Item8", true))
+				click(panel:FindFirstChild("Item9", true))
+				click(panel:FindFirstChild("Item11", true))
+				assert(
+					checked(panel, 5, "check")
+						and not checked(panel, 8, "radio")
+						and checked(panel, 9, "radio")
+						and checked(panel, 11, "switch"),
+					id .. " mixed"
+				)
+				press(Enum.KeyCode.Down)
+				press(Enum.KeyCode.Right)
+				local middle = assert(overlay:WaitForChild("Submenu1", 1), id .. " first level")
+				assert(middle:FindFirstChild("Item1", true).BackgroundTransparency < normal, id .. " keyboard entry")
+				press(Enum.KeyCode.Down)
+				press(Enum.KeyCode.Right)
+				local deep = assert(overlay:WaitForChild("Submenu2", 1), id .. " second level")
+				assert(deep.AbsolutePosition.Y + deep.AbsoluteSize.Y <= gui.AbsoluteSize.Y, id .. " clamp")
+				press(Enum.KeyCode.Left)
+				assert(not deep.Parent and middle.Parent, id .. " back")
+				press(Enum.KeyCode.Right)
+				local openedAgain = assert(overlay:WaitForChild("Submenu2", 1), id .. " return")
+				press(Enum.KeyCode.End)
+				assert(openedAgain:FindFirstChild("Item9", true).BackgroundTransparency < normal, id .. " end")
+				press(Enum.KeyCode.Return)
+			elseif id == "p-menu-7" or id == "p-context-menu-3" then
+				local sub = panel:FindFirstChild(if context then "Item4" else "Item2", true)
+				mouse:SendMousePosition(point(sub))
+				local child = assert(overlay:WaitForChild("Submenu1", 1), id .. " hover open")
+				task.wait(0.1)
+				assert(
+					math.abs(child.AbsolutePosition.X - sub.AbsolutePosition.X - sub.AbsoluteSize.X) <= 1,
+					id .. " horizontal"
+				)
+				assert(math.abs(child.AbsolutePosition.Y - sub.AbsolutePosition.Y + 5) <= 1, id .. " vertical")
+				mouse:SendMousePosition(point(first))
+				task.wait(0.18)
+				assert(not child.Parent, id .. " sibling close")
+				mouse:SendMousePosition(point(sub))
+				local reopened = assert(overlay:WaitForChild("Submenu1", 1), id .. " hover return")
+				task.wait(0.12)
+				click(reopened:FindFirstChild("Item2", true))
+			elseif kind then
 				local radio = kind == "radio"
 				assert(checked(panel, 1, kind) == not radio and not checked(panel, 2, kind), id .. " initial")
 				if radio then
@@ -187,6 +237,23 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 				click(second)
 			end
 			assert(not playerGui:FindFirstChild("CossOverlay"), id .. " dismiss")
+			if id == "p-menu-7" then
+				host.Position = UDim2.new(1, -110, 0, 100)
+				task.wait(0.09)
+				click(trigger)
+				local edge = assert(playerGui:WaitForChild("CossOverlay", 1))
+				local anchor = edge.Surface:FindFirstChild("Item2", true)
+				mouse:SendMousePosition(point(anchor))
+				local flipped = assert(edge:WaitForChild("Submenu1", 1), id .. " right edge")
+				task.wait(0.1)
+				assert(
+					math.abs(flipped.AbsolutePosition.X + flipped.AbsoluteSize.X - anchor.AbsolutePosition.X) <= 1,
+					id .. " left placement"
+				)
+				click(flipped:FindFirstChild("Item1", true))
+				assert(not edge.Parent, id .. " leaf dismissal")
+				opened += 1
+			end
 			if id == "p-menu-6" then
 				host.Position = UDim2.new(1, -115, 1, -50)
 				task.wait(0.08)

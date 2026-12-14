@@ -25,6 +25,14 @@ export interface Rule {
   radius: number;
   alignLeft?: boolean;
   alignRight?: boolean;
+  branch?: {
+    index: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    delay: number;
+  };
   capWidth?: number;
   railInsets?: number[];
   dragScale?: number;

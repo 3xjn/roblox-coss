@@ -753,6 +753,11 @@ export async function particles(browser, faces, inventory) {
         );
         if (g.menu) {
           visit(g.menu.panel);
+          for (const child of g.menu.submenus) visit(child.panel);
+          if (g.menu.submenus.length)
+            gaps.add(
+              "menu / diagonal pointer grace, scroll overflow and collision positioning",
+            );
           if (g.menu.spec.initial) {
             function visitAlternates(node) {
               if (node.alternate) visit(node.alternate);

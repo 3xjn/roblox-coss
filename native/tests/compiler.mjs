@@ -742,8 +742,8 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");
   const ids = {
     group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 16, 17, 20, 22],
-    menu: [2, 3, 4, 6, 8, 9],
-    "context-menu": [1, 4, 5, 6, 7, 8],
+    menu: [1, 2, 3, 4, 6, 7, 8, 9],
+    "context-menu": [1, 3, 4, 5, 6, 7, 8],
   };
   const expected = Object.entries(ids)
     .flatMap(([group, ns]) => ns.map((n) => "p-" + group + "-" + n))
@@ -782,6 +782,49 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
           (n, i) => n.joinItem === i && n.hover.style.bg[3] > n.style.bg[3],
         ),
       );
+      assert.equal(
+        menu.submenus.length,
+        id === "p-menu-1"
+          ? 2
+          : ["p-menu-7", "p-context-menu-3"].includes(id)
+            ? 1
+            : 0,
+      );
+      let owner = menu.panel;
+      for (const child of menu.submenus) {
+        const trigger = flat(owner).find((n) =>
+          n.slot.endsWith("-sub-trigger"),
+        );
+        assert.equal(owner.branch.index, trigger.joinItem);
+        assert.equal(owner.branch.height, trigger.bounds[3]);
+        assert.equal(owner.branch.delay, 0.1);
+        assert.equal(child.spec.gap, 0);
+        assert.equal(child.spec.inset, -5);
+        assert.ok(child.spec.labels.length >= 2);
+        owner = child.panel;
+      }
+      if (id === "p-menu-1") {
+        assert.deepEqual(
+          menu.spec.disabled.flatMap((v, i) => (v ? [i] : [])),
+          [1, 6],
+        );
+        assert.deepEqual(
+          menu.spec.radios.flatMap((v, i) => (v ? [i] : [])),
+          [7, 8, 9],
+        );
+        assert.deepEqual(
+          rows.flatMap((n) => (n.alternate ? [n.joinItem] : [])),
+          [4, 5, 7, 8, 9, 10],
+        );
+        assert.ok(menu.spec.initial.every((v) => !v));
+        const pause = rows[1];
+        assert.equal(
+          pause.children.find((n) => n.tag === "#text").style.opacity,
+          pause.style.opacity,
+        );
+        assert.equal(menu.submenus[1].spec.labels[8], "Electronic");
+        continue;
+      }
       const selectable = [
         "p-menu-3",
         "p-menu-4",

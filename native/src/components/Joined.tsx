@@ -11,6 +11,11 @@ type MenuSpec = {
   labels: string[];
   initial?: boolean[];
   radio?: boolean;
+  disabled: boolean[];
+  selectable?: boolean[];
+  radios?: boolean[];
+
+  inset?: number;
   context: boolean;
   hover?: number;
 };
@@ -21,6 +26,7 @@ type Props = {
   editors?: boolean;
   render: (i: number) => React.ReactNode;
   spec?: MenuSpec;
+  submenus?: ChildPanel[];
   panel?: Rule;
   popup?: (i: number) => React.ReactNode;
   numbers?: Spec[];
@@ -37,6 +43,7 @@ const Menu = React.createContext<{
   cursor: React.Binding<number>;
   highlight: (index: number) => void;
   changed: React.Binding<boolean[]>;
+  cancel: () => void;
   activate: (index: number) => void;
 }>(undefined!);
 
@@ -47,6 +54,7 @@ export function Joined({
   numbers,
   timing,
   spec,
+  submenus,
   panel,
   popup,
   render,
@@ -89,6 +97,7 @@ export function Joined({
       {anchor && active && (
         <Popup
           spec={spec!}
+          submenus={submenus}
           panel={panel!}
           anchor={anchor}
           close={() => show(undefined)}
@@ -202,12 +211,18 @@ export function MenuIndicator({
     </frame>
   );
 }
-export function MenuRow({ s, index, children }: React.PropsWithChildren<Cell>) {
-  const { cursor, highlight, activate } = React.useContext(Menu);
+export function MenuRow({
+  s,
+  index,
+  disabled,
+  children,
+}: React.PropsWithChildren<Cell>) {
+  const { cursor, highlight, activate, cancel } = React.useContext(Menu);
   const over = cursor.map((v) => v === index);
   return (
     <textbutton
       key={"Item" + (index + 1)}
+      Interactable={!disabled}
       {...colors(s, over)}
       {...label(s, over)}
       AutoButtonColor={false}
@@ -216,6 +231,9 @@ export function MenuRow({ s, index, children }: React.PropsWithChildren<Cell>) {
       Position={s.pos}
       Event={{
         MouseEnter: () => highlight(index),
+        MouseLeave: () => {
+          if (cursor.getValue() === index) cancel();
+        },
         MouseMoved: () => {
           if (cursor.getValue() !== index) highlight(index);
         },
@@ -227,47 +245,73 @@ export function MenuRow({ s, index, children }: React.PropsWithChildren<Cell>) {
     </textbutton>
   );
 }
-function Popup({
-  anchor,
+type ChildPanel = {
+  spec: MenuSpec;
+  panel: Rule;
+  render: (i: number) => React.ReactNode;
+};
+function Surface({
   spec,
   panel,
   close,
   children,
+  x,
+  y,
+  submenus,
+  depth = 0,
+  keyboard,
+  back,
 }: React.PropsWithChildren<{
-  anchor: Anchor;
   spec: MenuSpec;
   panel: Rule;
   close: () => void;
+  x: number;
+  y: number;
+  submenus?: ChildPanel[];
+  depth?: number;
+  keyboard?: boolean;
+  back?: () => void;
 }>) {
-  const { node, point } = anchor;
-  const camera = game.GetService("Workspace").CurrentCamera!;
-  const [inset] = game.GetService("GuiService").GetGuiInset();
-  const origin = node.AbsolutePosition.add(inset);
-  const p = point ?? origin;
-  const size = point ? Vector2.zero : node.AbsoluteSize;
-  const width = panel.size.X.Offset;
-  const height = panel.size.Y.Offset;
-  const screen = camera.ViewportSize;
-  const ratio = spec.align === "end" ? 1 : spec.align === "start" ? 0 : 0.5;
-  const x = math.clamp(
-    p.X + (size.X - width) * ratio,
-    5,
-    math.max(5, screen.X - width - 5),
-  );
-  const below = p.Y + size.Y + spec.gap;
-  const y =
-    below + height <= screen.Y - 5
-      ? below
-      : math.max(5, p.Y - height - spec.gap);
-  const [cursor, highlight] = React.useBinding(-1);
+  const [cursor, highlight] = React.useBinding(keyboard ? 0 : -1);
   const [changed, setChanged] = React.useBinding<boolean[]>([]);
+  // undefined means closed. A pointer opens without preselecting a row.
+  const [child, expand] = React.useState<boolean>();
+  const timer = React.useRef<thread>();
+  const branch = panel.branch;
+  const childPanel = submenus?.[depth];
+  const cancel = () => {
+    if (timer.current) {
+      task.cancel(timer.current);
+      timer.current = undefined;
+    }
+  };
+  React.useEffect(() => cancel, []);
+  function hover(index: number) {
+    if (spec.disabled[index]) return;
+    cancel();
+    highlight(index);
+    if (index === branch?.index) {
+      if (child === undefined)
+        timer.current = task.delay(branch!.delay, () => {
+          timer.current = undefined;
+          expand(false);
+        });
+    } else if (child !== undefined) expand(undefined);
+  }
   function activate(index: number) {
+    cancel();
+    if (spec.disabled[index]) return;
+    if (index === branch?.index) {
+      highlight(index);
+      expand(true);
+      return;
+    }
     const initial = spec.initial;
-    if (!initial) return close();
+    if (!initial || !spec.selectable![index]) return close();
     const prev = changed.getValue();
     setChanged(
       initial.map((checked, i) =>
-        spec.radio
+        spec.radios![index] && spec.radios![i]
           ? (i === index) !== checked
           : i === index
             ? !prev[i]
@@ -276,6 +320,7 @@ function Popup({
     );
   }
   React.useLayoutEffect(() => {
+    if (child !== undefined) return;
     let prefix = "",
       last = 0;
     const count = spec.labels.size();
@@ -283,11 +328,18 @@ function Popup({
       const code = e.KeyCode;
       const i = cursor.getValue();
       if (
-        code === Enum.KeyCode.Escape ||
-        code === Enum.KeyCode.ButtonB ||
-        code === Enum.KeyCode.Tab
-      ) {
-        close();
+        e.UserInputType !== Enum.UserInputType.Keyboard &&
+        e.KeyCode === Enum.KeyCode.Unknown
+      )
+        return;
+      cancel();
+      if (code === Enum.KeyCode.Tab) return close();
+      if (code === Enum.KeyCode.Escape || code === Enum.KeyCode.ButtonB)
+        return (back ?? close)();
+      if (code === Enum.KeyCode.Left || code === Enum.KeyCode.DPadLeft)
+        return back?.();
+      if (code === Enum.KeyCode.Right || code === Enum.KeyCode.DPadRight) {
+        if (i === branch?.index) activate(i);
         return;
       }
       if (
@@ -317,6 +369,96 @@ function Popup({
         }
       }
     });
+    return () => key.Disconnect();
+  }, [child, spec]);
+  let nested: React.ReactNode;
+  if (childPanel && branch && child !== undefined) {
+    const screen = game.GetService("Workspace").CurrentCamera!.ViewportSize;
+    const w = childPanel.panel.size.X.Offset,
+      h = childPanel.panel.size.Y.Offset;
+    const left = x + branch.x;
+    const right = left + branch.width + childPanel.spec.gap;
+    const top = y + branch.y;
+    const below = top + childPanel.spec.inset!;
+    const cx =
+      right + w <= screen.X - 5 ? right : left - w - childPanel.spec.gap;
+    const cy =
+      below + h <= screen.Y - 5
+        ? below
+        : top + branch.height - h - childPanel.spec.inset!;
+    nested = (
+      <Surface
+        x={math.round(math.clamp(cx, 5, math.max(5, screen.X - w - 5)))}
+        y={math.round(math.clamp(cy, 5, math.max(5, screen.Y - h - 5)))}
+        spec={childPanel.spec}
+        panel={childPanel.panel}
+        depth={depth + 1}
+        keyboard={child}
+        close={close}
+        submenus={submenus}
+        back={() => expand(undefined)}
+      >
+        {childPanel.render(0)}
+      </Surface>
+    );
+  }
+  return (
+    <>
+      <textbutton
+        key={depth === 0 ? "Surface" : "Submenu" + depth}
+        Text=""
+        AutoButtonColor={false}
+        {...colors(panel)}
+        Size={panel.size}
+        Position={UDim2.fromOffset(x, y)}
+        ZIndex={2 + depth}
+      >
+        <Decor s={panel} />
+        <Menu.Provider
+          value={{ cursor, highlight: hover, changed, activate, cancel }}
+        >
+          {children}
+        </Menu.Provider>
+      </textbutton>
+      {nested}
+    </>
+  );
+}
+function Popup({
+  submenus,
+  anchor,
+  spec,
+  panel,
+  close,
+  children,
+}: React.PropsWithChildren<{
+  submenus?: ChildPanel[];
+  anchor: Anchor;
+  spec: MenuSpec;
+  panel: Rule;
+  close: () => void;
+}>) {
+  const { node, point } = anchor;
+  const camera = game.GetService("Workspace").CurrentCamera!;
+  const [inset] = game.GetService("GuiService").GetGuiInset();
+  const origin = node.AbsolutePosition.add(inset);
+  const p = point ?? origin;
+  const size = point ? Vector2.zero : node.AbsoluteSize;
+  const width = panel.size.X.Offset;
+  const height = panel.size.Y.Offset;
+  const screen = camera.ViewportSize;
+  const ratio = spec.align === "end" ? 1 : spec.align === "start" ? 0 : 0.5;
+  const x = math.clamp(
+    p.X + (size.X - width) * ratio,
+    5,
+    math.max(5, screen.X - width - 5),
+  );
+  const below = p.Y + size.Y + spec.gap;
+  const y =
+    below + height <= screen.Y - 5
+      ? below
+      : math.max(5, p.Y - height - spec.gap);
+  React.useLayoutEffect(() => {
     const moved = node
       .GetPropertyChangedSignal("AbsolutePosition")
       .Connect(close);
@@ -343,7 +485,6 @@ function Popup({
           })
         : undefined;
     return () => {
-      key.Disconnect();
       moved.Disconnect();
       resized.Disconnect();
       blur.Disconnect();
@@ -366,20 +507,16 @@ function Popup({
         AutoButtonColor={false}
         Event={{ Activated: close, MouseButton2Click: close }}
       />
-      <textbutton
-        key="Surface"
-        Text=""
-        AutoButtonColor={false}
-        {...colors(panel)}
-        Size={panel.size}
-        Position={UDim2.fromOffset(x, y)}
-        ZIndex={2}
+      <Surface
+        x={math.round(x)}
+        y={math.round(y)}
+        spec={spec}
+        panel={panel}
+        close={close}
+        submenus={submenus}
       >
-        <Decor s={panel} />
-        <Menu.Provider value={{ cursor, highlight, changed, activate }}>
-          {children}
-        </Menu.Provider>
-      </textbutton>
+        {children}
+      </Surface>
     </screengui>,
     game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
   );

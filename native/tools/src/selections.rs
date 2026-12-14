@@ -205,6 +205,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         )
         .unwrap();
     }
+    if let Some(branch) = n.get("branch") {
+        write!(out, "branch:{branch},").unwrap();
+    }
     if let Some(cap) = n.get("capWidth") {
         write!(out, "capWidth:{cap},").unwrap();
     }
@@ -612,6 +615,24 @@ impl Sheet {
                 assert_eq!(panel["children"].as_array().unwrap().len(), 1);
                 self.node(vec![&panel["children"][0]], vec![], &[], false);
                 self.jsx.push('}');
+                let subs = menu["submenus"].as_array().unwrap();
+                if !subs.is_empty() {
+                    self.jsx.push_str(" submenus={[");
+                    for sub in subs {
+                        let panel = &sub["panel"];
+                        let slot = self.slot(&[panel], &[]);
+                        assert_eq!(panel["children"].as_array().unwrap().len(), 1);
+                        writeln!(
+                            self.jsx,
+                            "{{spec:{},panel:p[{slot}][0],render:(i:number)=>",
+                            sub["spec"]
+                        )
+                        .unwrap();
+                        self.node(vec![&panel["children"][0]], vec![], &[], false);
+                        self.jsx.push_str("},");
+                    }
+                    self.jsx.push_str("]}");
+                }
             }
             self.jsx.push_str("/>;}\n");
             list.push(format!("[{id:?},{label}]"));

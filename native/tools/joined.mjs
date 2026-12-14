@@ -5,7 +5,7 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
 import { defaults } from "./numbers.mjs";
 
-// Reject custom event handlers and nested popups until their behavior can be lowered.
+// Reject custom event handlers until their behavior can be lowered.
 function plan(id) {
   if (!/^p-(group|menu|context-menu)-\d+$/.test(id)) return;
   const source = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
@@ -15,13 +15,15 @@ function plan(id) {
     ts.ScriptTarget.Latest,
     true,
   );
-  let hover = false;
+  let hover = false,
+    nested = false;
   const unsupported = ts.forEachChild(ast, function visit(node) {
     if (ts.isCallExpression(node)) return true;
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(ast);
+      if (tag === "MenuSubTrigger") nested = true;
       if (
-        !/^(div|Group(Text|Separator)?|Input|Label|NumberField(Input|Group)?|Button|\w+Icon|(Context)?Menu(Trigger|Popup|Item|Group|GroupLabel|Separator|Shortcut|CheckboxItem|RadioGroup|RadioItem)?)$/.test(
+        !/^(div|Group(Text|Separator)?|Input|Label|NumberField(Input|Group)?|Button|\w+Icon|(Context)?Menu(Trigger|Popup|Item|Group|GroupLabel|Separator|Shortcut|CheckboxItem|RadioGroup|RadioItem|Sub|SubTrigger|SubPopup)?)$/.test(
           tag,
         )
       )
@@ -34,7 +36,7 @@ function plan(id) {
     }
     return ts.forEachChild(node, visit);
   });
-  if (!unsupported) return { hover };
+  if (!unsupported) return { hover, nested };
 }
 const flat = (n) => [n, ...n.children.flatMap(flat)];
 const targets = (n) =>
@@ -43,11 +45,14 @@ const targets = (n) =>
   );
 const lines = (n) => flat(n).filter((c) => c.slot === "separator");
 function prepare(n, opacity = 1) {
-  n.style.opacity *= opacity;
+  // A synthetic text fragment already shares its parent's opacity.
+  n.style.opacity = n.tag === "#text" ? opacity : n.style.opacity * opacity;
   n.children = n.children.filter((c) => c.tag !== "input" || c.bounds[2] > 1);
   if (n.style.sides.some((side) => side !== n.style.sides[0])) n.partial = true;
   if (
     [
+      "menu-sub-trigger",
+      "context-menu-sub-trigger",
       "menu-label",
       "context-menu-label",
       "menu-item",
@@ -94,10 +99,17 @@ export async function captureJoined(
         "utf8",
       ).match(/delay = (\d+),/)[1],
     ) / 1000;
+  const subDelay =
+    Number(
+      readFileSync(
+        "node_modules/@base-ui/react/menu/submenu-trigger/MenuSubmenuTrigger.js",
+        "utf8",
+      ).match(/delay = (\d+),/)[1],
+    ) / 1000;
   const out = {};
   async function mode(theme, width) {
     const result = (out[theme + (width === 390 ? "compact" : "wide")] = {});
-    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    const page = await browser.newPage({ viewport: { width, height: 1200 } });
     try {
       page.setDefaultTimeout(3500);
       await page.setContent(documentHTML(theme, faces, css));
@@ -179,7 +191,10 @@ export async function captureJoined(
           await settle(page);
           // Center the trigger before opening. At x=0 the browser may
           // collision-flip an end-aligned menu and bake in the wrong side.
-          await main.evaluate((n) => (n.style.marginInline = "auto"));
+          // Leave side room for nested branches so compact viewports do not
+          // turn the popup into a bottom-aligned fallback during measurement.
+          if (!plans.get(id).nested)
+            await main.evaluate((n) => (n.style.marginInline = "auto"));
           const buttons = main.locator(
             "button,[data-slot=context-menu-trigger]",
           );
@@ -214,122 +229,197 @@ export async function captureJoined(
             const anchor = await trigger.boundingBox();
             if (!plans.get(id).hover)
               await trigger.click({ button: context ? "right" : "left" });
-            const popup = page.locator("[role=menu]");
-            await popup.waitFor();
-            await page.waitForFunction(
-              () => !document.querySelector("[role=menu][data-starting-style]"),
-            );
-            await settle(page);
-            const panel = prepare(await popup.evaluate(inspect));
-            geometry(panel, panel, panel.bounds, panel.bounds);
-            await attachIcons(popup, panel, "svg", true);
-            const align = await popup.getAttribute("data-align");
-            const gap =
-              panel.bounds[1] - anchor.y - anchor.height * (context ? 0.5 : 1);
-            const rows = (n) =>
-              flat(n).filter((c) => /^menuitem(checkbox|radio)?$/.test(c.role));
-            const items = rows(panel);
-            const nodes = popup.locator("[role^=menuitem]");
-            const role = items[0]?.role;
-            if (items.some((n) => n.role !== role))
-              throw Error("Mixed menu requires selection groups");
-            const selection = role !== "menuitem";
-            const checks = () =>
-              nodes.evaluateAll((ns) =>
-                ns.map((n) => n.getAttribute("aria-checked") === "true"),
+            const menus = page.locator("[role=menu]");
+            const panels = [];
+            let parent;
+            for (let level = 0; ; level++) {
+              const popup = menus.nth(level);
+              await popup.waitFor();
+              await page.waitForFunction(
+                () =>
+                  !document.querySelector("[role=menu][data-starting-style]"),
               );
-            const initial = selection ? await checks() : undefined;
-            const radio = role === "menuitemradio";
-            if (!items.length || items.length !== (await nodes.count()))
-              throw Error("Unsupported menu roles");
-            const labels = [];
-            for (const [i, n] of items.entries()) {
-              const item = nodes.nth(i);
-              await item.hover();
               await settle(page);
-              n.joinItem = i;
-              n.hover = await item.evaluate(inspect);
-              labels.push(
+              const readPanel = async () => {
+                const tree = prepare(await popup.evaluate(inspect));
+                geometry(tree, tree, tree.bounds, tree.bounds);
+                await attachIcons(popup, tree, "svg", true);
+                return tree;
+              };
+              const panel = await readPanel();
+              const rows = (n) =>
+                flat(n).filter((c) =>
+                  /^menuitem(checkbox|radio)?$/.test(c.role),
+                );
+              const items = rows(panel);
+              const nodes = popup.locator("[role^=menuitem]");
+              if (!items.length || items.length !== (await nodes.count()))
+                throw Error("Unsupported menu roles");
+              const align = await popup.getAttribute("data-align");
+              const labels = items.map((n) =>
                 flat(n)
                   .filter((c) => c.tag !== "kbd")
                   .map((c) => c.text)
                   .join("")
                   .trim(),
               );
+              const checks = () =>
+                nodes.evaluateAll((ns) =>
+                  ns.map((n) => n.getAttribute("aria-checked") === "true"),
+                );
+              const selectable = items.map((n) => n.role !== "menuitem");
+              const initial = selectable.some(Boolean)
+                ? await checks()
+                : undefined;
+              const radios = items.map((n) => n.role === "menuitemradio");
+              if ((await popup.locator("[data-slot$=radio-group]").count()) > 1)
+                throw Error("Multiple radio groups");
+              const disabled = items.map((n) => n.disabled);
+              const branch = items.findIndex((n) =>
+                n.slot.endsWith("-sub-trigger"),
+              );
               if (
-                !(await item.evaluate((n) =>
-                  n.hasAttribute("data-highlighted"),
-                ))
+                items.filter((n) => n.slot.endsWith("-sub-trigger")).length > 1
               )
-                throw Error("Missing row highlight");
-            }
-            if (selection) {
-              // Capture the opposite state of each row independently, including
-              // indicator insertion/removal. Check the browser's group semantics.
-              for (const [i, n] of items.entries()) {
-                const target = radio && initial[i] ? (i + 1) % items.length : i;
-                await nodes.nth(target).click();
-                await page.mouse.move(2, 740);
-                await settle(page);
-                const actual = await checks();
-                if (
-                  actual.length !== items.length ||
-                  actual.some(
-                    (value, k) =>
-                      value !==
-                      (radio
-                        ? k === target
-                        : k === i
-                          ? !initial[i]
-                          : initial[k]),
-                  )
-                )
-                  throw Error("Unexpected selection " + actual);
-                const updated = prepare(await popup.evaluate(inspect));
-                geometry(updated, updated, updated.bounds, updated.bounds);
-                await attachIcons(popup, updated);
-                const alt = rows(updated)[i];
-                if (alt.bounds.some((v, j) => Math.abs(v - n.bounds[j]) > 0.01))
-                  throw Error("Menu layout changed");
-                await nodes.nth(i).hover();
-                await settle(page);
-                alt.hover = await nodes.nth(i).evaluate(inspect);
-                if (alt.hover.style.bg[3] <= alt.style.bg[3])
-                  throw Error("Missing alternate highlight");
-                alt.joinItem = i;
-                n.alternate = alt;
-                if (!radio) {
-                  await nodes.nth(i).click();
-                  if ((await checks())[i] !== initial[i])
-                    throw Error("Checkbox did not toggle back");
-                }
-              }
-              // Leave one value changed before dismissing to test remount.
-              await nodes
-                .nth(radio ? (initial.indexOf(true) + 1) % items.length : 0)
-                .click();
-              await page.keyboard.press("Escape");
-              await popup.waitFor({ state: "detached" });
-              await trigger.click({ button: context ? "right" : "left" });
-              await popup.waitFor();
-              if (JSON.stringify(await checks()) !== JSON.stringify(initial))
-                throw Error("Menu persisted after remount");
-            }
-            g.menu = {
-              panel,
-              spec: {
+                throw Error("Multiple submenu branches");
+              const spec = {
                 labels,
                 initial,
-                radio: selection ? radio : undefined,
-                gap,
-                context,
+                radio: initial ? radios.every(Boolean) : undefined,
+                radios: initial ? radios : undefined,
+                selectable: initial ? selectable : undefined,
+                disabled,
                 align,
-                hover: plans.get(id).hover ? hoverDelay : undefined,
-              },
-            };
-            if (selection) await page.keyboard.press("Escape");
-            else await nodes.last().click();
-            await popup.waitFor({ state: "detached" });
+                context,
+                gap: parent
+                  ? 0
+                  : panel.bounds[1] -
+                    anchor.y -
+                    anchor.height * (context ? 0.5 : 1),
+                hover: !level && plans.get(id).hover ? hoverDelay : undefined,
+              };
+              if (parent) {
+                const [x, y, w] = parent.bounds;
+                spec.gap = Math.round(
+                  (await popup.getAttribute("data-side")) === "inline-start"
+                    ? x - panel.bounds[0] - panel.bounds[2]
+                    : panel.bounds[0] - x - w,
+                );
+                spec.inset = panel.bounds[1] - y;
+                if (
+                  !["inline-start", "inline-end"].includes(
+                    await popup.getAttribute("data-side"),
+                  )
+                )
+                  throw Error("Submenu collision during capture");
+              }
+              if (branch >= 0) {
+                const [x, y, w, h] = items[branch].bounds;
+                panel.branch = {
+                  index: branch,
+                  x: x - panel.bounds[0],
+                  y: y - panel.bounds[1],
+                  width: w,
+                  height: h,
+                  delay: subDelay,
+                };
+              }
+              panels.push({ panel, spec });
+              for (const [i, n] of items.entries()) {
+                n.joinItem = i;
+                if (i === branch) continue;
+                const item = nodes.nth(i);
+                if (n.disabled) {
+                  await page.keyboard.press("Home");
+                  for (let k = 0; k < i; k++)
+                    await page.keyboard.press("ArrowDown");
+                } else await item.hover();
+                await settle(page);
+                n.hover = prepare(await item.evaluate(inspect));
+                if (
+                  !(await item.evaluate((n) =>
+                    n.hasAttribute("data-highlighted"),
+                  ))
+                )
+                  throw Error("Missing row highlight " + i);
+              }
+              if (initial) {
+                const start = radios.findIndex((r, i) => r && initial[i]);
+                for (const [i, n] of items.entries()) {
+                  if (!selectable[i] || disabled[i]) continue;
+                  const target =
+                    radios[i] && initial[i]
+                      ? radios.findIndex((r, k) => r && k !== i)
+                      : i;
+                  const before = await checks();
+                  await nodes.nth(target).click();
+                  await page.mouse.move(2, 1000);
+                  await settle(page);
+                  const actual = await checks();
+                  if (
+                    actual.length !== items.length ||
+                    actual.some(
+                      (v, k) =>
+                        v !==
+                        (radios[i] && radios[k]
+                          ? k === target
+                          : k === i
+                            ? !initial[i]
+                            : before[k]),
+                    )
+                  )
+                    throw Error("Unexpected selection " + actual);
+                  const alt = rows(await readPanel())[i];
+                  if (
+                    alt.bounds.some((v, j) => Math.abs(v - n.bounds[j]) > 0.01)
+                  )
+                    throw Error("Menu layout changed");
+                  await nodes.nth(i).hover();
+                  await settle(page);
+                  alt.hover = prepare(await nodes.nth(i).evaluate(inspect));
+                  if (alt.hover.style.bg[3] <= alt.style.bg[3])
+                    throw Error("Missing alternate highlight");
+                  alt.joinItem = i;
+                  n.alternate = alt;
+                  if (!radios[i]) {
+                    await nodes.nth(i).click();
+                    if ((await checks())[i] !== initial[i])
+                      throw Error("Checkbox did not toggle back");
+                  }
+                }
+                const change = selectable.findIndex(
+                  (v, i) => v && !disabled[i] && i !== start,
+                );
+                await nodes.nth(change).click();
+                await page.keyboard.press("Escape");
+                await popup.waitFor({ state: "detached" });
+                await trigger.click({ button: context ? "right" : "left" });
+                await popup.waitFor();
+                await settle(page);
+                if (JSON.stringify(await checks()) !== JSON.stringify(initial))
+                  throw Error("Menu persisted after remount");
+              }
+              if (branch < 0) {
+                if (initial) await page.keyboard.press("Escape");
+                else await nodes.last().click();
+                await menus.first().waitFor({ state: "detached" });
+                break;
+              }
+              const child = nodes.nth(branch);
+              await child.hover();
+              await menus.nth(level + 1).waitFor();
+              await settle(page);
+              parent = items[branch];
+              parent.hover = prepare(await child.evaluate(inspect));
+              if (
+                !(await child.evaluate((n) =>
+                  n.hasAttribute("data-popup-open"),
+                ))
+              )
+                throw Error("Child did not open");
+            }
+            g.menu = panels[0];
+            g.menu.submenus = panels.slice(1);
           }
         } catch (e) {
           throw Error(id + " " + width + " " + e.stack);

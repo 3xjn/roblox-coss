@@ -161,7 +161,7 @@ const grids = {
   fields: [280, 300, 4, "field-grid"],
   otp: [360, 154, 3, "otp-grid"],
   joined: [310, 144, 4, "joined-grid"],
-  menus: [410, 180, 3, "menu-grid"],
+  menus: [320, 152, 4, "menu-grid"],
   numbers: [280, 182, 4, "number-grid"],
   inputs: [280, 130, 4, "input-grid"],
   textareas: [280, 130, 4, "textarea-grid"],

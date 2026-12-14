@@ -1,3 +1,4 @@
+mod binary;
 use super::{alpha, color, curve};
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write, fs};
@@ -68,6 +69,18 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
       x[0].as_f64().unwrap_or(0.),px(&x[1]),px(&n["y"]),w[0].as_f64().unwrap_or(0.),px(&s["height"]),s["z"],s["radius"],paint(s),paint(hot));
     write!(out,"border:{},edge:{edge},line:{},fade:{},font:new Font('rbxasset://fonts/families/BuilderSans.json',Enum.FontWeight.{weight}),px:{size},text:{},",
       s["sides"][edge],color(border),1.-(1.-alpha(border))*s["opacity"].as_f64().unwrap(),text_literal(&n["text"])).unwrap();
+    if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
+        out.push_str("hoverPaint:true,");
+    }
+    if let Some(min) = s.get("minContainer") {
+        write!(out, "min:{min},").unwrap();
+    }
+    if let Some(press) = s.get("press") {
+        write!(out, "press:{press},").unwrap();
+    }
+    if s["inlineText"] == true {
+        write!(out, "leading:{},", s["line"]).unwrap();
+    }
     if let Some(rows) = s.get("wraps") {
         write!(out, "wraps:{},", text_literal(rows)).unwrap();
     }
@@ -258,13 +271,15 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let binaries: Value =
+        serde_json::from_str(&fs::read_to_string("dist/binary.json").unwrap()).unwrap();
     let disclosures: Value =
         serde_json::from_str(&fs::read_to_string("dist/disclosures.json").unwrap()).unwrap();
     let modes: Value =
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Selection,Region,Target,Indicator} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -321,6 +336,7 @@ pub fn compile() {
         }
         writeln!(sheet.jsx,"export const fieldExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",fields_list.join(",")).unwrap();
         sheet.disclosures(&disclosures[mode]);
+        sheet.binaries(&binaries[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

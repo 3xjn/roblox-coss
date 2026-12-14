@@ -4,7 +4,9 @@ import { Copy, Row, Stack } from "../components/Parts";
 import { Context, fill } from "../components/shared";
 import { registryExamples } from "../components/generated/examples";
 import {
+  Toggle1 as Toggle,
   accordionExamples,
+  binaryExamples,
   fieldExamples,
   tabExamples,
 } from "../components/generated/selections";
@@ -18,6 +20,19 @@ export const groups = [
   "Actions",
   "Data",
   "Examples",
+];
+const compiled: Record<string, typeof tabExamples | undefined> = {
+  Tabs: tabExamples,
+  Fields: fieldExamples,
+  Accordion: accordionExamples,
+  Toggles: binaryExamples,
+};
+const exampleSections = [
+  "Buttons & badges",
+  "Tabs",
+  "Fields",
+  "Accordion",
+  "Toggles",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -492,7 +507,7 @@ function examples(page: string, report: Report): Example[][] {
               ))}
             </C.Group>,
           ],
-          ["Toggle", <C.Toggle text="Toggle" />],
+          ["Toggle", <Toggle />],
           [
             "ToggleGroup",
             <C.ToggleGroup square items={["B", "I", "U"]} initial={["B"]} />,
@@ -579,14 +594,9 @@ export function Catalog({
   const [section, change] = React.useState("Buttons & badges");
   const scroll = React.useRef<ScrollingFrame>();
   if (page === "Examples") {
-    if (section === "Accordion") {
-      accordionExamples.forEach(([name, Demo], i) =>
-        columns[i % 2].push([name, <Demo />]),
-      );
-    } else if (section === "Tabs" || section === "Fields") {
-      (section === "Fields" ? fieldExamples : tabExamples).forEach(
-        ([name, Demo], i) => columns[i % 2].push([name, <Demo />]),
-      );
+    const demos = compiled[section];
+    if (demos) {
+      demos.forEach(([name, Demo], i) => columns[i % 2].push([name, <Demo />]));
     } else {
       for (const row of registryExamples(t.particles)) {
         columns[row[0].sub(1, 7) === "p-badge" ? 0 : 1].push(row);
@@ -622,6 +632,7 @@ export function Catalog({
     Breadcrumb: 332,
     Kbd: 254,
   };
+  const SectionNav = small ? C.Select : C.SegmentedControl;
   const top = page === "Examples" ? 182 : 132;
   return (
     <>
@@ -633,11 +644,11 @@ export function Catalog({
           AnchorPoint={new Vector2(0.5, 0)}
           Size={new UDim2(1, -48, 0, 40)}
         >
-          <uisizeconstraint MaxSize={new Vector2(460, 40)} />
-          <C.SegmentedControl
+          <uisizeconstraint MaxSize={new Vector2(740, 40)} />
+          <SectionNav
             key="Sections"
             value={section}
-            items={["Buttons & badges", "Tabs", "Fields", "Accordion"]}
+            items={exampleSections}
             onValueChange={(value) => {
               if (scroll.current) scroll.current.CanvasPosition = Vector2.zero;
               change(value);

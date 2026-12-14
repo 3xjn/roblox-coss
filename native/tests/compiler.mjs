@@ -6,6 +6,50 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("binary controls retain independent states and measured breakpoints", () => {
+  const groups = JSON.parse(readFileSync("dist/binary.json"));
+  assert.equal(Object.keys(groups).length, 4);
+  for (const mode of Object.values(groups)) {
+    assert.equal(Object.keys(mode).length, 16);
+    for (const [id, { states, widths, info }] of Object.entries(mode)) {
+      assert.equal(states.length, info[0].disabled ? 1 : 2);
+      assert.equal(info.length, id === "p-toggle-7" ? 3 : 1);
+      for (const [i, state] of states.entries()) {
+        assert.equal(state.layouts.length, widths.length);
+        assert.equal(state.hover.length, info.length);
+        assert.equal(state.press.length, info.length);
+        for (const [index, layout] of state.layouts.entries()) {
+          assert.equal(layout.style.minContainer, widths[index]);
+          const controls = [];
+          function visit(n) {
+            if (["switch", "toggle", "checkbox"].includes(n.slot))
+              controls.push(n);
+            assert.notEqual(n.tag, "input");
+            if (n.tag === "svg") assert.ok(n.runs.length);
+            if (n.slot === "switch-thumb")
+              assert.ok(n.style.press.width >= n.style.width);
+            if (n.tag === "p")
+              assert.equal(
+                n.style.height,
+                n.text.split("\n").length * n.style.line,
+              );
+            n.children.forEach(visit);
+          }
+          visit(layout);
+          assert.equal(controls.length, info.length);
+          for (const [j, n] of controls.entries()) {
+            if (n.slot === "checkbox")
+              assert.equal(
+                n.children.length === 1,
+                info[j].checked !== (i === 1),
+              );
+          }
+        }
+      }
+    }
+  }
+});
+
 test("accordion replay captures every reachable state and action in all four modes", () => {
   const groups = JSON.parse(readFileSync("dist/disclosures.json"));
   const inventory = JSON.parse(readFileSync("dist/registry.json"));

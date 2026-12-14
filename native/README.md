@@ -2,9 +2,8 @@
 
 This project contains React Roblox TypeScript controls. The registry compiler
 generates both AlertDialog examples, PreviewCard, all four Accordion examples,
-15 interactive Tabs examples,
-20 Input and Textarea examples
-and 41 static Badge and Button examples from upstream TSX.
+15 interactive Tabs examples, 20 Input and Textarea examples, 16 Checkbox,
+Switch and Toggle examples, and 41 static Badge and Button examples from upstream TSX.
 The remaining controls use handwritten structure and the sibling
 `upstream` directory for browser reference components.
 The game loads React Roblox, the generated style tables and the native controls.
@@ -73,6 +72,15 @@ classes, then captures the rendered trees in Chromium at 390 and 1024 px
 with Studio's BuilderSans in both themes. `tools/src/particles.rs` lowers
 the trees to static JSX and theme properties. Native adapters handle portals,
 input and text measurement. `dist/particles/` contains the browser screenshots.
+
+The Toggles section uses `tools/binary.mjs` for independent checkboxes,
+switches and toggles. Browser clicks provide both states, label layout,
+hover paint, press geometry and switch motion. The compiler folds invisible
+HTML inputs into their native controls. Browser focus rings, the group
+opacity of disabled layers, shadows and very narrow inline labels remain
+fidelity gaps. Run `stud exec -p dist/native.rbxlx --play --timeout 120s dist/binary.luau`
+to exercise these examples or `node tools/tab-grid.mjs darkwide binary`
+for a pixel comparison. The original component API remains available for custom content.
 
 For Accordion, `tools/disclosures.mjs` replays button clicks against the
 actual React examples and enumerates reachable states. It records panel text,

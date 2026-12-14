@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureBinary } from "./binary.mjs";
 import { captureDisclosures } from "./disclosures.mjs";
 import { captureFields } from "./fields.mjs";
 import { captureTabs } from "./tabs.mjs";
@@ -74,6 +75,7 @@ export function inspect(el) {
       direction: c.flexDirection,
       gridRows: node.computedStyleMap().get("grid-template-rows").toString(),
       durations: c.transitionDuration.split(",").map(parseFloat),
+      delays: c.transitionDelay.split(",").map(parseFloat),
       curve: c.transitionTimingFunction,
       opacity: px("opacity"),
       rotation: px("rotate"),
@@ -117,7 +119,12 @@ export function inspect(el) {
       unsupported.push("text-decoration-line");
     let text = children.length ? "" : node.textContent.trim();
     // Preserve the browser's balanced line breaks for fixed-width text leaves.
-    if (text && c.textWrapStyle === "balance" && node.childNodes.length === 1) {
+    if (
+      text &&
+      (c.textWrapStyle === "balance" ||
+        node.hasAttribute("data-measure-lines")) &&
+      node.childNodes.length === 1
+    ) {
       const range = document.createRange();
       const lines = [];
       let previous;
@@ -403,6 +410,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const binary = await captureBinary(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const disclosures = await captureDisclosures(
     browser,
     faces,
@@ -426,7 +440,8 @@ export async function particles(browser, faces, inventory) {
         result[key][name] ||
         selections[key][name] ||
         fields[key][name] ||
-        disclosures[key][name],
+        disclosures[key][name] ||
+        binary[key][name],
     );
     const gaps = new Set();
     function visit(node) {
@@ -434,7 +449,17 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (disclosures[key][name]) {
+      if (binary[key][name]) {
+        for (const state of binary[key][name].states)
+          for (const tree of [...state.layouts, ...state.hover, ...state.press])
+            visit(tree);
+        gaps.add("keyboard / focus ring");
+        const view = binary[key][name].states[0].layouts[0];
+        if (view.children.some((c) => c.tag === "#text"))
+          gaps.add("layout / sub-256px inline label wrapping");
+        if (binary[key][name].info.some((c) => c.disabled))
+          gaps.add("paint / disabled group opacity");
+      } else if (disclosures[key][name]) {
         disclosures[key][name].views.forEach(visit);
         gaps.add("accordion-trigger / narrow title wrapping");
         gaps.add("accordion-trigger / keyboard traversal uses native arrows");

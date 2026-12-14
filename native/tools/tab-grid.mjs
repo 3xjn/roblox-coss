@@ -6,34 +6,42 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
+const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
 const fields = process.argv[3] === "fields";
 const ids = Object.keys(
-  fields
-    ? JSON.parse(readFileSync("dist/fields.json"))[mode]
-    : source().examples,
+  binary
+    ? JSON.parse(readFileSync("dist/binary.json"))[mode]
+    : fields
+      ? JSON.parse(readFileSync("dist/fields.json"))[mode]
+      : source().examples,
 )
   .filter(
-    (n) => fields || (accordion ? /^p-accordion-\d+$/ : /^p-tabs-\d+$/).test(n),
+    (n) =>
+      binary ||
+      fields ||
+      (accordion ? /^p-accordion-\d+$/ : /^p-tabs-\d+$/).test(n),
   )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-const width = accordion ? 390 : fields ? 280 : 390,
+const width = binary ? 320 : fields ? 280 : 390,
   height = accordion ? 330 : fields ? 130 : 134,
-  columns = accordion ? 2 : fields ? 4 : 3,
+  columns = binary ? 4 : accordion ? 2 : fields ? 4 : 3,
   left = 184,
   top = 4;
 const viewport = mode.endsWith("compact") ? 390 : 1024;
 const rows = Math.ceil(ids.length / columns);
 const out =
-  (accordion
-    ? "dist/accordion-grid/"
-    : fields
-      ? "dist/field-grid/"
-      : "dist/tab-grid/") + mode;
+  (binary
+    ? "dist/binary-grid/"
+    : accordion
+      ? "dist/accordion-grid/"
+      : fields
+        ? "dist/field-grid/"
+        : "dist/tab-grid/") + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields,accordion,rows=${fields},${accordion},${rows}`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal fields,accordion,rows,binary=${fields},${accordion},${rows},${binary}`,
 );
 console.log(
   execFileSync(
@@ -70,7 +78,13 @@ try {
     documentHTML(
       mode.startsWith("dark") ? "dark" : "light",
       await fonts(),
-      css + grid + (fields ? "main>div{padding:4px 12px}" : ""),
+      css +
+        grid +
+        (binary
+          ? "main>div>:first-child{vertical-align:top}"
+          : fields
+            ? "main>div{padding:4px 12px}"
+            : ""),
     ),
   );
   await page.mouse.move(1, 750);
@@ -79,11 +93,13 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      accordion
-        ? "[data-slot=accordion]"
-        : fields
-          ? "main input,main textarea"
-          : "[data-slot=tab-indicator]",
+      binary
+        ? "main>div"
+        : accordion
+          ? "[data-slot=accordion]"
+          : fields
+            ? "main input,main textarea"
+            : "[data-slot=tab-indicator]",
     ],
   );
   await page.evaluate(() => document.fonts.ready);

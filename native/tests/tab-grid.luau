@@ -14,8 +14,9 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if accordion
-	then selections.accordionExamples
+local examples = if binary
+	then selections.binaryExamples
+	elseif accordion then selections.accordionExamples
 	elseif fields then selections.fieldExamples
 	else selections.tabExamples
 for i, pair in examples do
@@ -44,7 +45,9 @@ assert(
 	tostring(canvas.AbsoluteSize)
 )
 for name in items do
-	if accordion then
+	if binary then
+		assert(canvas[name]:FindFirstChild("Hit", true), name)
+	elseif accordion then
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
 	elseif fields then
 		assert(canvas[name]:FindFirstChildWhichIsA("TextBox", true), name)

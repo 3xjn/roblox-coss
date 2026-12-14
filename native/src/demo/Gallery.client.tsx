@@ -3,8 +3,6 @@ import { createRoot } from "@rbxts/react-roblox";
 import {
   Provider,
   Slider,
-  Switch,
-  Checkbox,
   Button,
   Badge,
   Separator,
@@ -20,6 +18,8 @@ import { Copy, Stack, Row } from "../components/Parts";
 
 import {
   Accordion1 as Accordion,
+  Checkbox1 as Checkbox,
+  Switch1 as Switch,
   Input1 as Input,
   Textarea1 as Textarea,
   Tabs1 as Tabs,
@@ -128,13 +128,9 @@ function Gallery({ toggle }: { toggle: () => void }) {
           </Stack>
           <Badge key="Badge" text="Badge" />
           <Caption order={1} text="Checkbox" />
-          <Checkbox
-            label="Accept terms and conditions"
-            key="Checkbox"
-            order={2}
-          />
+          <Checkbox key="Checkbox" order={2} />
           <Caption order={3} text="Switch" />
-          <Switch label="Marketing emails" key="Switch" order={4} />
+          <Switch key="Switch" order={4} />
           <Caption order={5} text="Slider" />
           <Slider
             key="Slider"

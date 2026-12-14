@@ -24,6 +24,10 @@ export interface Rule {
   duration: number;
   curve: number[];
   mask?: number[][];
+  hoverPaint?: boolean;
+  min?: number;
+  leading?: number;
+  press?: { x: number; width: number; duration: number; delay: number };
   wraps?: [number, number, string][];
   ring?: { width: number; color: Color3; fade: number };
   editor?: {
@@ -52,7 +56,9 @@ interface Manager {
   focused: number;
 }
 const Keys = React.createContext<Manager>(undefined!);
-const Hot = React.createContext<React.Binding<boolean> | undefined>(undefined);
+export const Hot = React.createContext<React.Binding<boolean> | undefined>(
+  undefined,
+);
 const input = game.GetService("UserInputService");
 const actions = game.GetService("ContextActionService");
 const action = "Coss.SelectionNavigation";
@@ -269,7 +275,8 @@ export function Region({
   order,
   children,
 }: React.PropsWithChildren<Props>) {
-  const hot = React.useContext(Hot);
+  const over = React.useContext(Hot);
+  const hot = s.hoverPaint ? over : undefined;
   if (s.mask) return <Glyph s={s} over={hot} />;
   const box = {
     ...colors(s, hot),
@@ -279,7 +286,17 @@ export function Region({
   };
   if (s.text !== "")
     return (
-      <textlabel key={name} {...box} {...label(s, hot)}>
+      <textlabel
+        key={name}
+        {...box}
+        {...label(s, hot)}
+        TextXAlignment={
+          s.leading !== undefined
+            ? Enum.TextXAlignment.Left
+            : Enum.TextXAlignment.Center
+        }
+        LineHeight={s.leading !== undefined ? s.leading / s.px : 1}
+      >
         <Decor s={s} />
         {children}
       </textlabel>

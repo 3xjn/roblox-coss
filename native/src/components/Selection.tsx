@@ -84,6 +84,7 @@ export interface Rule {
   fade: number;
   font: Font;
   px: number;
+  textShift?: number;
   text: string;
   duration: number;
   curve: number[];
@@ -730,14 +731,14 @@ export function Decor({ s, held }: { s: Rule; held?: React.Binding<boolean> }) {
   const left = s.edge === 3;
   return (
     <>
-      {/* Native BuilderSans centers its baseline one pixel lower at these sizes.
+      {/* Apply the compiled BuilderSans baseline adjustment.
           Keep the line box, borders and pointer target at the CSS dimensions. */}
       {s.text !== "" && (
         <uipadding
           PaddingLeft={new UDim(0, s.textInset ?? 0)}
           PaddingRight={new UDim(0, s.tableRight ?? 0)}
-          PaddingTop={new UDim(0, -1)}
-          PaddingBottom={new UDim(0, 1)}
+          PaddingTop={new UDim(0, s.textShift ?? -1)}
+          PaddingBottom={new UDim(0, -(s.textShift ?? -1))}
         />
       )}
       <Corners s={s} />

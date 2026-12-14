@@ -97,6 +97,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     };
     write!(out,"border:{},edge:{edge},line:{},fade:{},font:new Font('rbxasset://fonts/families/{family}.json',Enum.FontWeight.{weight}),px:{size},text:{},",
       s["sides"][edge],color(border),1.-(1.-alpha(border))*s["opacity"].as_f64().unwrap(),text_literal(&n["text"])).unwrap();
+    if super::text_shift(s) == 0 {
+        out.push_str("textShift:0,");
+    }
     if s["bg"] != hot["bg"] || s["text"] != hot["text"] || s["opacity"] != hot["opacity"] {
         out.push_str("hoverPaint:true,");
     }

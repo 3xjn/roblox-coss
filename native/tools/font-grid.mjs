@@ -7,14 +7,20 @@ const light = process.argv.includes("--light");
 const stroke = Number(process.env.STROKE ?? 1);
 if (!Number.isFinite(stroke) || stroke < 0 || stroke > 1)
   throw Error("STROKE must be a transparency between 0 and 1");
-const dir = "dist/font-grid/" + (light ? "light" : "dark") + "-" + stroke;
+const labels = process.argv.includes("--labels");
+const dir =
+  "dist/font-grid/" +
+  (light ? "light" : "dark") +
+  "-" +
+  stroke +
+  (labels ? "-labels" : "");
 mkdirSync(dir, { recursive: true });
 const config = {
   light,
   stroke,
   weights: [400, 500, 600, 700],
   sizes: [10, 11, 12, 13, 14, 15, 16, 18, 20],
-  texts: ["Current month", "Dec 2026"],
+  texts: labels ? ["Edit profile", "Username"] : ["Current month", "Dec 2026"],
   left: 188,
   top: 68,
   width: 162,
@@ -147,17 +153,25 @@ try {
               const mean = (f) =>
                 samples.reduce((sum, s, i) => sum + f(s, target[i]), 0) /
                 samples.length;
-              const error = mean((s, t) => {
-                let total = 0;
-                for (let i = 0; i < s.data.length; i += 4)
-                  for (let k = 0; k < 3; k++)
-                    total += Math.abs(s.data[i + k] - t.data[i + k]) / 765;
-                return total;
-              });
+              // Studio samples already include a -1px baseline correction.
+              const shiftedError = (dy) =>
+                mean((s, t) => {
+                  let total = 0;
+                  for (let i = 0; i < s.data.length; i += 4)
+                    for (let k = 0; k < 3; k++)
+                      total +=
+                        Math.abs(
+                          (s.data[i + k - dy * width * 4] ??
+                            (config.light ? 255 : 0)) - t.data[i + k],
+                        ) / 765;
+                  return total;
+                });
               candidates.push({
                 nativeWeight,
                 px,
-                error,
+                error: shiftedError(0),
+                unpaddedError: shiftedError(1),
+                raisedError: shiftedError(-1),
                 widthError: mean((s, t) => Math.abs(s.width - t.width)),
                 inkRatio: mean((s, t) => s.ink / t.ink),
                 baselineDelta: mean((s, t) => s.center - t.center),

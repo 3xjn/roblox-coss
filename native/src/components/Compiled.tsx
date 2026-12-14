@@ -254,7 +254,7 @@ export function Paragraph({ s, name, text }: ElementProps & { text: string }) {
         TextYAlignment={Enum.TextYAlignment.Top}
         Position={UDim2.fromOffset(
           0,
-          math.round((s.line - s.label.TextSize) / 2) - 1,
+          math.round((s.line - s.label.TextSize) / 2) + s.textShift,
         )}
         LineHeight={s.line / s.label.TextSize}
         Text={layout.map((row) => {
@@ -299,7 +299,7 @@ export function Label({ s, name, text }: ElementProps & { text: string }) {
         Size={new UDim2(1, 0, 0, 0)}
         AutomaticSize={Enum.AutomaticSize.Y}
         AnchorPoint={new Vector2(0, 0.5)}
-        Position={UDim2.fromScale(0, 0.5)}
+        Position={new UDim2(0, 0, 0.5, s.textShift)}
         LineHeight={s.line / s.label.TextSize}
         Change={{
           TextBounds: (node) => {

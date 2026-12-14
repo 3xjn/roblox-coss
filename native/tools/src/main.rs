@@ -172,6 +172,19 @@ fn text_size(s: &Value) -> f64 {
     }
 }
 
+// Integer line-box correction measured in both themes with font-grid.mjs
+// and its independent --labels samples. Keep unmeasured sizes unchanged.
+fn text_shift(s: &Value) -> i32 {
+    if s["monospace"] == true {
+        return -1;
+    }
+    match (s["size"].as_f64().unwrap(), s["weight"].as_u64().unwrap()) {
+        // At 10px the standalone grid improves, but real avatar digits regress.
+        (13. | 18., _) | (16., 700) | (20., 400 | 500) => 0,
+        _ => -1,
+    }
+}
+
 // Compare BuilderSans weights at the selected pixel size via font-grid.mjs.
 // Cal Sans has different metrics at the same numeric weight. Only substitute
 // body sizes supported by the font probes and real action/composer grids.

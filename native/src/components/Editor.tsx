@@ -369,7 +369,8 @@ export function Editor({ s, name, index }: Props) {
     BackgroundTransparency: 1,
     Size: UDim2.fromScale(1, 1),
   };
-  const shift = e.multi ? math.round((e.line - s.px) / 2) - 1 : -1;
+  const shift =
+    (e.multi ? math.round((e.line - s.px) / 2) : 0) + (s.textShift ?? -1);
   return (
     <frame
       key={name}

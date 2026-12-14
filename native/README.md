@@ -564,7 +564,13 @@ building the place. Each run starts a disposable Studio session. It compares
 two strings at four CSS weights against each native weight and size, including the
 label padding used by the selection renderer. `dist/font-grid` contains the
 screenshots and per-size pixel error, width error, ink ratio and vertical
-center offset. The compiler uses semibold BuilderSans for Cal Sans medium
+center offset. Pass `--labels` in each theme to repeat the comparison with
+"Edit profile" and "Username". The report compares the existing one-pixel
+lift (`error`), no lift (`unpaddedError`) and a two-pixel lift (`raisedError`)
+against the same browser pixels. Confirm changes in rendered examples too.
+At 10px, removing the lift helped both text grids but increased RGB error
+on the digits in p-avatar-10 and p-avatar-11, so those keep the lift.
+The compiler uses semibold BuilderSans for Cal Sans medium
 at 14–16 px. In the initial action comparisons this reduced total RGB error
 across each grid but increased it on some labels, including the Link example. The console shows the unadjusted line-height conversion.
 Use `--reuse-native` only for local analysis with an unchanged fixture.

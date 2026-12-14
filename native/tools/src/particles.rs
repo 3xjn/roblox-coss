@@ -38,6 +38,7 @@ impl Template<'_> {
         s["grow"] = json!(false);
         s["flex"] = json!(s["display"] == "flex");
         style(self.styles, &s, "registry", "utilities");
+        write!(self.styles, "textShift:{},", super::text_shift(&s)).unwrap();
         layout(self.styles, &s);
         if let Some(i) = edge {
             let (right, bottom) = (i == 1, i == 2);

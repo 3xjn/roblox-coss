@@ -57,7 +57,11 @@ for _, mode in { "lightcompact", "darkcompact", "lightwide", "darkwide" } do
 				{ [key] = e(Coss.Dialog, { variant = variant }) }
 			),
 		}))
-		task.wait(0.35)
+		local deadline = os.clock() + 3
+		repeat
+			frame:Wait()
+		until gui:FindFirstChild("Open Dialog", true) or os.clock() >= deadline
+		frame:Wait()
 		click(find(gui, "Open Dialog"))
 		local overlay = assert(gui.Parent:WaitForChild("CossOverlay", 2))
 		local viewport = find(overlay, "Viewport")

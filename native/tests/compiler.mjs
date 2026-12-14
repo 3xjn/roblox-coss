@@ -254,6 +254,8 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     12: [0],
     15: [-28],
     16: [-28],
+    20: [0],
+    21: [-6, 0],
     22: [0, 25],
     23: [0, 48],
   };
@@ -272,6 +274,36 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
         );
         assert.equal(calendar.reset.y, calendar.geometry.height + 8);
         assert.ok(calendar.reset.hot);
+      }
+      if (+number === 20 || +number === 21) {
+        const range = +number === 21;
+        assert.equal(calendar.excluded.afterToday, true);
+        assert.deepEqual(
+          calendar.presets.map((n) => n.text),
+          range
+            ? [
+                "Today",
+                "Yesterday",
+                "Last 7 days",
+                "Last 30 days",
+                "Month to date",
+                "Last month",
+                "Year to date",
+                "Last year",
+              ]
+            : ["Today", "Yesterday", "Last week", "Last month", "Last year"],
+        );
+        assert.ok(calendar.presets.every((n) => n.hot && n.style.inlineText));
+        const { choices, x, divider } = calendar.panel;
+        assert.equal(x === 0, compact);
+        assert.equal(divider.box[compact ? 3 : 2], 1);
+        assert.equal(choices[2][0].days, range ? -6 : -7);
+        assert.equal(choices.at(-1)[0].months, -12);
+        if (range)
+          assert.deepEqual(
+            choices[5].map((n) => n.edge),
+            ["startOfMonth", "endOfMonth"],
+          );
       }
       assert.equal(calendar.geometry.outside, +number < 22);
       assert.equal(

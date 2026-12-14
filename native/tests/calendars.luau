@@ -51,7 +51,7 @@ local function tap(n)
 	task.wait(0.055)
 	clicks += 1
 end
-assert(#demos == 13)
+assert(#demos == 15)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -61,17 +61,17 @@ for _, viewport in { 1024, 390, 700 } do
 				continue
 			end
 			root:render(e(Coss.Provider, { dark = dark, viewport = viewport }, {
-				Host = e(
-					"Frame",
-					{ Position = UDim2.fromOffset(210, 96), Size = UDim2.fromOffset(900, 500), BackgroundTransparency = 1 },
-					{
-						[id .. viewport .. tostring(dark)] = e(
-							today.Provider,
-							{ value = DateTime.fromUniversalTime(2026, 12, 14) },
-							{ e(pair[2]) }
-						),
-					}
-				),
+				Host = e("Frame", {
+					Position = UDim2.fromOffset(210, if no == 21 then 60 else 96),
+					Size = UDim2.fromOffset(900, 500),
+					BackgroundTransparency = 1,
+				}, {
+					[id .. viewport .. tostring(dark)] = e(
+						today.Provider,
+						{ value = DateTime.fromUniversalTime(2026, 12, 14) },
+						{ e(pair[2]) }
+					),
+				}),
 			}))
 			task.wait(0.19)
 			local host = gui:WaitForChild("Host", 3)
@@ -92,7 +92,10 @@ for _, viewport in { 1024, 390, 700 } do
 			end
 			assert(title.Text == "December 2026", id .. " caption " .. title.Text)
 			local function day(d)
-				return assert(month:FindFirstChild("Cell" .. (d + 2), true), id .. " " .. viewport .. " missing day " .. d)
+				return assert(
+					month:FindFirstChild("Cell" .. (d + 2), true),
+					id .. " " .. viewport .. " missing day " .. d
+				)
 			end
 			local function marked(d)
 				return day(d).BackgroundTransparency < 0.01
@@ -101,7 +104,47 @@ for _, viewport in { 1024, 390, 700 } do
 			if no == 1 and viewport == 1024 and dark then
 				benchmark(month)
 			end
-			if no == 7 then
+			if no == 20 or no == 21 then
+				local range = no == 21
+				local first = find(host, "Preset0")
+				assert(first.TextXAlignment == Enum.TextXAlignment.Left, id .. " preset alignment")
+				if viewport < 640 then
+					assert(
+						first.AbsolutePosition.Y >= day(28).AbsolutePosition.Y + day(28).AbsoluteSize.Y,
+						id .. " below grid"
+					)
+				else
+					assert(
+						first.AbsolutePosition.X + first.AbsoluteSize.X <= day(1).AbsolutePosition.X,
+						id .. " beside grid"
+					)
+				end
+				assert(not day(15).Interactable and day(14).Interactable, id .. " future limit")
+				assert(marked(14) and marked(8) == range, id .. " initial")
+				local function preset(i)
+					tap(find(host, "Preset" .. i))
+				end
+				preset(1)
+				assert(marked(13) and not marked(14), id .. " yesterday")
+				tap(day(13))
+				assert(marked(13), id .. " guarded clear")
+				preset(2)
+				assert(marked(if range then 8 else 7), id .. " week")
+				if range then
+					preset(3)
+					assert(marked(14) and day(1).BackgroundTransparency < 1, id .. " 30 days")
+					preset(4)
+					assert(marked(1) and marked(14), id .. " month to date")
+					preset(6)
+					assert(marked(14) and day(1).BackgroundTransparency < 1, id .. " year to date")
+				end
+				preset(if range then 5 else 3)
+				assert(title.Text == "November 2026", id .. " last month")
+				preset(if range then 7 else 4)
+				assert(title.Text == "December 2025", id .. " last year")
+				preset(0)
+				assert(title.Text == "December 2026" and marked(14), id .. " today")
+			elseif no == 7 then
 				assert(
 					not day(14).Interactable and not day(19).Interactable and not day(29).Interactable,
 					id .. " exclusions"
@@ -150,6 +193,28 @@ for _, viewport in { 1024, 390, 700 } do
 			assert(title.Text == "December 2026")
 			checks += 1
 		end
+	end
+end
+-- Match the browser's March 31 -> February 29 behavior at a leap boundary.
+for _, pair in demos do
+	local single = pair[1] == "p-calendar-20"
+	if single or pair[1] == "p-calendar-21" then
+		root:render(e(Coss.Provider, { dark = true, viewport = 1024 }, {
+			Leap = e(
+				"Frame",
+				{ Position = UDim2.fromOffset(210, 96), Size = UDim2.fromOffset(900, 500), BackgroundTransparency = 1 },
+				{
+					[pair[1]] = e(today.Provider, { value = DateTime.fromUniversalTime(2024, 3, 31) }, { e(pair[2]) }),
+				}
+			),
+		}))
+		task.wait(0.25)
+		local host = gui:WaitForChild("Leap", 3)
+		tap(find(host, if single then "Preset3" else "Preset5"))
+		assert(find(host, "Heading").Text == "February 2024")
+		local last = find(host, "Cell33")
+		assert(last.Text == "29" and last.BackgroundTransparency < 0.01, pair[1] .. " leap day")
+		assert((find(host, "Cell5").BackgroundTransparency < 0.01) == not single)
 	end
 end
 root:unmount()

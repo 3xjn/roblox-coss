@@ -20,14 +20,29 @@ type Marker = {
   color: number[];
   strike: boolean;
 };
+type DateExpr = {
+  months: number;
+  days: number;
+  edge?: "startOfMonth" | "endOfMonth" | "startOfYear" | "endOfYear";
+};
 export interface CalendarPlan {
+  panel?: {
+    width: number;
+    height: number;
+    x: number;
+    y: number;
+    divider: { box: number[]; color: number[] };
+    choices: DateExpr[][];
+  };
   geometry: Layout;
   medium?: Layout;
   mode: "single" | "multiple" | "range";
   initial: number[];
   startOffset?: number;
   selectsToday?: boolean;
-  excluded?: { weekdays: number[]; intervals: number[][] };
+  excluded?:
+    | { afterToday: true }
+    | { afterToday?: false; weekdays: number[]; intervals: number[][] };
   decorations: Marker[];
 }
 type Arrow = { button: Rule; icon: Rule };
@@ -41,6 +56,24 @@ function firstDay(month: number) {
   return (
     DateTime.fromUniversalTime(math.floor(month / 12), (month % 12) + 1, 1)
       .UnixTimestamp / seconds
+  );
+}
+function monthOf(day: number) {
+  const date = DateTime.fromUnixTimestamp(day * seconds).ToUniversalTime();
+  return date.Year * 12 + date.Month - 1;
+}
+function resolveDate(today: number, expr: DateExpr) {
+  const current = monthOf(today);
+  const target = current + expr.months;
+  const year = target - (target % 12);
+  if (expr.edge === "startOfYear") return firstDay(year);
+  if (expr.edge === "endOfYear") return firstDay(year + 12) - 1;
+  if (expr.edge === "startOfMonth") return firstDay(target);
+  if (expr.edge === "endOfMonth") return firstDay(target + 1) - 1;
+  if (expr.months === 0) return today + expr.days;
+  return math.min(
+    firstDay(target) + today - firstDay(current),
+    firstDay(target + 1) - 1,
   );
 }
 function weekday(day: number) {
@@ -58,6 +91,7 @@ function weekNumber(day: number, year: number) {
 }
 function blocked(plan: CalendarPlan, today: number, day: number) {
   const rule = plan.excluded;
+  if (rule?.afterToday) return day > today;
   return (
     rule !== undefined &&
     (day <= today ||
@@ -79,7 +113,7 @@ function choose(
   if (from === date && to === date) return [];
   if (date === from || date === to) return [date, date];
   const following = date < from ? [date, to ?? from] : [from, date];
-  if (plan.excluded) {
+  if (plan.excluded && !plan.excluded.afterToday) {
     for (let i = following[0]; i <= following[1]; i++)
       if (blocked(plan, today, i)) return [date];
   }
@@ -148,13 +182,26 @@ function ArrowButton({
     </textbutton>
   );
 }
-function ResetButton({ s, go }: { s: Rule; go: () => void }) {
+function ResetButton({
+  s,
+  go,
+  name = "Reset",
+}: {
+  s: Rule;
+  go: () => void;
+  name?: string;
+}) {
   const { over, change } = useHover();
   return (
     <textbutton
-      key="Reset"
+      key={name}
       {...colors(s, over)}
       {...label(s, over)}
+      TextXAlignment={
+        s.leading !== undefined
+          ? Enum.TextXAlignment.Left
+          : Enum.TextXAlignment.Center
+      }
       AutoButtonColor={false}
       Position={s.pos}
       Size={s.size}
@@ -240,6 +287,7 @@ export function DateGrid({
   title,
   arrows,
   reset,
+  presets,
   week,
 }: {
   onSelect?: (d: DateTime) => void;
@@ -250,6 +298,7 @@ export function DateGrid({
   title: Rule;
   arrows: Arrow[];
   reset?: Rule;
+  presets?: Rule[];
   week?: Rule;
 }) {
   const below = React.useContext(BelowMd);
@@ -261,10 +310,8 @@ export function DateGrid({
       DateTime.fromUniversalTime(d.Year, d.Month, d.Day).UnixTimestamp / seconds
     );
   }, [fixed]);
-  function monthOf(day: number) {
-    const date = DateTime.fromUnixTimestamp(day * seconds).ToUniversalTime();
-    return date.Year * 12 + date.Month - 1;
-  }
+  const panel = plan.panel;
+  const [lineX, lineY, lineW, lineH] = panel?.divider.box ?? [];
   const [month, navigate] = React.useState(() =>
     monthOf(today + (plan.startOffset ?? 0)),
   );
@@ -274,10 +321,13 @@ export function DateGrid({
   const pick = React.useCallback(
     (day: number) => {
       if (blocked(plan, today, day)) return;
-      update((old) => choose(plan, today, old, day));
+      update((old) => {
+        const picked = choose(plan, today, old, day);
+        return panel && picked.isEmpty() ? old : picked;
+      });
       onSelect?.(DateTime.fromUnixTimestamp(day * seconds));
     },
-    [plan, today, onSelect],
+    [plan, today, onSelect, panel],
   );
   const count = g.origins.size();
   return (
@@ -285,11 +335,38 @@ export function DateGrid({
       key="Calendar"
       LayoutOrder={order}
       Size={UDim2.fromOffset(
-        g.width,
-        reset ? reset.pos.Y.Offset + reset.size.Y.Offset : g.height,
+        panel?.width ?? g.width,
+        panel?.height ??
+          (reset ? reset.pos.Y.Offset + reset.size.Y.Offset : g.height),
       )}
       BackgroundTransparency={1}
     >
+      {panel && (
+        <frame
+          key="Divider"
+          {...rgba(panel.divider.color)}
+          Position={UDim2.fromOffset(lineX, lineY)}
+          Size={UDim2.fromOffset(lineW, lineH)}
+        />
+      )}
+      {panel &&
+        presets?.map((s, i) => (
+          <ResetButton
+            key={"Preset" + i}
+            name={"Preset" + i}
+            s={s}
+            go={() => {
+              const dates = panel.choices[i].map((expr) =>
+                resolveDate(today, expr),
+              );
+              navigate(monthOf(dates[dates.size() - 1]));
+              update(dates);
+              onSelect?.(
+                DateTime.fromUnixTimestamp(dates[dates.size() - 1] * seconds),
+              );
+            }}
+          />
+        ))}
       {reset && (
         <ResetButton
           s={reset}
@@ -302,13 +379,27 @@ export function DateGrid({
       <ArrowButton
         name="Previous"
         arrow={arrows[0]}
-        position={g.arrows?.[0]}
+        position={
+          panel
+            ? [
+                panel.x + arrows[0].button.pos.X.Offset,
+                panel.y + arrows[0].button.pos.Y.Offset,
+              ]
+            : g.arrows?.[0]
+        }
         go={() => navigate(month - count)}
       />
       <ArrowButton
         name="Next"
         arrow={arrows[1]}
-        position={g.arrows?.[1]}
+        position={
+          panel
+            ? [
+                panel.x + arrows[1].button.pos.X.Offset,
+                panel.y + arrows[1].button.pos.Y.Offset,
+              ]
+            : g.arrows?.[1]
+        }
         go={() => navigate(month + count)}
       />
       {g.origins.map(([x, y], m) => {
@@ -374,7 +465,10 @@ export function DateGrid({
         return (
           <frame
             key={"Month" + (m + 1)}
-            Position={UDim2.fromOffset(x, y)}
+            Position={UDim2.fromOffset(
+              x + (panel?.x ?? 0),
+              y + (panel?.y ?? 0),
+            )}
             Size={UDim2.fromOffset(
               g.dx * (week ? 8 : 7),
               g.first[1] + 6 * g.dy,

@@ -333,15 +333,17 @@ try {
       await fonts(),
       css +
         grid +
-        (actions
-          ? "main>div{padding:4px 12px;display:flex;flex-direction:column;align-items:flex-start}"
-          : content || sliders || gauges
-            ? "main>div{padding:20px}"
-            : binary
-              ? "main>div>:first-child{vertical-align:top}"
-              : fields
-                ? "main>div{padding:4px 12px}"
-                : ""),
+        (calendars
+          ? "main>div{display:flex;flex-direction:column;align-items:flex-start}"
+          : actions
+            ? "main>div{padding:4px 12px;display:flex;flex-direction:column;align-items:flex-start}"
+            : content || sliders || gauges
+              ? "main>div{padding:20px}"
+              : binary
+                ? "main>div>:first-child{vertical-align:top}"
+                : fields
+                  ? "main>div{padding:4px 12px}"
+                  : ""),
     ),
   );
   await page.mouse.move(1, 750);

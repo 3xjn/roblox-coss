@@ -13,7 +13,107 @@ function relative(n, root) {
   n.w = [0, w];
   return n;
 }
+// Compile the civil-date expressions used by preset handlers. Keep month
+// and year boundaries relative to the player's day, including leap years.
+function dateExpr(expr) {
+  let months = 0,
+    days = 0,
+    edge;
+  const boundary = expr.match(
+    /^(startOfMonth|endOfMonth|startOfYear|endOfYear)\((.*)\)$/,
+  );
+  if (boundary) [, edge, expr] = boundary;
+  if (expr !== "today") {
+    const match = expr.match(/^sub(Days|Months|Years)\(today, (\d+)\)$/);
+    if (!match) throw Error("Unsupported date expression " + expr);
+    if (match[1] === "Days") days = -Number(match[2]);
+    else months = -Number(match[2]) * (match[1] === "Years" ? 12 : 1);
+  }
+  return { months, days, edge };
+}
+async function capturePresets(page, source, inspect) {
+  const actions = [
+    ...source.matchAll(
+      /setDate\((\w+|\{[^}]+\})\);\s+setMonth\((\w+)(\.to)?\);/g,
+    ),
+  ];
+  const root = page.locator("main > div");
+  const buttons = root.locator(":scope > div:first-child button");
+  if (!actions.length || actions.length !== (await buttons.count()))
+    throw Error("Unexpected preset actions");
+  const frame = await root.evaluate(inspect);
+  const grid = relative(
+    await page.locator("[data-slot=calendar]").evaluate(inspect),
+    frame,
+  );
+  const divider = await root.evaluate((n) => {
+    for (const panel of [
+      n.firstElementChild,
+      n.firstElementChild.firstElementChild,
+    ]) {
+      const s = getComputedStyle(panel),
+        b = panel.getBoundingClientRect(),
+        r = n.getBoundingClientRect();
+      const top = parseFloat(s.borderTopWidth),
+        right = parseFloat(s.borderRightWidth);
+      if (!top && !right) continue;
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.fillStyle = top ? s.borderTopColor : s.borderRightColor;
+      ctx.fillRect(0, 0, 1, 1);
+      return {
+        box: [
+          b.left - r.left + (right ? b.width - right : 0),
+          b.top - r.top,
+          right || b.width,
+          top || b.height,
+        ],
+        color: [...ctx.getImageData(0, 0, 1, 1).data],
+      };
+    }
+  });
+  if (!divider) throw Error("Missing preset divider");
+  const presets = [],
+    choices = [];
+  for (const [i, [, name, month, range]] of actions.entries()) {
+    const inline = name.startsWith("{");
+    const expr =
+      inline || name === "today"
+        ? name
+        : source.split("const " + name + " = ")[1].split(";")[0];
+    const bounds = expr.match(/^\{\s*from: (.+),\s+to: (.+),\s*\}$/);
+    if (
+      inline
+        ? bounds?.[2] !== month || range
+        : name !== month || !!range !== !!bounds
+    )
+      throw Error("Unexpected preset month");
+    choices.push((bounds ? bounds.slice(1) : [expr]).map(dateExpr));
+    const button = buttons.nth(i);
+    const n = relative(await button.evaluate(inspect), frame);
+    n.style.inlineText = ["flow-start", "flex-start", "start"].includes(
+      n.style.justify,
+    );
+    await button.hover();
+    await settle(page);
+    n.hot = await button.evaluate(inspect);
+    presets.push(n);
+  }
+  return {
+    presets,
+    panel: {
+      width: frame.bounds[2],
+      height: frame.bounds[3],
+      x: grid.x[1],
+      y: grid.y,
+      divider,
+      choices,
+    },
+  };
+}
+
 function disabledRules(source) {
+  if (source.includes("disabled={[{ after: today }]}"))
+    return { afterToday: true };
   if (!source.includes("disabled=")) return;
   if (
     !source.includes("excludeDisabled") ||
@@ -52,9 +152,11 @@ async function defaults(page, source) {
       if (selected) dates.add(i);
       const blocked =
         !!excluded &&
-        (i <= 0 ||
-          excluded.weekdays.includes(new Date(day).getUTCDay()) ||
-          excluded.intervals.some(([a, b]) => i >= a && i <= b));
+        (excluded.afterToday
+          ? i > 0
+          : i <= 0 ||
+            excluded.weekdays.includes(new Date(day).getUTCDay()) ||
+            excluded.intervals.some(([a, b]) => i >= a && i <= b));
       if (disabled !== blocked) throw Error("Unexpected disabled day " + day);
     }
   }
@@ -241,7 +343,7 @@ export async function captureCalendars(
   attachIcons,
 ) {
   const ids = Object.keys(inventory.examples).filter((id) =>
-    /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|22|23)$/.test(id),
+    /^p-calendar-(1|2|3|7|8|9|10|11|12|15|16|20|21|22|23)$/.test(id),
   );
   const { code, css } = await browserBundle(
     ids,
@@ -280,7 +382,10 @@ export async function captureCalendars(
           );
           const spec = await defaults(page, source);
           let reset, startOffset, selectsToday;
-          if (source.includes("month={month}")) {
+          const presets = spec.excluded?.afterToday
+            ? await capturePresets(page, source, inspect)
+            : undefined;
+          if (!presets && source.includes("month={month}")) {
             const button = page.locator("main > div > button");
             const root = await page.locator("main > div").evaluate(inspect);
             reset = relative(await button.evaluate(inspect), root);
@@ -305,6 +410,7 @@ export async function captureCalendars(
             startOffset,
             selectsToday,
             ...spec,
+            ...presets,
             ...(await measure(page, id, inspect, attachIcons)),
           });
           if (source.includes("md:") && width === 1024) {

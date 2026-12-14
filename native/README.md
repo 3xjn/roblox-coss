@@ -35,7 +35,9 @@ one compiled host. The separate public `useToasts` API remains available.
 
 ## Calendars
 
-The Calendars section compiles upstream examples 1–3, 7–12, 15–16 and 22–23.
+The Calendars section compiles upstream examples 1–3, 7–12, 15–16 and 20–23.
+The preset panels compile their responsive geometry, button states and relative
+date expressions. Month and year offsets clamp to the last valid civil day.
 The reset buttons use the upstream month offset and selection behavior.
 “Current month” preserves the selected date while “Today” replaces it.
 Chromium navigates the original DayPicker to collect the initial selection,

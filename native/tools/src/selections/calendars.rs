@@ -30,9 +30,18 @@ impl Sheet {
                 .get("reset")
                 .map(|n| format!("reset={{p[{}][0]}}", self.slot(&[n], &[&n["hot"]])))
                 .unwrap_or_default();
+            let presets = group["presets"]
+                .as_array()
+                .map(|entries| {
+                    let buttons: Vec<_> = entries.iter().collect();
+                    let hot: Vec<_> = buttons.iter().map(|n| &n["hot"]).collect();
+                    format!("presets={{p[{}]}}", self.slot(&buttons, &hot))
+                })
+                .unwrap_or_default();
             let mut plan = serde_json::Map::new();
             for name in [
                 "geometry",
+                "panel",
                 "medium",
                 "mode",
                 "initial",
@@ -49,7 +58,7 @@ impl Sheet {
                 Value::Array(samples.iter().map(|s| s["decoration"].clone()).collect()),
             );
             plans.insert(id.clone(), Value::Object(plan));
-            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week} {reset}/>;}}",nav.join(",")).unwrap();
+            writeln!(self.jsx,"export function {label}({{order,onSelect}}:{{order?:number;onSelect?:(d:DateTime)=>void}}){{const mode=React.useContext(Context).mode;const p=tables[mode]();return <DateGrid onSelect={{onSelect}} order={{order}} plan={{plans[mode][{id:?}]}} days={{p[{cells}]}} weekdays={{p[{weekdays}]}} title={{p[{title}][0]}} arrows={{[{}]}} {week} {reset} {presets}/>;}}",nav.join(",")).unwrap();
             list.push(format!("[{id:?},{label}]"));
         }
         writeln!(self.jsx,"export const calendarExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();

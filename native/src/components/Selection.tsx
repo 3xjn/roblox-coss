@@ -46,6 +46,9 @@ export interface Rule {
   focusIndex?: number;
   mark?: "Mixed" | "Check";
   min?: number;
+  medium?: boolean;
+  rotation?: number;
+  pressFade?: number;
   leading?: number;
   press?: { x: number; width: number; duration: number; delay: number };
   wraps?: [number, number, string][];
@@ -569,6 +572,7 @@ export function Region({
     ...colors(s, hot),
     Size: s.size,
     Position: s.pos,
+    Rotation: s.rotation ?? 0,
     LayoutOrder: order ?? 0,
   };
   if (s.text !== "")

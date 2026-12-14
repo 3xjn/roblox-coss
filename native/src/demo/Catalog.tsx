@@ -13,6 +13,11 @@ import {
   sliderExamples,
   Meter1 as Meter,
   gaugeExamples,
+  contentExamples,
+  Alert1 as Alert,
+  Frame1 as Frame,
+  Empty1 as Empty,
+  Kbd1 as Kbd,
   RadioGroup1 as RadioGroup,
   radioExamples,
   accordionExamples,
@@ -36,6 +41,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Checks: checkExamples,
   Sliders: sliderExamples,
   Meters: gaugeExamples,
+  Content: contentExamples,
   Tabs: tabExamples,
   Fields: fieldExamples,
   Accordion: accordionExamples,
@@ -51,6 +57,7 @@ const exampleSections = [
   "Checks",
   "Sliders",
   "Meters",
+  "Content",
 ];
 const options = ["Next.js", "Vite", "Astro"];
 const places = [
@@ -376,13 +383,7 @@ function examples(page: string, report: Report): Example[][] {
     case "Display":
       return [
         [
-          [
-            "Alert",
-            <C.Alert
-              title="Heads up!"
-              description="Describe what can be done about it here."
-            />,
-          ],
+          ["Alert", <Alert />],
           ["Avatar", <C.Avatar initials="AV" />],
           [
             "Card",
@@ -411,58 +412,11 @@ function examples(page: string, report: Report): Example[][] {
               />
             </C.Card>,
           ],
-          [
-            "Frame",
-            <C.Frame
-              header="Section header"
-              description="Brief description about the section"
-              footer="Footer"
-            >
-              <Copy text="Section title" />
-              <Copy order={1} text="Section description" muted />
-            </C.Frame>,
-          ],
+          ["Frame", <Frame />],
         ],
         [
-          [
-            "Empty",
-            <C.Empty
-              title="No upcoming meetings"
-              description="Create a meeting to get started."
-            >
-              <Row>
-                <C.Button
-                  text="Create meeting"
-                  onClick={action("Create meeting").run}
-                />
-                <C.Button
-                  text="View docs"
-                  order={1}
-                  variant="outline"
-                  onClick={action("View docs").run}
-                />
-              </Row>
-            </C.Empty>,
-          ],
-          [
-            "Kbd",
-            <Stack gap={10}>
-              <Copy text="Single keys:" muted />
-              <Row order={1} height={20}>
-                {["K", "⌘", "Ctrl", "⇧"].map((v, i) => (
-                  <C.Kbd text={v} order={i} key={v} />
-                ))}
-              </Row>
-              <Copy order={2} text="Key combinations:" muted />
-              <Row gap={4} order={3} height={20}>
-                {["⌘", "K", "⌘", "Shift", "P", "Ctrl", "Alt", "Delete"].map(
-                  (v, i) => (
-                    <C.Kbd text={v} order={i} key={tostring(i)} />
-                  ),
-                )}
-              </Row>
-            </Stack>,
-          ],
+          ["Empty", <Empty />],
+          ["Kbd", <Kbd />],
           ["Meter", <Meter />],
           [
             "Skeleton",
@@ -667,7 +621,6 @@ export function Catalog({
     Meter: 256,
     ScrollArea: 256,
     SegmentedControl: 142,
-    Empty: 288,
     ContextMenu: 384,
     Skeleton: 368,
     Toolbar: 429,
@@ -675,7 +628,6 @@ export function Catalog({
     Pagination: 322,
     Collapsible: 156,
     Breadcrumb: 332,
-    Kbd: 254,
   };
   const top = page === "Examples" ? 182 : 132;
   return (

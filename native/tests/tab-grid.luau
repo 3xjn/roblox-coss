@@ -14,8 +14,9 @@ gui.Parent = game.Players.LocalPlayer.PlayerGui
 local root = require(vendor.ReactRoblox).createRoot(gui)
 local items = {}
 local selections = require(r.Coss.generated.selections)
-local examples = if gauges
-	then selections.gaugeExamples
+local examples = if content
+	then selections.contentExamples
+	elseif gauges then selections.gaugeExamples
 	elseif sliders then selections.sliderExamples
 	elseif checks then selections.checkExamples
 	elseif radios then selections.radioExamples
@@ -30,10 +31,12 @@ for _, pair in examples do
 end
 for i, cell in cells do
 	items[cell.key] = e("Frame", {
-		Size = UDim2.fromOffset(w - (if sliders or gauges then 40 elseif fields then 24 else 0), h),
+		Size = UDim2.fromOffset(w - (if sliders or gauges or content then 40 elseif fields then 24 else 0), h),
 		Position = UDim2.fromOffset(
-			left + (if sliders or gauges then 20 elseif fields then 12 else 0) + ((i - 1) % columns) * w,
-			top + (if sliders or gauges then 20 elseif fields then 4 else 0) + math.floor((i - 1) / columns) * h
+			left + (if sliders or gauges or content then 20 elseif fields then 12 else 0) + ((i - 1) % columns) * w,
+			top
+				+ (if sliders or gauges or content then 20 elseif fields then 4 else 0)
+				+ math.floor((i - 1) / columns) * h
 		),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -99,7 +102,9 @@ if cells[1].path then
 	end
 end
 for name in items do
-	if gauges then
+	if content then
+		assert(canvas[name]:FindFirstChild("Content", true), name)
+	elseif gauges then
 		assert(canvas[name]:FindFirstChild("Indicator", true), name)
 	elseif sliders then
 		assert(canvas[name]:FindFirstChild("Track1", true), name)

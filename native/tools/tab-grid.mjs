@@ -6,6 +6,9 @@ import { source } from "./registry.mjs";
 const mode = process.argv[2] ?? "darkwide";
 if (!/^(dark|light)(wide|compact)$/.test(mode))
   throw Error("Expected darkwide, darkcompact, lightwide or lightcompact");
+const content = ["alerts", "frames", "content"].includes(process.argv[3])
+  ? JSON.parse(readFileSync("dist/content.json"))[mode]
+  : undefined;
 const gauges = process.argv[3] === "gauges";
 const sliders = ["sliders", "slider-extra"].includes(process.argv[3]);
 const checks =
@@ -19,7 +22,8 @@ const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
 const fields = process.argv[3] === "fields";
 const names = Object.keys(
-  checks ??
+  content ??
+    checks ??
     (radios
       ? JSON.parse(readFileSync("dist/radios.json"))[mode]
       : binary
@@ -29,21 +33,28 @@ const names = Object.keys(
           : source().examples),
 )
   .filter((n) =>
-    gauges
-      ? /^p-(meter|progress)-\d+$/.test(n)
-      : sliders
-        ? /^p-slider-\d+$/.test(n) &&
-          Number(n.split("-").at(-1)) <= 16 === (process.argv[3] === "sliders")
-        : checks ||
-          radios ||
-          binary ||
-          fields ||
-          (groups
-            ? /^p-toggle-group-\d+$/
-            : accordion
-              ? /^p-accordion-\d+$/
-              : /^p-tabs-\d+$/
-          ).test(n),
+    content
+      ? process.argv[3] === "alerts"
+        ? n.startsWith("p-alert-")
+        : process.argv[3] === "frames"
+          ? n.startsWith("p-frame-")
+          : !/^p-(frame|alert)-/.test(n)
+      : gauges
+        ? /^p-(meter|progress)-\d+$/.test(n)
+        : sliders
+          ? /^p-slider-\d+$/.test(n) &&
+            Number(n.split("-").at(-1)) <= 16 ===
+              (process.argv[3] === "sliders")
+          : checks ||
+            radios ||
+            binary ||
+            fields ||
+            (groups
+              ? /^p-toggle-group-\d+$/
+              : accordion
+                ? /^p-accordion-\d+$/
+                : /^p-tabs-\d+$/
+            ).test(n),
   )
   .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 const captures = replay
@@ -80,6 +91,9 @@ const cells = checks
 const ids = cells.map((c) => c.key);
 // Width, height, columns and output directory for each Studio capture.
 const grids = {
+  alerts: [320, 180, 4, "alert-grid"],
+  frames: [400, 310, 3, "frame-grid"],
+  content: [400, 400, 3, "content-grid"],
   gauges: [320, 96, 3, "gauge-grid"],
   sliders: [310, 122, 4, "slider-grid"],
   "slider-extra": [310, 290, 4, "slider-extra-grid"],
@@ -103,7 +117,7 @@ const out = "dist/" + folder + "/" + mode;
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 console.log(
   execFileSync(
@@ -142,7 +156,7 @@ try {
       await fonts(),
       css +
         grid +
-        (sliders || gauges
+        (content || sliders || gauges
           ? "main>div{padding:20px}"
           : binary
             ? "main>div>:first-child{vertical-align:top}"
@@ -157,7 +171,7 @@ try {
     ([n, selector]) => document.querySelectorAll(selector).length === n,
     [
       ids.length,
-      checks || sliders || gauges
+      content || checks || sliders || gauges
         ? "main>div"
         : radios
           ? "main [role=radiogroup]"

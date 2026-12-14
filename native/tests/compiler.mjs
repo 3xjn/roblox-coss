@@ -6,6 +6,63 @@ import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { revision } from "../tools/registry.mjs";
 
+test("responsive content retains upstream line breaks, icons, and viewport-specific actions", () => {
+  const data = JSON.parse(readFileSync("dist/content.json"));
+  const ids = Object.keys(
+    JSON.parse(readFileSync("dist/registry.json")).examples,
+  ).filter(
+    (n) =>
+      /^p-(alert|empty|kbd|separator)-\d+$/.test(n) ||
+      /^p-frame-[134]$/.test(n),
+  );
+  const jsx = readFileSync("src/components/generated/selections.tsx", "utf8");
+  assert.equal(ids.length, 13);
+  assert.equal(Object.keys(data).length, 4);
+  for (const [mode, groups] of Object.entries(data)) {
+    assert.deepEqual(Object.keys(groups), ids);
+    const compact = mode.endsWith("compact");
+    for (const [id, layouts] of Object.entries(groups)) {
+      assert.ok(jsx.includes('["' + id + '",'));
+      for (const medium of [false, true]) {
+        const subset = layouts.filter((x) => !!x.style.medium === medium);
+        if (!subset.length) {
+          assert.ok(medium);
+          continue;
+        }
+        assert.equal(subset[0].style.minContainer, 180);
+        for (let i = 1; i < subset.length; i++)
+          assert.ok(
+            subset[i].style.minContainer > subset[i - 1].style.minContainer,
+          );
+      }
+    }
+    const action = groups["p-alert-3"],
+      large = action.at(-1),
+      icon = large.children[0];
+    assert.deepEqual(
+      [icon.runs[0][1], icon.runs.at(-1)[1]],
+      [2, 17],
+      "preserve SVG viewBox",
+    );
+    assert.ok(action[0].children[2].text.includes("\n"));
+    assert.ok(!large.children[2].text.includes("\n"));
+    assert.equal(large.children[3].y, compact ? 65 : 22);
+    assert.equal(
+      large.children[3].children[0].actionPaint.press.style.opacity,
+      compact ? 0.72 : 1,
+    );
+    const empty = groups["p-empty-1"];
+    if (!compact)
+      assert.equal(
+        empty.filter((n) => !n.style.medium).at(-1).style.height -
+          empty.at(-1).style.height,
+        64,
+      );
+    const separator = groups["p-separator-1"].at(-1);
+    assert.deepEqual(separator.w, [0, 288]);
+  }
+});
+
 test("meter and progress layouts preserve the browser range, labels and transition", () => {
   const groups = JSON.parse(readFileSync("dist/gauges.json"));
   const ids = Object.keys(

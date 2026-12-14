@@ -1,0 +1,280 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { browserBundle, documentHTML } from "./browser.mjs";
+import { geometry, settle } from "./tabs.mjs";
+
+// Discover runs of container widths with identical line breaks and intrinsic
+// sizing. Layout inside each run can then be expressed as UDim scale + offset.
+function intervals(root) {
+  const main = root.parentElement;
+  const nodes = [root, ...root.querySelectorAll("*:not(svg *)")];
+  const leaves = nodes.filter(
+    (n) =>
+      !n.children.length &&
+      n.firstChild?.nodeType === 3 &&
+      n.textContent.trim(),
+  );
+  for (const leaf of leaves) leaf.dataset.measureLines = "";
+  const memo = new Map();
+  function key(w) {
+    if (memo.has(w)) return memo.get(w);
+    main.style.width = w + "px";
+    const widths = nodes.map((n) => n.getBoundingClientRect().width);
+    const lines = leaves.map((el) => {
+      const range = document.createRange(),
+        breaks = [];
+      let previous;
+      for (const word of el.textContent.matchAll(/\S+/g)) {
+        range.setStart(el.firstChild, word.index);
+        range.setEnd(el.firstChild, word.index + word[0].length);
+        const y = range.getBoundingClientRect().y;
+        if (previous !== y) breaks.push(word.index);
+        previous = y;
+      }
+      return breaks;
+    });
+    main.style.width = w + 1 + "px";
+    const signature = JSON.stringify([
+      lines,
+      nodes.map((n, i) => {
+        const delta = n.getBoundingClientRect().width - widths[i];
+        return Math.abs(delta) < 0.001 ? Math.round(widths[i] * 64) : "fluid";
+      }),
+    ]);
+    memo.set(w, signature);
+    return signature;
+  }
+  const starts = [180];
+  function split(a, b) {
+    if (key(a) === key(b)) return;
+    if (b === a + 1) {
+      starts.push(b);
+      return;
+    }
+    const m = Math.floor((a + b) / 2);
+    split(a, m);
+    split(m, b);
+  }
+  split(180, 1536);
+  main.style.width = "";
+  return starts.map((a, i) => [a, (starts[i + 1] ?? 1537) - 1]);
+}
+function flatten(n) {
+  return [n, ...n.children.flatMap(flatten)];
+}
+function prepare(n) {
+  const s = n.style;
+  if (
+    n.text &&
+    ["left", "start"].includes(s.textAlign) &&
+    s.justify !== "center"
+  )
+    s.inlineText = true;
+  // Rotation changes the axis-aligned DOM bounds. Recover the pre-rotation
+  // rectangle about its transformed center for Roblox's center pivot.
+  if (s.rotation) {
+    const a = (Math.abs(s.rotation) * Math.PI) / 180,
+      c = Math.cos(a),
+      t = Math.sin(a);
+    const [x, y, w, h] = n.bounds;
+    s.width = (w * c - h * t) / (c * c - t * t);
+    s.height = (h * c - w * t) / (c * c - t * t);
+    n.bounds = [
+      x + (w - s.width) / 2,
+      y + (h - s.height) / 2,
+      s.width,
+      s.height,
+    ];
+    s.nativeRotation = s.rotation;
+  }
+  n.children.forEach(prepare);
+  return n;
+}
+export async function captureContent(
+  browser,
+  faces,
+  inventory,
+  inspect,
+  attachIcons,
+) {
+  const ids = Object.keys(inventory.examples).filter(
+    (id) =>
+      /^p-(alert|kbd|empty|separator)-\d+$/.test(id) ||
+      /^p-frame-[134]$/.test(id),
+  );
+  const { code, css } = await browserBundle(
+    ids,
+    'import {flushSync} from "react-dom";const root=createRoot(document.querySelector("main"));window.show=id=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={id}/>))}',
+  );
+  const result = {};
+  async function mode(theme, width) {
+    const groups = (result[theme + (width === 390 ? "compact" : "wide")] = {});
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    try {
+      await page.setContent(
+        documentHTML(theme, faces, css + "main{width:344px}"),
+      );
+      await page.addScriptTag({ content: code });
+      const main = page.locator("main"),
+        root = page.locator("main>:first-child");
+      const resize = (w) =>
+        main.evaluate((n, w) => (n.style.width = w ? w + "px" : ""), w);
+      const read = async (w) => {
+        await resize(w);
+        return prepare(await root.evaluate(inspect));
+      };
+      for (const id of ids)
+        try {
+          await page.mouse.move(2, 750);
+          await page.evaluate(async (id) => {
+            window.show(id);
+            await document.fonts.ready;
+          }, id);
+          await settle(page);
+          const buttons = [];
+          for (const b of await main.locator("button").all()) {
+            await b.hover();
+            await settle(page);
+            const hover = await b.evaluate(inspect);
+            await page.mouse.down();
+            await settle(page);
+            const press = await b.evaluate(inspect);
+            await page.mouse.up();
+            for (const prop of ["scale", "sides", "edge", "bg", "text"])
+              if (
+                JSON.stringify(hover.style[prop]) !==
+                JSON.stringify(press.style[prop])
+              )
+                throw Error("Unsupported pressed button " + prop);
+            buttons.push({ hover, press });
+          }
+          await page.mouse.move(2, 750);
+          await settle(page);
+          const icons = await read(344);
+          await attachIcons(root, icons);
+          const masks = flatten(icons)
+            .filter((n) => n.runs)
+            .map((n) => n.runs);
+          const layouts = [];
+          async function capture(md) {
+            for (const [a, b] of await root.evaluate(intervals)) {
+              const view = await read(b),
+                other = await read(a);
+              geometry(view, other, [0, 0, b, 800], [0, 0, a, 800]);
+              view.style.minContainer = a;
+              if (md) view.style.medium = true;
+              let icon = 0,
+                button = 0;
+              for (const n of flatten(view)) {
+                if (n.tag === "svg") n.runs = masks[icon++];
+                if (n.tag === "button") n.actionPaint = buttons[button++];
+              }
+              if (icon !== masks.length || button !== buttons.length)
+                throw Error("Changing structure");
+              if (b - a > 1) {
+                const midpoint = Math.floor((a + b) / 2),
+                  sample = await read(midpoint);
+                function check(n, r, parent) {
+                  const [x, y, w, h] = r.bounds;
+                  const resolve = ([scale, offset]) =>
+                    parent[2] * scale + offset;
+                  if (
+                    n.text !== r.text ||
+                    Math.abs(x - parent[0] - resolve(n.x)) > 1 ||
+                    Math.abs(w - resolve(n.w)) > 1 ||
+                    Math.abs(y - parent[1] - n.y) > 0.1 ||
+                    Math.abs(h - n.style.height) > 0.1
+                  )
+                    throw Error(
+                      "Nonlinear layout " +
+                        [
+                          n.slot,
+                          a,
+                          b,
+                          midpoint,
+                          x,
+                          w,
+                          n.x,
+                          n.w,
+                          n.text,
+                          r.text,
+                        ],
+                    );
+                  n.children.forEach((c, i) =>
+                    check(c, r.children[i], r.bounds),
+                  );
+                }
+                check(view, sample, [0, 0, midpoint, 800]);
+              }
+              layouts.push(view);
+            }
+            await resize(0);
+          }
+          await capture(false);
+          if (width === 1024) {
+            const before = await read(344);
+            await page.setViewportSize({ width: 700, height: 800 });
+            await settle(page);
+            if (JSON.stringify(before) !== JSON.stringify(await read(344)))
+              await capture(true);
+            await page.setViewportSize({ width, height: 800 });
+            await settle(page);
+          }
+          groups[id] = layouts;
+        } catch (e) {
+          throw Error(id + " " + theme + width + " " + e.stack);
+        }
+    } finally {
+      await page.close();
+    }
+  }
+  await Promise.all(
+    ["light", "dark"].flatMap((t) => [390, 1024].map((w) => mode(t, w))),
+  );
+  writeFileSync("dist/content.json", JSON.stringify(result));
+  writeContentProbe(result);
+  return result;
+}
+
+export function writeContentProbe(result) {
+  const cases = [];
+  for (const [mode, groups] of Object.entries(result)) {
+    for (const viewport of mode.endsWith("compact") ? [390] : [1024, 700]) {
+      const targets = {};
+      for (const [name, all] of Object.entries(groups)) {
+        const rows = all.filter((n) => !!n.style.medium === (viewport === 700));
+        if (!rows.length) continue;
+        const checks = (targets[name] = []);
+        for (const [i, n] of rows.entries()) {
+          const start = n.style.minContainer,
+            end = (rows[i + 1]?.style.minContainer ?? 1537) - 1;
+          for (const width of new Set([start, end])) {
+            const text = flatten(n)
+              .map((c) => c.text)
+              .filter(Boolean)
+              .sort()
+              .join("|");
+            const action = n.children.find((c) => c.slot === "alert-action");
+            checks.push({
+              width,
+              height: n.style.height,
+              text,
+              action: action
+                ? [action.x[0] * width + action.x[1], action.y]
+                : undefined,
+            });
+          }
+        }
+      }
+      cases.push({ dark: mode.startsWith("dark"), viewport, groups: targets });
+    }
+  }
+  writeFileSync(
+    "dist/content.luau",
+    readFileSync("tests/content.luau", "utf8").replace(
+      "-- EXPECTED",
+      'local expected=game:GetService("HttpService"):JSONDecode([=[' +
+        JSON.stringify(cases) +
+        "]=])",
+    ),
+  );
+}

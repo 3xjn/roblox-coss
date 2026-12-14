@@ -126,6 +126,20 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         }
         out.push_str("],");
     }
+    if s["medium"] == true {
+        out.push_str("medium:true,");
+    }
+    if let Some(angle) = s.get("nativeRotation") {
+        write!(out, "rotation:{angle},").unwrap();
+    }
+    if let Some(p) = n.get("actionPaint") {
+        write!(
+            out,
+            "pressFade:{},",
+            1. - p["press"]["style"]["opacity"].as_f64().unwrap()
+        )
+        .unwrap();
+    }
     if let Some(min) = s.get("minContainer") {
         write!(out, "min:{min},").unwrap();
     }
@@ -209,6 +223,21 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if n.get("actionPaint").is_some() {
+            let hot: Vec<_> = nodes.iter().map(|n| &n["actionPaint"]["hover"]).collect();
+            let id = self.slot(&nodes, &hot);
+            writeln!(self.jsx, "<DisplayButton s={{p[{id}][i]}}>").unwrap();
+            for j in 0..n["children"].as_array().unwrap().len() {
+                self.node(
+                    nodes.iter().map(|n| &n["children"][j]).collect(),
+                    hot.iter().map(|n| &n["children"][j]).collect(),
+                    &[],
+                    false,
+                );
+            }
+            self.jsx.push_str("</DisplayButton>\n");
+            return;
+        }
         if let Some(spec) = n.get("gauge") {
             let track = self.slot(&[n], &[]);
             let bar = self.slot(&[&n["children"][0]], &[]);
@@ -361,6 +390,27 @@ impl Sheet {
     }
 }
 impl Sheet {
+    fn content(&mut self, groups: &Value) {
+        let mut list = Vec::new();
+        for (id, layouts) in groups.as_object().unwrap() {
+            let name = id.strip_prefix("p-").unwrap();
+            let label = name
+                .split('-')
+                .map(|s| s[..1].to_ascii_uppercase() + &s[1..])
+                .collect::<String>();
+            let root = self.slots.len();
+            writeln!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <Responsive order={{order}} rules={{p[{root}]}} render={{i=>").unwrap();
+            self.node(
+                layouts.as_array().unwrap().iter().collect(),
+                vec![],
+                &[],
+                false,
+            );
+            self.jsx.push_str("}/>;}\n");
+            list.push(format!("[{id:?},{label}]"));
+        }
+        writeln!(self.jsx,"export const contentExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
+    }
     fn gauges(&mut self, groups: &Value) {
         let mut list = Vec::new();
         for (id, g) in groups.as_object().unwrap() {
@@ -508,6 +558,8 @@ impl Sheet {
     }
 }
 pub fn compile() {
+    let content: Value =
+        serde_json::from_str(&fs::read_to_string("dist/content.json").unwrap()).unwrap();
     let gauges: Value =
         serde_json::from_str(&fs::read_to_string("dist/gauges.json").unwrap()).unwrap();
     let sliders: Value =
@@ -526,7 +578,7 @@ pub fn compile() {
         serde_json::from_str(&fs::read_to_string("dist/tabs.json").unwrap()).unwrap();
     let fields: Value =
         serde_json::from_str(&fs::read_to_string("dist/fields.json").unwrap()).unwrap();
-    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
+    let mut imports=String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Responsive,DisplayButton} from '../Responsive';\nimport {Gauge} from '../Gauge';\nimport {RangeScope,RangeButton,RangeTrack,RangeReadout,RangeNumber,RangeBar,RangeSubmit} from '../Range';\nimport {Selection,Region,Target,Indicator,GroupDivider,Submit} from '../Selection';\nimport {FieldScope,Editor,FieldLabel} from '../Editor';\nimport {Disclosure,Flow,Chevron} from '../Disclosure';\nimport {Binary,Hit,Track,Thumb} from '../Binary';\n");
     let mut common = None;
     let mut names = Vec::new();
     for (mode, examples) in modes.as_object().unwrap() {
@@ -589,6 +641,7 @@ pub fn compile() {
         sheet.check_groups(&checks[mode]);
         sheet.sliders(&sliders[mode]);
         sheet.gauges(&gauges[mode]);
+        sheet.content(&content[mode]);
         assert_eq!(common.get_or_insert(sheet.jsx.clone()), &sheet.jsx);
         writeln!(imports, "import {{ {mode} }} from './selection{mode}';").unwrap();
         names.push(mode.as_str());

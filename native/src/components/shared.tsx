@@ -2,6 +2,7 @@ import React from "@rbxts/react";
 import { themes } from "./styles";
 
 // Hosts can suspend animation loops and keyboard shortcuts on retained, hidden pages.
+export const BelowMd = React.createContext(false);
 export const PageActive = React.createContext(true);
 export type Theme = (typeof themes)[keyof typeof themes];
 export const Context = React.createContext<Theme>(themes.darkwide);
@@ -51,12 +52,15 @@ export function Provider({
   children,
 }: React.PropsWithChildren<{ dark?: boolean; viewport?: number }>) {
   const camera = game.GetService("Workspace").CurrentCamera!;
-  const [compact, setCompact] = React.useState(
-    (viewport ?? camera.ViewportSize.X) < 640,
-  );
+  function breakpoint() {
+    const width = viewport ?? camera.ViewportSize.X;
+    return width < 640 ? 0 : width < 768 ? 1 : 2;
+  }
+  const [size, setSize] = React.useState(breakpoint);
+  const compact = size === 0;
   React.useLayoutEffect(() => {
     function resize() {
-      setCompact((viewport ?? camera.ViewportSize.X) < 640);
+      setSize(breakpoint());
     }
     resize();
     const connection = camera
@@ -71,7 +75,11 @@ export function Provider({
     : compact
       ? themes.lightcompact
       : themes.lightwide;
-  return <Context.Provider value={theme}>{children}</Context.Provider>;
+  return (
+    <BelowMd.Provider value={size < 2}>
+      <Context.Provider value={theme}>{children}</Context.Provider>
+    </BelowMd.Provider>
+  );
 }
 
 // Bind paint directly to the native button state. Layout stays on the base style.

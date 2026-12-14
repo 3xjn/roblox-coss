@@ -4,7 +4,6 @@ import {
   Provider,
   Button,
   Badge,
-  Separator,
   ToastStack,
   useToasts,
   SegmentedControl,
@@ -12,9 +11,9 @@ import {
 } from "../components";
 import { Context, full, PageActive } from "../components/shared";
 import { Catalog, groups } from "./Catalog";
-import { Copy, Stack, Row } from "../components/Parts";
 
 import {
+  Separator1 as Separator,
   Progress1 as Progress,
   Slider1 as Slider,
   Accordion1 as Accordion,
@@ -101,31 +100,7 @@ function Gallery({ toggle }: { toggle: () => void }) {
             SortOrder={Enum.SortOrder.LayoutOrder}
             Padding={new UDim(0, 14)}
           />
-          <Stack key="Separator" width={new UDim(0, 288)} order={13} gap={16}>
-            <Stack gap={4}>
-              <Copy text="coss ui" />
-              <Copy
-                order={1}
-                text="Unstyled, accessible primitives for fast product UI and design systems."
-                muted
-                wrap
-              />
-            </Stack>
-            <Separator order={1} />
-            <Row order={2} height={20} gap={16}>
-              {["Blog", "Docs", "Source", "Releases"].map((v, i) => (
-                <textlabel
-                  key={v}
-                  Text={v}
-                  {...t.accordionTrigger.label}
-                  LayoutOrder={i}
-                  BackgroundTransparency={1}
-                  Size={UDim2.fromOffset(0, 20)}
-                  AutomaticSize={Enum.AutomaticSize.X}
-                />
-              ))}
-            </Row>
-          </Stack>
+          <Separator key="Separator" order={13} />
           <Badge key="Badge" text="Badge" />
           <Caption order={1} text="Checkbox" />
           <Checkbox key="Checkbox" order={2} />

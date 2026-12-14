@@ -1,6 +1,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 import { browserBundle, documentHTML } from "./browser.mjs";
+import { captureContent } from "./content.mjs";
 import { captureGauges } from "./gauges.mjs";
 import { captureSliders } from "./sliders.mjs";
 import { captureChecks } from "./check-groups.mjs";
@@ -248,9 +249,15 @@ export async function attachIcons(popup, card) {
         canvas.height = svg.clientHeight;
         const ctx = canvas.getContext("2d");
         const image = new Image();
+        // The SVG's intrinsic attributes can differ from its CSS viewport.
+        // Give the decoder the layout box so preserveAspectRatio letterboxes
+        // a square icon inside a taller line box instead of stretching it.
+        const copy = svg.cloneNode(true);
+        copy.setAttribute("width", String(canvas.width));
+        copy.setAttribute("height", String(canvas.height));
         image.src =
           "data:image/svg+xml," +
-          encodeURIComponent(new XMLSerializer().serializeToString(svg));
+          encodeURIComponent(new XMLSerializer().serializeToString(copy));
         await image.decode();
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -457,6 +464,13 @@ export async function particles(browser, faces, inventory) {
         }
       }
     }
+  const content = await captureContent(
+    browser,
+    faces,
+    inventory,
+    inspect,
+    attachIcons,
+  );
   const gauges = await captureGauges(browser, faces, inventory, inspect);
   const sliders = await captureSliders(
     browser,
@@ -520,6 +534,7 @@ export async function particles(browser, faces, inventory) {
         binary[key][name] ||
         groups[key][name] ||
         radios[key][name] ||
+        content[key][name] ||
         gauges[key][name] ||
         sliders[key][name] ||
         checks[key][name],
@@ -530,7 +545,10 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (gauges[key][name]) {
+      if (content[key][name]) {
+        content[key][name].forEach(visit);
+        gaps.add("content / native glyph rasterization and sub-180px wrapping");
+      } else if (gauges[key][name]) {
         const { view, samples } = gauges[key][name];
         visit(view);
         if (samples)

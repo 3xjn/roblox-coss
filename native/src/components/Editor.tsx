@@ -10,10 +10,14 @@ type Plan =
   | "fieldset"
   | "tips"
   | "search"
+  | "composer"
   | "copy"
   | "email"
   | "format";
 const Owner = React.createContext<{
+  composer: boolean;
+  send: () => void;
+  attach: () => void;
   copy: () => void;
   boxes: Map<number, TextBox>;
   focus: (index: number, on: boolean) => void;
@@ -58,6 +62,9 @@ export function FieldScope({
   delay,
   maxWidth,
   invalidHeight,
+  expandedHeight,
+  prefix,
+  attachment,
 }: {
   width?: UDim;
   order?: number;
@@ -68,6 +75,9 @@ export function FieldScope({
   remaining?: boolean;
   delay?: number;
   invalidHeight?: number;
+  expandedHeight?: number;
+  prefix?: string;
+  attachment?: string;
   maxWidth?: number;
   render: (state: number, variant: number) => React.ReactNode;
 }) {
@@ -79,7 +89,11 @@ export function FieldScope({
   }, [initialFocus, boxes]);
   const [variant, setVariant] = React.useState(0);
   const [counter, update] = React.useBinding(
-    remaining ? tostring(limit) : "0/" + tostring(limit),
+    plan === "composer"
+      ? ""
+      : remaining
+        ? tostring(limit)
+        : "0/" + tostring(limit),
   );
   function focus(index: number, on: boolean) {
     setActive((prev) => (on ? index + 1 : prev === index + 1 ? 0 : prev));
@@ -111,10 +125,51 @@ export function FieldScope({
   function toggle(mask: number) {
     setVariant((old) => bit32.bxor(old, mask));
   }
+  function send() {
+    const box = boxes.get(0);
+    if (!box || !box.Text.find("%S")[0]) return;
+    update(prefix! + box.Text);
+    box.Text = "";
+    setVariant(0);
+  }
+  function attach() {
+    update(attachment!);
+  }
   function submit(text: string) {
+    if (plan === "composer") send();
     if (plan === "email") setVariant(validEmail(text) ? 0 : 1);
   }
   function change(box: TextBox) {
+    if (plan === "composer") {
+      // Roblox inserts a newline into a multiline box before InputBegan.
+      // CursorPosition is a 1-based byte offset just after that insertion.
+      const keys = game.GetService("UserInputService");
+      const inserted = box.CursorPosition - 1;
+      if (
+        inserted > 0 &&
+        box.Text.sub(inserted, inserted) === "\n" &&
+        (keys.IsKeyDown(Enum.KeyCode.Return) ||
+          keys.IsKeyDown(Enum.KeyCode.KeypadEnter)) &&
+        !keys.IsKeyDown(Enum.KeyCode.LeftShift) &&
+        !keys.IsKeyDown(Enum.KeyCode.RightShift)
+      ) {
+        const draft =
+          box.Text.sub(1, inserted - 1) + box.Text.sub(inserted + 1);
+        if (draft.find("%S")[0]) {
+          update(prefix! + draft);
+          box.Text = "";
+          setVariant(0);
+        } else box.Text = draft;
+        return;
+      }
+      const draftVariant = !box.Text.find("%S")[0]
+        ? 0
+        : box.Text.find("\n")[0]
+          ? 2
+          : 1;
+      if (draftVariant !== variant) setVariant(draftVariant);
+      return;
+    }
     if (plan === "email" && variant === 1 && validEmail(box.Text))
       setVariant(0);
     if (plan === "search") {
@@ -158,7 +213,14 @@ export function FieldScope({
       Size={
         new UDim2(
           width ?? new UDim(1, 0),
-          new UDim(0, variant === 1 ? (invalidHeight ?? height) : height),
+          new UDim(
+            0,
+            variant === 2 && expandedHeight !== undefined
+              ? expandedHeight
+              : variant === 1
+                ? (invalidHeight ?? height)
+                : height,
+          ),
         )
       }
     >
@@ -166,7 +228,18 @@ export function FieldScope({
         <uisizeconstraint MaxSize={new Vector2(maxWidth, math.huge)} />
       )}
       <Owner.Provider
-        value={{ copy, boxes, focus, change, counter, toggle, submit }}
+        value={{
+          composer: plan === "composer",
+          send,
+          attach,
+          copy,
+          boxes,
+          focus,
+          change,
+          counter,
+          toggle,
+          submit,
+        }}
       >
         {plan === "tips" ? (
           <HintGroup>{render(active, variant)}</HintGroup>
@@ -188,6 +261,10 @@ export function FieldCounter({ s, name }: { s: Rule; name: string }) {
       Size={s.size}
       Position={s.pos}
       Text={owner.counter}
+      TextXAlignment={
+        owner.composer ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
+      }
+      TextWrapped={owner.composer}
     />
   );
 }
@@ -197,7 +274,15 @@ export function FieldAction({
   children,
 }: React.PropsWithChildren<{
   s: Rule;
-  action: "copy" | "button" | "disabled" | "clear" | "toggle0" | "toggle1";
+  action:
+    | "send"
+    | "attach"
+    | "copy"
+    | "button"
+    | "disabled"
+    | "clear"
+    | "toggle0"
+    | "toggle1";
 }>) {
   const owner = React.useContext(Owner);
   function clear() {
@@ -212,13 +297,17 @@ export function FieldAction({
       s={s}
       disabled={action === "disabled"}
       onActivate={
-        action === "copy"
-          ? owner.copy
-          : action === "clear"
-            ? clear
-            : action === "toggle0" || action === "toggle1"
-              ? () => owner.toggle(action === "toggle0" ? 1 : 2)
-              : undefined
+        action === "send"
+          ? owner.send
+          : action === "attach"
+            ? owner.attach
+            : action === "copy"
+              ? owner.copy
+              : action === "clear"
+                ? clear
+                : action === "toggle0" || action === "toggle1"
+                  ? () => owner.toggle(action === "toggle0" ? 1 : 2)
+                  : undefined
       }
     >
       {children}

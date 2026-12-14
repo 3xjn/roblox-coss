@@ -141,6 +141,16 @@ export function inspect(el) {
     }
     if (slot === "separator")
       style.before = rgba(getComputedStyle(node, "::before").backgroundColor);
+    if (slot === "composer-input" && node.isContentEditable) {
+      style.editor = {
+        placeholder: node.dataset.placeholder,
+        value: "",
+        readOnly: false,
+        disabled: false,
+        multi: true,
+        hint: rgba(getComputedStyle(node, "::before").color),
+      };
+    }
     if (node.matches("input,textarea")) {
       style.editor = {
         placeholder: node.placeholder,
@@ -1223,6 +1233,10 @@ export async function particles(browser, faces, inventory) {
         );
       } else if (fields[key][name]) {
         fields[key][name].views.forEach(visit);
+        if (fields[key][name].plan === "composer")
+          gaps.add(
+            "composer / narrow reflow, automatic wrapping, scrolling and platform input methods",
+          );
         if (fields[key][name].plan === "copy")
           gaps.add(
             "clipboard / selects the editor value unless a host confirms the write",

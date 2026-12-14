@@ -147,6 +147,16 @@ Use `inputs`, `textareas` or `input-groups` in place of `fields` for the other g
 Native text rendering, read-only selection, shadows, multiline auto-growth
 and manual resizing remain fidelity gaps.
 
+Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11).
+The compiler measures empty, filled and two-line layouts at rest and in focus.
+The native editor shows the upstream attachment notice, sends with Enter or
+the submit button and inserts a line break with Shift+Enter. It supports the
+two captured line layouts. Narrow reflow below 320 px, automatic growth for
+longer drafts, scrolling, suggestion menus and rich tokens remain open.
+Use `node tools/tab-grid.mjs darkwide composers` for pixel comparisons and
+`stud exec -p dist/native.rbxlx --play --timeout 120s tests/composers.luau`
+for the interaction checks.
+
 Examples → Field controls contains ten upstream Field compositions
 (`p-field-7` through `9` and `11` through `17`). The compiler uses the
 registry imports to route each wrapper to the control that owns its behavior.

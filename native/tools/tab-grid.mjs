@@ -92,6 +92,7 @@ const fields =
     "inputs",
     "textareas",
     "input-groups",
+    "composers",
     "field-states",
   ].includes(process.argv[3]);
 const requested = new Set(process.argv.slice(4));
@@ -158,6 +159,7 @@ const names = Object.keys(
                   "card-frames": /^p-card-[678]$/,
                   "card-panels": /^p-card-(9|10|11)$/,
                   "field-controls": /^p-field-(7|8|9|1[1-7])$/,
+                  composers: /^p-composer-/,
                   fields: /^p-field(set)?-/,
                   otp: /^p-otp-field-/,
                   flights: /^p-table-4$/,
@@ -296,6 +298,7 @@ const grids = {
   numbers: [280, 182, 4, "number-grid"],
   inputs: [280, 130, 4, "input-grid"],
   textareas: [280, 130, 4, "textarea-grid"],
+  composers: [384, 180, 3, "composer-grid"],
   "field-states": [344, 165, 3, "field-state-grid"],
   "input-groups": [280, 130, 4, "input-group-grid"],
 };

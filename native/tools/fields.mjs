@@ -44,9 +44,14 @@ export async function captureFields(
       page.setDefaultTimeout(3000);
       const main = page.locator("main"),
         root = page.locator("main > *"),
-        inputs = main.locator("input,textarea");
+        inputs = main.locator("input,textarea,[data-slot=composer-input]");
       const resize = (w) =>
-        main.evaluate((el, w) => (el.style.width = w + "px"), w);
+        main.evaluate((el, w) => {
+          el.style.width = w + "px";
+          // Focus and hover can scroll a wide measurement fixture on compact
+          // viewports. All geometry is relative to the unscrolled parent.
+          window.scrollTo(0, 0);
+        }, w);
       const read = async (w) => {
         await resize(w);
         return boxes(await root.evaluate(inspect));
@@ -66,11 +71,18 @@ export async function captureFields(
           const box = inputs.first(),
             buttons = main.locator("button");
           const limit = await box.evaluate((n) => n.maxLength);
-          const initial = await box.inputValue();
+          const initial = plan === "composer" ? "" : await box.inputValue();
           const group = (rows[id] = { views: [], count, plan });
           const tips = [];
           if (limit > 0) group.limit = limit;
           let lengths = [0];
+          if (plan === "composer") {
+            lengths = [0, 1, 2];
+            group.maxWidth = (await read(720)).bounds[2];
+            const send = main.locator("[data-slot=composer-submit]");
+            if (!(await send.isDisabled()))
+              throw Error("Unexpected empty submit");
+          }
           if (plan === "copy") {
             lengths = [0, 1];
             await box.fill("edited URL");
@@ -110,7 +122,7 @@ export async function captureFields(
           if (id.startsWith("p-group-"))
             group.maxWidth = (await read(512)).bounds[2];
           const large = group.maxWidth ?? 512,
-            small = group.maxWidth ? 180 : 256;
+            small = plan === "composer" ? 320 : group.maxWidth ? 180 : 256;
           if (plan === "search" || plan === "email") lengths = [0, 1];
           const toggles = main.locator("button[aria-pressed]");
           if (plan === "format") {
@@ -119,6 +131,15 @@ export async function captureFields(
             lengths = [0, 1, 2, 3];
           }
           for (const length of lengths) {
+            if (plan === "composer" && length) {
+              await box.fill(length === 1 ? "hi" : "hi\nthere");
+              await box.blur();
+              await settle(page);
+              if (
+                await main.locator("[data-slot=composer-submit]").isDisabled()
+              )
+                throw Error("Expected enabled submit");
+            }
             if (plan === "copy" && length) {
               const result = await captureCopy(buttons);
               if (result.value !== initial || result.delay !== group.delay)
@@ -185,8 +206,36 @@ export async function captureFields(
               if (state) await inputs.nth(state - 1).focus();
               await page.mouse.move(1, 750);
               await settle(page);
-              const view = await read(large),
-                other = await read(small);
+              const measure = async (w) => {
+                if (plan === "composer") {
+                  await resize(w);
+                  await settle(page);
+                }
+                return read(w);
+              };
+              const view = await measure(large),
+                other = await measure(small);
+              if (plan === "composer") {
+                for (const tree of [view, other]) {
+                  // The editor owns its draft. Discard browser-generated text
+                  // nodes, transient scrollbar thumbs and the live announcer.
+                  const area = flatten(tree).find(
+                    (n) => n.slot === "composer-scroll-area",
+                  );
+                  area.children = area.children.filter(
+                    (n) => n.slot === "scroll-area-viewport",
+                  );
+                  const editor = flatten(tree).find(
+                    (n) => n.slot === "composer-input",
+                  );
+                  editor.text = "";
+                  editor.style.editor.value = "";
+                  editor.children = [];
+                  tree.children = tree.children.filter((n) => n.tag !== "span");
+                  const notice = tree.children.find((n) => n.tag === "p");
+                  notice.counter = true;
+                }
+              }
               geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);
               await resize(large);
               await attachIcons(root, view);
@@ -246,7 +295,7 @@ export async function captureFields(
                 .entries()) {
                 const target = buttons.nth(index);
                 if (
-                  !["tips", "format"].includes(plan) &&
+                  !["tips", "format", "composer"].includes(plan) &&
                   (await buttons.count()) !== 1
                 )
                   throw Error("Unexpected buttons");
@@ -256,6 +305,9 @@ export async function captureFields(
                     : n.disabled
                       ? "disabled"
                       : "button";
+                if (plan === "composer" && !n.disabled)
+                  n.fieldAction =
+                    n.slot === "composer-submit" ? "send" : "attach";
                 if (plan === "copy") n.fieldAction = "copy";
                 if (plan === "format" && n.slot === "toggle")
                   n.fieldAction = "toggle" + index;
@@ -286,6 +338,21 @@ export async function captureFields(
                 .locator("svg[role=status]")
                 .waitFor({ state: "hidden" });
             }
+          }
+          if (plan === "composer") {
+            const status = main.locator("p[role=status]");
+            if ((await buttons.count()) === 2) {
+              await buttons.first().click();
+              group.attachment = await status.textContent();
+              if (!group.attachment) throw Error("Missing attachment notice");
+            }
+            await box.fill("abc");
+            await box.press("Enter");
+            await settle(page);
+            const sent = await status.textContent();
+            if (!sent.endsWith("abc") || !(await buttons.last().isDisabled()))
+              throw Error("Unexpected composer submission: " + sent);
+            group.prefix = sent.slice(0, -3);
           }
         } catch (e) {
           throw Error(id + " " + width + " " + e.stack);

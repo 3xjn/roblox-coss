@@ -25,7 +25,7 @@ local function click(node)
 	task.wait(0.1)
 end
 local count, focused = 0, 0
-assert(#examples == 56)
+assert(#examples == 63)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -50,6 +50,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			editor.MultiLine
 				== (
 					id:find("textarea") ~= nil
+					or id:find("composer") ~= nil
 					or id == "p-field-10"
 					or id == "p-input-group-19"
 					or id == "p-input-group-28"

@@ -47,6 +47,7 @@ function git(...args) {
 // Only accept uncontrolled, single-editor trees. The native adapter handles
 // label association, but cannot provide a browser file picker or JS callbacks.
 function editorPlan(ast, id) {
+  if (/^p-composer-(4|7|8|9|11)$/.test(id)) return "composer";
   if (id === "p-group-2" || id === "p-input-group-8") return "copy";
   if (id === "p-group-12") return "tips";
   if (!/^p-(input|input-group|textarea|field|fieldset)-\d+$/.test(id)) return;

@@ -1888,7 +1888,7 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 58);
+  assert.equal(names.length, 63);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -1904,14 +1904,19 @@ test("native field views follow the upstream editor plans and capture focus ring
           ? limit === 280
             ? 6
             : 4
-          : plan === "format"
-            ? 8
-            : ["clear", "email", "search", "copy"].includes(plan)
-              ? 4
-              : count + 1,
+          : plan === "composer"
+            ? 6
+            : plan === "format"
+              ? 8
+              : ["clear", "email", "search", "copy"].includes(plan)
+                ? 4
+                : count + 1,
       );
       for (const view of views) {
         const nodes = flatten(view);
+        // Focusing or hovering a wide fixture can scroll compact viewports.
+        assert.deepEqual(view.x, [0, 0]);
+        assert.equal(view.y, 0);
         assert.ok(!nodes.some((n) => n.style.display === "contents"));
         assert.deepEqual(
           nodes.filter((n) => n.style.editor).map((n) => n.editorIndex),
@@ -1919,6 +1924,20 @@ test("native field views follow the upstream editor plans and capture focus ring
         );
         if (plan === "counter")
           assert.equal(nodes.filter((n) => n.counter).length, 1);
+      }
+      if (plan === "composer") {
+        for (const [index, v] of views.entries()) {
+          const parts = flatten(v);
+          const editor = parts.find((n) => n.style.editor).style.editor;
+          assert.ok(editor.multi && editor.placeholder.length > 0);
+          assert.equal(editor.value, "");
+          assert.equal(
+            parts.find((n) => n.slot === "composer-submit").fieldAction,
+            index < 2 ? "disabled" : "send",
+          );
+          assert.ok(parts.find((n) => n.counter && n.tag === "p"));
+        }
+        assert.ok(views[4].bounds[3] >= views[0].bounds[3]);
       }
       if (plan === "clear") {
         assert.ok(flatten(views[0]).some((n) => n.fieldAction === "clear"));

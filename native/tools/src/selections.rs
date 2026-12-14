@@ -1238,6 +1238,7 @@ pub fn compile(particles: &Value) {
                 let label = format!(
                     "{}{num}",
                     match family {
+                        "p-composer" => "Composer",
                         "p-input" => "Input",
                         "p-textarea" => "Textarea",
                         "p-input-group" => "InputGroup",
@@ -1257,6 +1258,15 @@ pub fn compile(particles: &Value) {
                 for prop in ["limit", "remaining", "delay"] {
                     if let Some(v) = group.get(prop) {
                         write!(props, " {prop}={{{v}}}").unwrap();
+                    }
+                }
+                if group["plan"] == "composer" {
+                    let expanded = sheet.slot(&[&group["views"][4]], &[]);
+                    write!(props, " expandedHeight={{p[{expanded}][0].size.Y.Offset}}").unwrap();
+                    for attr in ["prefix", "attachment"] {
+                        if let Some(value) = group.get(attr) {
+                            write!(props, " {attr}={}", text_literal(value)).unwrap();
+                        }
                     }
                 }
                 if group["plan"] == "email" {

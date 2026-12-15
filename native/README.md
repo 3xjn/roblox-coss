@@ -228,6 +228,14 @@ to check focus, field errors, loading, correction and submission.
 Input 8 and Input Groups 7 and 12 compile informational popovers. Hover to
 preview, click to pin and click outside to dismiss. Compare their placement
 with `node tools/tip-compare.mjs darkwide 8` (cases 8, 9 and 10).
+Input 10 compiles the connection popover and both favorite icon states.
+Input Groups 17 and 18 keep drafts while opening the attachment and email
+menus. The attachment menu follows the textarea as it grows. These demos
+don't upload files or change accounts. Compare their initial layouts with
+`node tools/tab-grid.mjs darkwide input-menus` and run
+`stud exec -p dist/native.rbxlx --play --timeout 240s tests/joined.luau`
+for interaction checks.
+
 Input 9 and Input Group 26 compile both visibility states. Group 26 also
 compiles the strength rules, progress bar, messages and checklist icons.
 Compare both examples with `node tools/tab-grid.mjs all passwords`.

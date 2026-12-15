@@ -3,12 +3,13 @@ import { createPortal } from "@rbxts/react-roblox";
 import { AnchoredSurface } from "./AnchoredSurface";
 import { FieldScope, useFieldFocus } from "./Editor";
 import { QuantityScope, QuantityInput, Spec, Timing } from "./Quantity";
-import { Rule, Decor, colors, label, Hot } from "./Selection";
+import { Rule, Decor, colors, label, Hot, Glyph } from "./Selection";
 import { full, PageActive } from "./shared";
 const input = game.GetService("UserInputService");
 type MenuSpec = {
   gap: number;
   align: string;
+  offset?: number;
   labels: string[];
   hrefs?: string[];
   initial?: boolean[];
@@ -29,6 +30,8 @@ type Props = {
   render: (i: number) => React.ReactNode;
   popover?: {
     choose?: (index: number) => void;
+    align?: "start" | "end";
+    offset?: number;
     gap: number;
     margin: number;
     panel: Rule;
@@ -161,7 +164,8 @@ export function Joined({
       hover(-1);
     }
   }, [active]);
-  const height = root.size.Y.Offset;
+  const height = root.minHeight ?? root.size.Y.Offset;
+  const autoHeight = root.trail !== undefined || root.minHeight !== undefined;
   const body = editors ? (
     <FieldScope height={height} plan="plain" render={render} />
   ) : (
@@ -172,14 +176,16 @@ export function Joined({
       LayoutOrder={order}
       BackgroundTransparency={1}
       AutomaticSize={
-        root.trail ? Enum.AutomaticSize.Y : Enum.AutomaticSize.None
+        autoHeight ? Enum.AutomaticSize.Y : Enum.AutomaticSize.None
       }
-      Size={new UDim2(1, 0, 0, root.trail ? 0 : height)}
+      Size={new UDim2(1, 0, 0, autoHeight ? 0 : height)}
     >
-      <uisizeconstraint
-        MinSize={new Vector2(math.round(root.minWidth ?? 0), 0)}
-        MaxSize={new Vector2(math.round(root.capWidth!), math.huge)}
-      />
+      {root.capWidth !== undefined && (
+        <uisizeconstraint
+          MinSize={new Vector2(math.round(root.minWidth ?? 0), 0)}
+          MaxSize={new Vector2(math.round(root.capWidth), math.huge)}
+        />
+      )}
       <Group.Provider
         value={{ hovered, hover, open, triggers, delay: spec?.hover }}
       >
@@ -197,7 +203,8 @@ export function Joined({
         <AnchoredSurface
           name="CossOverlay"
           anchor={anchor.node}
-          align={triggers ? "center" : "end"}
+          align={triggers ? "center" : (popover.align ?? "end")}
+          alignOffset={popover.offset}
           outside={triggers ? outside : undefined}
           flipAlign={!triggers}
           gap={popover.gap}
@@ -252,14 +259,31 @@ export function JoinedLine({ s, name }: { s: Rule; name: string }) {
     </frame>
   );
 }
+export function JoinedToggle(
+  props: React.PropsWithChildren<Cell & { pressedIcon: Rule }>,
+) {
+  const [pressed, toggle] = React.useState(false);
+  return (
+    <JoinedButton
+      s={props.s}
+      index={props.index}
+      name={props.name}
+      disabled={props.disabled}
+      onActivate={() => toggle((v) => !v)}
+    >
+      {pressed ? <Glyph s={props.pressedIcon} /> : props.children}
+    </JoinedButton>
+  );
+}
 export function JoinedButton({
+  onActivate,
   href,
   s,
   name,
   index,
   disabled,
   children,
-}: React.PropsWithChildren<Cell>) {
+}: React.PropsWithChildren<Cell & { onActivate?: () => void }>) {
   const follow = React.useContext(LinkHandler);
   const { hovered, hover, open, delay, triggers } = React.useContext(Group);
   const active = React.useContext(PageActive);
@@ -323,7 +347,7 @@ export function JoinedButton({
                 cancel();
                 open({ node: n });
               }
-            : undefined,
+            : onActivate,
         MouseButton2Click: context
           ? (n) => open({ node: n, point: input.GetMouseLocation() })
           : undefined,
@@ -595,7 +619,7 @@ function Popup({
   const screen = camera.ViewportSize;
   const ratio = spec.align === "end" ? 1 : spec.align === "start" ? 0 : 0.5;
   const x = math.clamp(
-    p.X + (size.X - width) * ratio,
+    p.X + (size.X - width) * ratio + (spec.offset ?? 0),
     5,
     math.max(5, screen.X - width - 5),
   );

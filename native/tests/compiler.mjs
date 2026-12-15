@@ -1861,6 +1861,8 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const result = JSON.parse(readFileSync("dist/joined.json"));
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");
   const ids = {
+    input: [10],
+    "input-group": [17, 18],
     popover: [3, 4],
     group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 22],
     breadcrumb: [1, 2, 3, 4, 5, 6, 7],
@@ -1914,6 +1916,12 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
         const resting = pickers.length ? flat(views[i - 1]) : nodes;
         const focused = flat(views[i]);
         assert.ok(focused.some((n) => n.style.ring));
+        if (mode[id].fluid) {
+          assert.equal(views[i].w[0], 1);
+          assert.equal(views[i].slot, "input-group");
+          assert.equal(focused.filter((n) => n.style.editor).length, 1);
+          continue;
+        }
         const dx =
           focused.find((n) => n.joinLine).x[1] -
           resting.find((n) => n.joinLine).x[1];
@@ -1953,12 +1961,51 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
         ].includes(id)
       )
         assert.deepEqual(menu.spec.hrefs, ["/docs", "/particles"]);
+      if (id === "p-input-group-17") {
+        assert.equal(menu.spec.align, "start");
+        assert.equal(menu.spec.gap, 4);
+        assert.equal(menu.spec.offset, 0);
+        assert.deepEqual(
+          buttons.map((n) => n.tip.text),
+          ["Add files and more", "Send"],
+        );
+        for (const v of views) {
+          assert.ok(v.flow.stretch);
+          assert.ok(
+            flat(v).find((n) => n.slot === "input-group-addon").flow.move,
+          );
+        }
+      }
+      if (id === "p-input-group-18") {
+        assert.equal(menu.spec.align, "end");
+        assert.equal(menu.spec.offset, 4);
+        assert.equal(menu.spec.gap, 8);
+        assert.deepEqual(menu.spec.disabled, [true, false]);
+        assert.equal(
+          nodes.find((n) => n.style.editor).style.editor.value,
+          "hello@coss.com",
+        );
+      }
       const popover = mode[id].popover;
       assert.equal(
         !!popover,
         buttons.some((n) => n.slot === "popover-trigger"),
       );
       if (popover) {
+        if (id === "p-input-10") {
+          assert.equal(popover.align, "start");
+          assert.equal(popover.offset, -5);
+          assert.equal(popover.gap, 6);
+          assert.equal(popover.margin, 5);
+          assert.notDeepEqual(
+            buttons[1].pressedIcon.runs,
+            buttons[1].children[0].runs,
+          );
+          assert.ok(
+            nodes.find((n) => n.text === "https://" && n.editorIndex === 0),
+          );
+          continue;
+        }
         const booking = id === "p-popover-4";
         assert.equal(popover.gap, 4);
         assert.equal(popover.margin, 5);
@@ -2101,7 +2148,7 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
           }
         }
       }
-      assert.equal(menu.spec.gap, 4);
+      assert.equal(menu.spec.gap, id === "p-input-group-18" ? 8 : 4);
       assert.equal(menu.spec.context, id.startsWith("p-context-menu-"));
       if (id.startsWith("p-group-")) assert.equal(menu.spec.align, "end");
     }

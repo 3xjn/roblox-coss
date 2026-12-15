@@ -4,12 +4,16 @@ import { registry } from "./registry.mjs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
 import { measureOptions, captureSelects } from "./selects.mjs";
+import { boxes, measureGrowth } from "./fields.mjs";
+import { readTip } from "./tips.mjs";
 import { defaults } from "./numbers.mjs";
 import { embedAvatar } from "./avatars.mjs";
 import { textLayouts } from "./wrapping.mjs";
 
 // Reject custom event handlers until their behavior can be lowered.
 function plan(id) {
+  if (id === "p-input-10") return { inputMenu: true, popover: true };
+  if (/^p-input-group-(17|18)$/.test(id)) return { inputMenu: true };
   if (id === "p-popover-3") return { shared: true };
   if (id === "p-group-11" || id === "p-popover-4") return { popover: true };
   if (!/^p-(group|menu|context-menu|breadcrumb)-\d+$/.test(id)) return;
@@ -120,14 +124,20 @@ async function joinedPopover(page, main, inspect, attachIcons) {
   await settle(page);
   const anchor = await trigger.boundingBox();
   const rect = await panel.boundingBox();
+  const align = await panel.getAttribute("data-align");
   if (
-    await panel.evaluate(
-      (n) => n.dataset.align !== "end" || n.dataset.side !== "bottom",
-    )
+    !["start", "end"].includes(align) ||
+    (await panel.getAttribute("data-side")) !== "bottom"
   )
-    throw Error("Expected end-aligned popover");
+    throw Error("Unexpected grouped popover placement");
   const gap = Math.round(rect.y - anchor.y - anchor.height);
-  const margin = Math.round(page.viewportSize().width - rect.x - rect.width);
+  const offset = align === "start" ? Math.round(rect.x - anchor.x) : 0;
+  let margin = Math.round(page.viewportSize().width - rect.x - rect.width);
+  if (align === "start") {
+    await main.evaluate((n) => (n.style.marginInline = ""));
+    await settle(page);
+    margin = Math.round((await panel.boundingBox()).x);
+  }
   const count = await checks.count();
   if (
     count > 3 ||
@@ -213,7 +223,7 @@ async function joinedPopover(page, main, inspect, attachIcons) {
   }
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "detached" });
-  return { initial, gap, margin, views };
+  return { initial, gap, margin, views, align, offset };
 }
 
 // Shared handles swap the panel payload while keeping one overlay open.
@@ -351,10 +361,11 @@ export async function captureJoined(
       );
       const main = page.locator("main"),
         root = page.locator("main > *"),
-        inputs = main.locator("input:not([type=number])");
+        inputs = main.locator("input:not([type=number]),textarea");
       const read = async (w) => {
         await main.evaluate((n, w) => (n.style.width = w + "px"), w);
-        return prepare(await root.evaluate(inspect));
+        const tree = await root.evaluate(inspect);
+        return prepare(tree.slot === "input-group" ? boxes(tree) : tree);
       };
       for (const id of ids)
         try {
@@ -380,16 +391,20 @@ export async function captureJoined(
           const row = flat(wide).find((n) => n.slot === "group");
           const { trail, select } = plans.get(id);
           const end = wide.children[0]?.children.at(-1)?.bounds;
-          const cap = trail
-            ? Math.ceil(end[0] + end[2] - wide.bounds[0])
-            : plans.get(id).shared
-              ? targets(wide).at(-1).bounds[0] +
-                targets(wide).at(-1).bounds[2] -
-                wide.bounds[0]
-              : plans.get(id).popover
-                ? row.bounds[0] + row.bounds[2] - wide.bounds[0]
-                : (row ?? wide).bounds[2];
+          const inputMenu = plans.get(id).inputMenu;
+          const cap = inputMenu
+            ? 360
+            : trail
+              ? Math.ceil(end[0] + end[2] - wide.bounds[0])
+              : plans.get(id).shared
+                ? targets(wide).at(-1).bounds[0] +
+                  targets(wide).at(-1).bounds[2] -
+                  wide.bounds[0]
+                : plans.get(id).popover
+                  ? row.bounds[0] + row.bounds[2] - wide.bounds[0]
+                  : (row ?? wide).bounds[2];
           const g = (result[id] = { views: [], cap });
+          if (inputMenu) g.fluid = true;
           const count = trail ? 0 : await inputs.count();
           const nums = await main
             .locator("input[type=number]")
@@ -425,6 +440,8 @@ export async function captureJoined(
             const other = await read(min),
               view = await read(cap);
             geometry(view, other, [0, 0, cap, 800], [0, 0, min, 800]);
+            if (inputMenu)
+              await measureGrowth(inputs.first(), view, () => read(cap));
             await attachIcons(root, view);
             if (trail) {
               const list = view.children[0];
@@ -474,6 +491,13 @@ export async function captureJoined(
                 if (nums.length) n.joinNumber = index++;
                 else n.editorIndex = index++;
               }
+              if (
+                inputMenu &&
+                n.slot === "input-group-addon" &&
+                n.text &&
+                !n.children.length
+              )
+                n.editorIndex = 0;
               if (n.slot === "group-text" && n.tag === "label")
                 n.editorIndex = 0;
               if (n.slot === "separator") {
@@ -506,8 +530,60 @@ export async function captureJoined(
               await settle(page);
               hot = await read(cap);
             }
+            if (
+              inputMenu &&
+              (await button.getAttribute("aria-pressed")) === "false"
+            ) {
+              await button.click();
+              await page.mouse.move(1, 750);
+              await settle(page);
+              const icon = button.locator("svg");
+              const fill = await icon.evaluate((svg) => {
+                const css = getComputedStyle(svg);
+                if (css.fill === "none" || css.fill !== css.stroke)
+                  throw Error("Expected solid toggle icon");
+                const old = svg.getAttribute("fill");
+                svg.setAttribute("fill", css.fill);
+                return old;
+              });
+              const pressed = await read(cap);
+              await attachIcons(root, pressed);
+              const alt = targets(pressed)[i].children[0];
+              if (
+                (await button.getAttribute("aria-pressed")) !== "true" ||
+                JSON.stringify(alt.runs) === JSON.stringify(n.children[0].runs)
+              )
+                throw Error("Unexpected toggle paint");
+              for (const view of g.views) {
+                const original = targets(view)[i].children[0];
+                targets(view)[i].pressedIcon = {
+                  ...original,
+                  style: alt.style,
+                  runs: alt.runs,
+                };
+              }
+              await icon.evaluate(
+                (svg, v) =>
+                  v === null
+                    ? svg.removeAttribute("fill")
+                    : svg.setAttribute("fill", v),
+                fill,
+              );
+              await button.click();
+              if ((await button.getAttribute("aria-pressed")) !== "false")
+                throw Error("Toggle did not reset");
+            }
+            const tip =
+              n.slot === "tooltip-trigger"
+                ? await readTip(page, id, inspect)
+                : undefined;
+            const menuTrigger =
+              inputMenu &&
+              (await button.getAttribute("aria-haspopup")) === "menu";
             for (const view of g.views) {
               const node = targets(view)[i];
+              if (tip) node.tip = tip;
+              if (menuTrigger) node.slot = "menu-trigger";
               node.joinButton = i;
               if (node.tag === "a")
                 node.href = await button.getAttribute("href");
@@ -529,7 +605,9 @@ export async function captureJoined(
             continue;
           }
           const trigger = main.locator(
-            "[data-slot=menu-trigger],[data-slot=context-menu-trigger]",
+            inputMenu
+              ? "button[aria-haspopup=menu]"
+              : "[data-slot=menu-trigger],[data-slot=context-menu-trigger]",
           );
           if (await trigger.count()) {
             const context = wide.slot === "context-menu-trigger";
@@ -609,6 +687,15 @@ export async function captureJoined(
                     anchor.height * (context ? 0.5 : 1),
                 hover: !level && plans.get(id).hover ? hoverDelay : undefined,
               };
+              if (inputMenu) {
+                if (parent || !["start", "end"].includes(align))
+                  throw Error("Unexpected input menu alignment");
+                spec.offset = Math.round(
+                  panel.bounds[0] -
+                    anchor.x +
+                    (align === "end" ? panel.bounds[2] - anchor.width : 0),
+                );
+              }
               if (parent) {
                 const [x, y, w] = parent.bounds;
                 spec.gap = Math.round(

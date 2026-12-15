@@ -114,7 +114,7 @@ async function strengthStates(id, root, box, read, attachIcons, large, small) {
 
 // Measure the vertical layout response separately from width. Write directly
 // to the DOM so counters, validation and submit handlers keep their state.
-async function measureGrowth(box, view, read) {
+export async function measureGrowth(box, view, read) {
   const editor = flatten(view).find((n) => n.slot === "textarea");
   if (!editor?.unsupported.includes("content auto-growth")) return;
   const value = await box.evaluate((n) => {

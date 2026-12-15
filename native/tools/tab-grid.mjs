@@ -60,6 +60,7 @@ const radios = process.argv[3] === "radios";
 const binary = process.argv[3] === "binary";
 const accordion = process.argv[3] === "accordion";
 const joined = [
+  "input-menus",
   "joined",
   "picker-groups",
   "menus",
@@ -85,6 +86,7 @@ const fields =
   flights ||
   [
     "routes",
+    "input-menus",
     "joined",
     "picker-groups",
     "menus",
@@ -175,6 +177,7 @@ const names = Object.keys(
                   flights: /^p-table-4$/,
                   "flight-card": /^p-table-8$/,
                   routes: /^p-(navigation|pagination)-/,
+                  "input-menus": /^p-input-/,
                   joined: /^p-(group-(?!(14|15|18|19)$)|popover-[34]$)/,
                   "picker-groups": /^p-group-(14|15|18|19)$/,
                   breadcrumbs: /^p-breadcrumb-/,

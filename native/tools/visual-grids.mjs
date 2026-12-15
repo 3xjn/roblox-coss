@@ -55,6 +55,7 @@ export const visualGrids = (mode) => ({
     "picker-group-grid",
   ],
   joined: [310, 144, 4, "joined-grid"],
+  "input-menus": [360, 160, 3, "input-menu-grid"],
   breadcrumbs: [360, 120, 3, "breadcrumb-grid"],
   "breadcrumb-wrap": [204, 152, 4, "breadcrumb-wrap-grid"],
   menus: [260, 152, 5, "menu-grid"],

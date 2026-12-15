@@ -696,6 +696,8 @@ impl Sheet {
             "Crumb"
         } else if n["joinLine"] == true {
             "JoinedLine"
+        } else if n.get("pressedIcon").is_some() {
+            "JoinedToggle"
         } else if n.get("joinButton").is_some() {
             "JoinedButton"
         } else if n.get("joinItem").is_some() {
@@ -734,6 +736,11 @@ impl Sheet {
         }
         if let Some(href) = n["href"].as_str() {
             write!(extra, " href={href:?}").unwrap();
+        }
+        if n.get("pressedIcon").is_some() {
+            let icons = nodes.iter().map(|v| &v["pressedIcon"]).collect::<Vec<_>>();
+            let icon = self.slot(&icons, &[]);
+            write!(extra, " pressedIcon={{p[{icon}][i]}}").unwrap();
         }
         for key in ["joinItem", "joinButton", "joinNumber", "crumb"] {
             if let Some(index) = n[key].as_u64() {
@@ -825,6 +832,9 @@ impl Sheet {
                 );
             }
         }
+        if n.get("joinButton").is_some() {
+            self.hint(n);
+        }
         if let Some(position) = n.get("flightIndex") {
             write!(self.jsx, "{{cells(records[{position}])}}").unwrap();
         }
@@ -884,7 +894,9 @@ impl Sheet {
             for view in &mut views {
                 view["y"] = Value::from(0);
             }
-            views[0]["capWidth"] = g["cap"].clone();
+            if g["fluid"] != true {
+                views[0]["capWidth"] = g["cap"].clone();
+            }
             write!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();").unwrap();
             if let Some(popover) = g.get("popover") {
                 writeln!(
@@ -949,6 +961,9 @@ impl Sheet {
                     popover["gap"], popover["margin"]
                 )
                 .unwrap();
+                if let Some(align) = popover.get("align") {
+                    write!(self.jsx, "align:{align},offset:{},", popover["offset"]).unwrap();
+                }
                 if popover["shared"] == true {
                     assert_eq!(panels.len(), 2);
                     self.jsx
@@ -1299,7 +1314,7 @@ pub fn compile(particles: &Value) {
         serde_json::from_str(&fs::read_to_string("dist/flights.json").unwrap()).unwrap();
     let mut joined_common = None;
     let mut layouts = [None, None];
-    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Selection,Target,Indicator} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {TableViewport,TableBand,TableCheck,FlightGrid,SortHeading,PageStep} from '../TableParts';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {DisplayButton} from '../Responsive';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
+    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Selection,Target,Indicator,Hint} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {TableViewport,TableBand,TableCheck,FlightGrid,SortHeading,PageStep} from '../TableParts';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {DisplayButton} from '../Responsive';\nimport {Crumb,Joined,JoinedButton,JoinedToggle,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();

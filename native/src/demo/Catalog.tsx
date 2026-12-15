@@ -126,7 +126,9 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Groups: [
     ...joinedExamples.filter(
       ([name]) =>
-        !name.match("^p%-breadcrumb%-")[0] && !name.match("^p%-popover%-")[0],
+        !name.match("^p%-breadcrumb%-")[0] &&
+        !name.match("^p%-popover%-")[0] &&
+        !name.match("^p%-input%-")[0],
     ),
     ...fieldExamples.filter(([id]) => id.match("^p%-group%-")[0] !== undefined),
   ],
@@ -134,6 +136,9 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
     ([name]) => name.match("^p%-breadcrumb%-")[0] !== undefined,
   ),
   Fields: [
+    ...joinedExamples.filter(
+      ([name]) => name.match("^p%-input%-")[0] !== undefined,
+    ),
     ...fieldExamples.filter(([id]) => !id.match("^p%-group%-")[0]),
     ...quantityExamples.filter(([id]) => !id.match("^p%-field%-")[0]),
     ...otpExamples,
@@ -444,7 +449,13 @@ function ExampleNav({
   const [available, setAvailable] = React.useState(0);
   const ref = React.useRef<Frame>();
   React.useLayoutEffect(() => {
-    setAvailable(ref.current!.AbsoluteSize.X);
+    const gallery = ref.current!.Parent as GuiObject;
+    const measure = () => setAvailable(gallery.AbsoluteSize.X - 48);
+    measure();
+    const connection = gallery
+      .GetPropertyChangedSignal("AbsoluteSize")
+      .Connect(measure);
+    return () => connection.Disconnect();
   }, []);
   const Nav =
     required !== undefined && available >= required
@@ -458,15 +469,15 @@ function ExampleNav({
       Position={new UDim2(0.5, 0, 0, 122)}
       AnchorPoint={new Vector2(0.5, 0)}
       Size={new UDim2(1, -48, 0, 40)}
-      Change={{ AbsoluteSize: (n) => setAvailable(n.AbsoluteSize.X) }}
     >
       <uisizeconstraint
-        MaxSize={new Vector2(math.max(740, required ?? 740), 40)}
+        MaxSize={new Vector2(Nav === C.Select ? 280 : (required ?? 740), 40)}
       />
       <Nav
         key="Sections"
         value={value}
         items={exampleSections}
+        alignItemWithTrigger={false}
         onValueChange={onChange}
       />
     </frame>

@@ -13,7 +13,8 @@ import {
 import { Action, Stack, Options, Row } from "./Parts";
 import { Button } from "./Controls";
 
-type PickerProps = Options & Choice<string> & { placeholder?: string };
+type PickerProps = Options &
+  Choice<string> & { placeholder?: string; alignItemWithTrigger?: boolean };
 export type CommandAction = Action & { group?: string; shortcut?: string };
 interface CommandConfig {
   actions: CommandAction[];
@@ -142,6 +143,7 @@ function Picker(
     anchor !== undefined ? (
       <Results
         mode={props.mode}
+        alignItemWithTrigger={props.alignItemWithTrigger}
         config={props.config}
         anchor={anchor}
         options={options}
@@ -278,6 +280,7 @@ function Picker(
 }
 
 interface ResultsProps {
+  alignItemWithTrigger?: boolean;
   config?: CommandConfig;
   mode: Mode;
   anchor: GuiObject;
@@ -291,6 +294,7 @@ interface ResultsProps {
   search: (v: string) => void;
 }
 function Results({
+  alignItemWithTrigger = true,
   config,
   mode,
   anchor,
@@ -348,10 +352,13 @@ function Results({
   const footer = config?.footer ? t.commandFooter.height + 1 : 0;
   const pad = list.y + 1;
   const margin = command ? t.commandDialogViewport.x : 8;
+  const aligned = isSelect && alignItemWithTrigger;
   const width = math.min(
     command
       ? panel.width
-      : size.X +
+      : isSelect && !aligned
+        ? size.X
+        : size.X +
           panel.width -
           (isSelect
             ? t.selectTrigger
@@ -379,7 +386,7 @@ function Results({
   });
   if (!options.size()) content = 64;
   const top = origin.Y + inset.Y;
-  const above = top - 12,
+  const above = top - 12 - (isSelect && !aligned ? inset.Y : 0),
     below = screen.Y - top - size.Y - 12;
   const yPad = command
     ? math.max(
@@ -389,7 +396,7 @@ function Results({
     : 8;
   const available = command
     ? math.min(t.commandDialogPopup.height, screen.Y - 2 * yPad)
-    : isSelect
+    : aligned
       ? screen.Y - 16
       : math.min(368, math.max(above, below));
   const height = math.min(
@@ -403,14 +410,14 @@ function Results({
         origin.X +
           (combo ? t.inputControl.stroke.Thickness : 0) +
           inset.X -
-          (isSelect ? pad + item.x + 16 + item.gap - t.selectTrigger.x - 1 : 0),
+          (aligned ? pad + item.x + 16 + item.gap - t.selectTrigger.x - 1 : 0),
         margin,
         math.max(margin, screen.X - width - margin),
       );
   const selected = math.max(0, options.indexOf(value));
   const y = command
     ? yPad
-    : isSelect
+    : aligned
       ? math.clamp(
           top + (size.Y - item.height) / 2 - pad - selected * item.height,
           8,

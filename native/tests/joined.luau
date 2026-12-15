@@ -55,7 +55,7 @@ local function send(node, button)
 	task.wait(0.09)
 end
 local snapshot = nil
-assert(#examples == 45)
+assert(#examples == 48)
 local follow = require(r.Coss.Joined).LinkHandler
 local href
 local function hasText(root, label)
@@ -130,7 +130,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		if snapshot and snapshot ~= mode .. "/" .. variant then
 			continue
 		end
-		local host = assert(gui:WaitForChild(id,5),id .. " failed to mount")
+		local host = assert(gui:WaitForChild(id, 5), id .. " failed to mount")
 		if id == "p-menu-1" then
 			host.Position = UDim2.fromOffset(370, 15)
 		end
@@ -142,7 +142,87 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		local trigger = find("Trigger")
 		local box = host:FindFirstChildWhichIsA("TextBox", true)
 		href = nil
-		if variant == "shared" then
+		if id:match("^p%-input%-") then
+			local chat = id == "p-input-group-17"
+			local address = id == "p-input-10"
+			local start = trigger.AbsolutePosition
+			assert(box and box.MultiLine == chat, id .. " editor")
+			assert(box.Text == (if chat or address then "" else "hello@coss.com"), id .. " initial")
+			click(if address then find("Focus") else box)
+			assert(box:IsFocused() and find("FocusRing"), id .. " focus")
+			local draft = if chat then "one\ntwo\nthree\nfour\nfive" else "edited"
+			box.Text = draft
+			task.wait(0.16)
+			if chat then
+				local delta = if compact then 48 else 40
+				assert(
+					trigger.AbsolutePosition.Y - start.Y == delta,
+					id .. " growth " .. tostring(trigger.AbsolutePosition.Y - start.Y)
+				)
+				assert(hasText(host, "78% used"), id .. " usage")
+			end
+			box:ReleaseFocus()
+			task.wait(0.12)
+			host.Size = UDim2.fromOffset(460, 220)
+			task.wait(0.1)
+			assert(find("input-group").AbsoluteSize.X == 460, id .. " fluid width")
+			if address then
+				local star = find("Button2")
+				local function ink()
+					local total = 0
+					for _, n in star.Icon:GetChildren() do
+						if n:IsA("Frame") then
+							total += n.AbsoluteSize.X * (1 - n.BackgroundTransparency)
+						end
+					end
+					return total
+				end
+				local blank = ink()
+				click(star)
+				assert(ink() > blank, id .. " filled")
+				click(star)
+				assert(math.abs(ink() - blank) < 0.01, id .. " reset")
+			elseif chat then
+				for _, tip in { { find("Button2"), "Send" }, { trigger, "Add files and more" } } do
+					mouse:SendMousePosition(point(tip[1]))
+					local hint = assert(playerGui:WaitForChild("CossTooltip", 1.5), id .. " hint")
+					assert(hint.Surface.Text == tip[2], id .. " hint text")
+					mouse:SendMousePosition(Vector2.new(80, 180))
+					task.wait(0.12)
+					assert(not hint.Parent, id .. " hint dismissal")
+				end
+			end
+			click(trigger)
+			local overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id .. " open")
+			local panel = overlay.Surface
+			local offset = if address then -5 elseif chat then 0 else trigger.AbsoluteSize.X - panel.AbsoluteSize.X + 4
+			local gap = if address then 6 elseif chat then 4 else 8
+			local expected = trigger.AbsolutePosition + Vector2.new(offset, trigger.AbsoluteSize.Y + gap)
+			assert(
+				(panel.AbsolutePosition - expected).Magnitude < 1,
+				id .. " position " .. tostring(panel.AbsolutePosition) .. " expected " .. tostring(expected)
+			)
+			if address then
+				assert(hasText(panel, "Your connection is not secure."), id .. " title")
+				outside()
+			elseif chat then
+				assert(hasText(panel, "Add photos & files") and hasText(panel, "Deep research"), id .. " commands")
+				click(assert(hasText(panel, "Thinking")))
+			else
+				assert(hasText(host, "Primary"), id .. " badge")
+				assert(not panel:FindFirstChild("Item1", true).Interactable, id .. " disabled")
+				press(Enum.KeyCode.Down)
+				press(Enum.KeyCode.Return)
+				assert(overlay.Parent, id .. " disabled row")
+				click(assert(hasText(panel, "Delete")))
+			end
+			assert(not overlay.Parent and box.Text == draft, id .. " dismiss or draft lost")
+			if chat then
+				box.Text = ""
+				task.wait(0.15)
+				assert(trigger.AbsolutePosition.Y == start.Y, id .. " shrink")
+			end
+		elseif variant == "shared" then
 			local bell, person = assert(find("Trigger1"), id), assert(find("Trigger2"), id)
 			click(bell)
 			local overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id)

@@ -77,7 +77,32 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		local send, attach = actions(host)
 		assert(not send.Interactable, id .. " empty")
 		local silent = id == "p-composer-5" or id == "p-composer-10"
-		if id == "p-composer-1" or silent then
+		if id == "p-composer-12" then
+			click(editor)
+			editor.Text = "Hi :t"
+			editor.CursorPosition = #editor.Text + 1
+			task.wait(0.15)
+			assert(not gui.Parent:FindFirstChild("CossSuggestions"), "single character query")
+			local list = suggestions(editor, "Hi :TH")
+			assert(#list:GetChildren() == 8, "emoji results limit")
+			text(list.thumbsup, "👍")
+			text(list.thumbsup, ":thumbsup:")
+			key(Enum.KeyCode.Down)
+			key(Enum.KeyCode.Return)
+			assert(editor.Text == "Hi 👎 ", "emoji keyboard insertion [" .. editor.Text .. "]")
+			list = suggestions(editor, "Hi 👎 :like")
+			assert(
+				#list:GetChildren() == 3 and list.heart.AbsolutePosition.Y > list.thumbsup.AbsolutePosition.Y,
+				"alias order"
+			)
+			click(list.heart)
+			assert(
+				editor.Text == "Hi 👎 ❤️ " and editor:IsFocused(),
+				"emoji alias insertion [" .. editor.Text .. "]"
+			)
+			click(actions(host))
+			text(host, "Sent: Hi 👎 ❤️ ")
+		elseif id == "p-composer-1" or silent then
 			if id == "p-composer-10" then
 				click(attach)
 				assert(editor.Text == "@" and editor:IsFocused(), "insert mention")
@@ -157,7 +182,7 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		editor.Text ..= "World"
 		task.wait(0.15)
 		assert(editor:IsFocused() and editor.Text == "Hello\nWorld", id .. " multiline")
-		local stacked = id == "p-composer-1" or id == "p-composer-4" or silent
+		local stacked = id == "p-composer-12" or id == "p-composer-1" or id == "p-composer-4" or silent
 		local delta = if stacked then (if compact then 24 else 0) else (if compact then 56 else 48)
 		assert(actions(host).AbsolutePosition.Y == y + delta, id .. " expand")
 		editor.Text = "keyboard"
@@ -175,5 +200,5 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 end
 root:unmount()
 gui:Destroy()
-assert(count == 16)
+assert(count == 18)
 return { composers = count }

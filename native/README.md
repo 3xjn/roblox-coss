@@ -264,11 +264,15 @@ Native text wrapping, read-only selection, shadows and manual resizing
 remain fidelity gaps.
 
 Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11)
-and three with suggestions (1, 5, 10). Type `@` for mentions or `/` for actions
+and four with suggestions (1, 5, 10, 12). Type `@` for mentions or `/` for actions
 in 1 and 10. Composer 5 matches name prefixes and scrolls through the team.
 The compiler reads the popup, row labels, icons, spacing, highlights and
 descriptions from the live browser examples. Composer 10 also has buttons
 that insert a trigger at the caret.
+In Composer 12, type `:thu` or `:like` and select an emoji. The build runs
+the pinned Coss search function over shortcode and keyword substrings and
+emits ranked row indices. Roblox looks up the query and inserts ordinary
+UTF-8 text. Emoji artwork depends on the platform font.
 The compiler measures empty, filled and two-line layouts at rest and in focus.
 The native editor shows the upstream attachment notice, sends with Enter or
 the submit button and inserts a line break with Shift+Enter. It supports the

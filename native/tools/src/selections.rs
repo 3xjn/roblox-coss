@@ -212,6 +212,9 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         )
         .unwrap();
     }
+    if let Some(width) = n.get("scrollbar") {
+        write!(out, "scrollbar:{width},").unwrap();
+    }
     if let Some(scale) = s.get("dragScale") {
         write!(out, "dragScale:{scale},").unwrap();
     }
@@ -1424,21 +1427,38 @@ pub fn compile(particles: &Value) {
                     write!(props, " expandedHeight={{p[{expanded}][0].size.Y.Offset}}").unwrap();
                     if let Some(menus) = group["menus"].as_array() {
                         props.push_str(" menus={[");
-                        for menu in menus {
+                        for (menu_index, menu) in menus.iter().enumerate() {
+                            // Keep compiled search results out of the render path.
+                            if let Some(lookup) = menu.get("lookup") {
+                                let name = format!("{label}Lookup{menu_index}");
+                                let mut unique = std::collections::BTreeMap::new();
+                                let mut matches = Vec::new();
+                                let mut keys = std::collections::BTreeMap::new();
+                                for (query, rows) in lookup.as_object().unwrap() {
+                                    let index = unique.entry(rows.to_string()).or_insert_with(|| {
+                                        matches.push(rows);
+                                        matches.len() - 1
+                                    });
+                                    keys.insert(query, *index);
+                                }
+                                writeln!(sheet.jsx, "let {name}Cache:{{keys:Record<string,number>,matches:number[][]}}|undefined;function {name}(){{return {name}Cache??({name}Cache={{keys:{},matches:{}}});}}",
+                                    serde_json::to_string(&keys).unwrap(),
+                                    serde_json::to_string(&matches).unwrap()
+                                ).unwrap();
+                            }
                             let mut rule =
                                 |node: &Value| format!("p[{}][0]", sheet.slot(&[node], &[]));
-                            let surface = rule(&menu["surface"]);
+                            let mut panel = menu["surface"].clone();
+                            panel["scrollbar"] = menu["scrollbar"].clone();
+                            let surface = rule(&panel);
                             let idle = rule(&menu["idle"]);
                             let hot = rule(&menu["hot"]);
-                            write!(props, "{{surface:{surface},idle:{idle},hot:{hot},height:{idle}.size.Y.Offset,max:{surface}.size.Y.Offset,").unwrap();
-                            for key in [
-                                "trigger",
-                                "prefix",
-                                "gap",
-                                "inset",
-                                "scrollbar",
-                            ] {
+                            write!(props, "{{surface:{surface},idle:{idle},hot:{hot},height:{idle}.size.Y.Offset,max:{surface}.size.Y.Offset,scrollbar:{surface}.scrollbar!,").unwrap();
+                            for key in ["trigger", "prefix", "gap", "inset"] {
                                 write!(props, "{key}:{},", menu[key]).unwrap();
+                            }
+                            if menu.get("lookup").is_some() {
+                                write!(props, "lookup:{label}Lookup{menu_index}(),").unwrap();
                             }
                             // Roblox string.lower is ASCII-only. Compile the accent folds
                             // actually used by this menu from the browser search labels.
@@ -1469,9 +1489,10 @@ pub fn compile(particles: &Value) {
                                     .map(&mut rule)
                                     .collect::<Vec<_>>()
                                     .join(",");
+                                let insert = row.get("insert").map(|v| format!("insert:{},", text_literal(v))).unwrap_or_default();
                                 write!(
                                     props,
-                                    "{{label:{},search:{},layers:[{layers}]}},",
+                                    "{{{insert}label:{},search:{},layers:[{layers}]}},",
                                     text_literal(&row["label"]),
                                     text_literal(&row["search"])
                                 )

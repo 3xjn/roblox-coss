@@ -2,6 +2,34 @@ import { readFileSync } from "node:fs";
 import { registry } from "./registry.mjs";
 import { geometry, settle } from "./tabs.mjs";
 
+// The dictionary is finite. Run upstream's ranking and limit over every
+// possible substring once, including keyword aliases, outside the game.
+let dictionary;
+async function emojiIndex() {
+  if (dictionary) return dictionary;
+  const { transformSync } = await import("esbuild");
+  const { code } = transformSync(
+    readFileSync(registry + "/chat-demo/chat-demo-emoji.ts", "utf8"),
+    { loader: "ts", format: "esm" },
+  );
+  const { EMOJI, searchEmoji } = await import(
+    "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+  );
+  const lookup = Object.create(null);
+  const indices = new Map(EMOJI.map((e, i) => [e.shortcode, i]));
+  for (const { shortcode, keywords } of EMOJI)
+    for (const word of [shortcode, ...keywords])
+      for (let i = 0; i < word.length; i++)
+        for (let j = i + 1; j <= word.length; j++) {
+          const q = word.slice(i, j);
+          if (lookup[q]) continue;
+          const results = searchEmoji(q);
+          if (results.length) lookup[q] = results.map((r) => indices.get(r.id));
+        }
+  dictionary = { lookup, items: EMOJI };
+  return dictionary;
+}
+
 // Use the actual live list rather than interpreting arrays and JSX branches.
 export async function suggestions(page, id, box, inspect, attachIcons) {
   const src = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
@@ -14,7 +42,15 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
   for (const trigger of triggers) {
     await box.fill("");
     await box.focus();
-    await page.keyboard.type(trigger);
+    const emoji = src.includes("searchEmoji(query.text)")
+      ? await emojiIndex()
+      : undefined;
+    const probe = emoji
+      ? Object.keys(emoji.lookup).sort(
+          (a, b) => emoji.lookup[b].length - emoji.lookup[a].length,
+        )[0]
+      : "";
+    await page.keyboard.type(trigger + probe);
     const popup = page.locator("[data-slot=composer-popup]"),
       items = popup.locator("[data-slot=composer-item]");
     await items.first().waitFor();
@@ -30,8 +66,26 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
     if (String(hot.style.bg) === String(idle.style.bg))
       throw Error("Missing composer highlight");
     const rows = [];
-    for (let i = 0; i < (await items.count()); i++) {
-      const item = items.nth(i);
+    const count = emoji?.items.length ?? (await items.count());
+    for (let i = 0; i < count; i++) {
+      const entry = emoji?.items[i];
+      if (entry) {
+        const query = emoji.lookup[entry.shortcode]?.includes(i)
+          ? entry.shortcode
+          : Object.keys(emoji.lookup).find((q) => emoji.lookup[q].includes(i));
+        if (!query) throw Error("Unreachable emoji " + entry.shortcode);
+        await box.fill(trigger + query);
+        await page.waitForFunction(
+          (expected) =>
+            [...document.querySelectorAll("[data-slot=composer-item]")].some(
+              (n) => n.textContent === expected,
+            ),
+          entry.emoji + ":" + entry.shortcode + ":",
+        );
+      }
+      const item = entry
+        ? items.filter({ hasText: ":" + entry.shortcode + ":" })
+        : items.nth(i);
       const row = await item.evaluate(inspect);
       await attachIcons(item, row);
       geometry(row, row, row.bounds, row.bounds);
@@ -53,12 +107,25 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
         row.style = { ...row.style, bg: [0, 0, 0, 0], radius: 0 };
         layers.push(row);
       } else visit(row, 1);
-      const label = layers.find((n) => n.text).text;
+      const label = entry?.shortcode ?? layers.find((n) => n.text).text;
       rows.push({
         label,
+        insert: entry?.emoji,
         search: label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(),
         layers,
       });
+    }
+    if (emoji) {
+      await box.fill("");
+      await items.first().waitFor({ state: "detached" });
+      await page.keyboard.type(trigger + probe);
+      await settle(page);
+      const actual = await items.allTextContents();
+      const expected = emoji.lookup[probe].map(
+        (i) => rows[i].insert + ":" + rows[i].label + ":",
+      );
+      if (JSON.stringify(actual) !== JSON.stringify(expected))
+        throw Error("Emoji ranking mismatch");
     }
     const inset = hot.bounds[0] - surface.bounds[0];
     const height = hot.bounds[3];
@@ -75,6 +142,7 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
     }
     menus.push({
       trigger,
+      lookup: emoji?.lookup,
       prefix,
       gap,
       inset,
@@ -86,10 +154,14 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
       idle,
       rows,
     });
-    await box.press("Enter");
+    if (emoji) await items.nth(1).click();
+    else await box.press("Enter");
     await settle(page);
     const value = await box.innerText();
-    if (value.trim() !== trigger + rows[1].label)
+    if (
+      value.trim() !==
+      (emoji ? rows[emoji.lookup[probe][1]].insert : trigger + rows[1].label)
+    )
       throw Error("Unexpected composer insertion " + value);
     await box.press("Enter");
     await settle(page);

@@ -561,7 +561,7 @@ export async function captureFields(
             }
           }
           if (plan === "composer") {
-            const status = main.locator("p[role=status]");
+            const status = main.locator('p[role=status],p[aria-live="polite"]');
             if ((await buttons.count()) === 2) {
               await buttons.first().click();
               group.attachment = await status.textContent();

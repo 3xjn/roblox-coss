@@ -7,10 +7,12 @@ import { PageActive } from "./shared";
 interface Row {
   label: string;
   search: string;
+  insert?: string;
   layers: Rule[];
 }
 export interface Suggestions {
   trigger: string;
+  lookup?: { keys: Record<string, number>; matches: number[][] };
   prefix: boolean;
   folds: [string, string][];
   gap: number;
@@ -44,7 +46,7 @@ function queryAt(
 ): Query | undefined {
   const left = text.sub(1, caret - 1),
     right = text.sub(caret);
-  const [start, , trigger, partial] = left.find("([@/])([^@/]*)$");
+  const [start, , trigger, partial] = left.find("([@/:])([^@/:]*)$");
   if (
     start === undefined ||
     (start > 1 && !left.sub(start - 1, start - 1).find("%s")[0])
@@ -60,10 +62,14 @@ function queryAt(
   const [plain] = spaced.gsub(" $", "");
   let search = plain;
   for (const [from, to] of menu.folds) search = search.gsub(from, to)[0];
-  const rows = menu.rows.filter((r) => {
-    const pos = r.search.find(search, 1, true)[0];
-    return menu.prefix ? pos === 1 : pos !== undefined;
-  });
+  const rank = menu.lookup?.keys[search.gsub(" ", "_")[0]];
+  if (menu.lookup && rank === undefined) return;
+  const rows = menu.lookup
+    ? menu.lookup.matches[rank!].map((i) => menu.rows[i])
+    : menu.rows.filter((r) => {
+        const pos = r.search.find(search, 1, true)[0];
+        return menu.prefix ? pos === 1 : pos !== undefined;
+      });
   if (!rows.size()) return;
   return {
     menu,
@@ -191,9 +197,10 @@ export function ComposerMenu({
     function choose(i: number) {
       if (!current) return false;
       const { menu, before, after, rows } = current;
-      const token = menu.trigger + rows[i].label;
+      const token = rows[i].insert ?? menu.trigger + rows[i].label;
       const space = after.find("^%s")[0] ? "" : " ";
-      document.commit(before, token, space + after);
+      if (rows[i].insert === undefined)
+        document.commit(before, token, space + after);
       const prefix = before + token + space;
       write(prefix + after, prefix.size() + 1);
       return true;

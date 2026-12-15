@@ -77,6 +77,7 @@ export interface Rule {
   minWidth?: number;
   railInsets?: number[];
   dragScale?: number;
+  scrollbar?: number;
   base: Paint;
   hot: Paint;
   border: number;

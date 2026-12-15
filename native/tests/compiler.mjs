@@ -2459,7 +2459,7 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 75);
+  assert.equal(names.length, 76);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -2535,6 +2535,25 @@ test("native field views follow the upstream editor plans and capture focus ring
             .every((n) => n.style.editor.value === ""),
         );
       }
+    }
+    const [emoji] = mode["p-composer-12"].menus;
+    assert.equal(emoji.trigger, ":");
+    assert.equal(emoji.lookup.t, undefined);
+    assert.equal(emoji.lookup.th.length, 8);
+    assert.deepEqual(
+      emoji.lookup.like.map((i) => emoji.rows[i].insert),
+      ["👍", "❤️", "👎"],
+    );
+    assert.deepEqual(
+      emoji.lookup.thu.map((i) => emoji.rows[i].label).slice(0, 2),
+      ["thumbsup", "thumbsdown"],
+    );
+    assert.equal(emoji.rows.length, 137);
+    for (const row of emoji.rows) {
+      assert.deepEqual(
+        row.layers.map((n) => n.text),
+        [row.insert, ":" + row.label + ":"],
+      );
     }
     for (const [id, counts] of [
       [1, [4, 2]],

@@ -2341,7 +2341,7 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 71);
+  assert.equal(names.length, 74);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -2398,7 +2398,28 @@ test("native field views follow the upstream editor plans and capture focus ring
         );
       }
     }
-    for (const { views, plan, count, limit, strength } of Object.values(mode)) {
+    for (const [id, counts] of [
+      [1, [4, 2]],
+      [5, [8]],
+      [10, [2, 2]],
+    ]) {
+      const group = mode["p-composer-" + id];
+      assert.deepEqual(
+        group.menus.map((m) => m.rows.length),
+        counts,
+      );
+      assert.equal(group.menus[0].prefix, id === 5);
+      for (const m of group.menus) {
+        assert.ok(m.gap > 0 && m.height > 0 && m.inset > 0);
+        assert.notDeepEqual(m.hot.style.bg, m.idle.style.bg);
+        assert.ok(
+          m.rows.every((r) => r.layers.some((l) => l.text === r.label)),
+        );
+      }
+    }
+    for (const { views, plan, count, limit, strength, prefix } of Object.values(
+      mode,
+    )) {
       const flatten = (n) => [n, ...n.children.flatMap(flatten)];
       const inputs = flatten(views[0]).filter((n) => n.style.editor);
       assert.equal(inputs.length, count);
@@ -2477,7 +2498,10 @@ test("native field views follow the upstream editor plans and capture focus ring
             parts.find((n) => n.slot === "composer-submit").fieldAction,
             index < 2 ? "disabled" : "send",
           );
-          assert.ok(parts.find((n) => n.counter && n.tag === "p"));
+          assert.equal(
+            parts.some((n) => n.counter && n.tag === "p"),
+            prefix !== "",
+          );
         }
         assert.ok(views[4].bounds[3] >= views[0].bounds[3]);
       }

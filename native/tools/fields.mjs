@@ -1,3 +1,4 @@
+import { suggestions } from "./composer.mjs";
 import { formStates } from "./form-states.mjs";
 import { captureCopy } from "./copy.mjs";
 import { readTip } from "./tips.mjs";
@@ -139,7 +140,7 @@ export async function captureFields(
 
       page.setDefaultTimeout(3000);
       const main = page.locator("main"),
-        root = page.locator("main > *"),
+        root = page.locator("main > *:not(span[role=status])"),
         inputs = main.locator("input,textarea,[data-slot=composer-input]");
       const resize = (w) =>
         main.evaluate((el, w) => {
@@ -377,7 +378,7 @@ export async function captureFields(
                   editor.children = [];
                   tree.children = tree.children.filter((n) => n.tag !== "span");
                   const notice = tree.children.find((n) => n.tag === "p");
-                  notice.counter = true;
+                  if (notice) notice.counter = true;
                 }
               }
               geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);
@@ -467,7 +468,11 @@ export async function captureFields(
                       : "button";
                 if (plan === "composer" && !n.disabled)
                   n.fieldAction =
-                    n.slot === "composer-submit" ? "send" : "attach";
+                    n.slot === "composer-submit"
+                      ? "send"
+                      : id === "p-composer-10"
+                        ? "trigger" + index
+                        : "attach";
                 if (form && !n.disabled) n.fieldAction = "submit";
                 if (plan === "password") n.fieldAction = "reveal";
                 if (plan === "copy") n.fieldAction = "copy";
@@ -520,10 +525,27 @@ export async function captureFields(
             await box.fill("abc");
             await box.press("Enter");
             await settle(page);
-            const sent = await status.textContent();
-            if (!sent.endsWith("abc") || !(await buttons.last().isDisabled()))
-              throw Error("Unexpected composer submission: " + sent);
-            group.prefix = sent.slice(0, -3);
+            if (!(await status.count())) {
+              if (
+                (await box.innerText()).trim() ||
+                !(await buttons.last().isDisabled())
+              )
+                throw Error("Unexpected composer submission");
+              group.prefix = "";
+            } else {
+              const sent = await status.textContent();
+              if (!sent.endsWith("abc") || !(await buttons.last().isDisabled()))
+                throw Error("Unexpected composer submission: " + sent);
+              group.prefix = sent.slice(0, -3);
+            }
+            await resize(320);
+            group.menus = await suggestions(
+              page,
+              id,
+              box,
+              inspect,
+              attachIcons,
+            );
           }
         } catch (e) {
           throw Error(id + " " + width + " " + e.stack);

@@ -1,4 +1,4 @@
--- Verify compiled plain composers in a disposable Studio session.
+-- Verify compiled composers in a disposable Studio session.
 local storage = game.ReplicatedStorage
 local libs = storage.rbxts_include.node_modules["@rbxts"].ReactLua
 local e = require(libs.React).createElement
@@ -39,6 +39,23 @@ local function actions(host)
 	end)
 	return buttons[#buttons], buttons[1]
 end
+local function key(code)
+	mouse:SendKey(true, code, false)
+	task.wait(0.04)
+	mouse:SendKey(false, code, false)
+	task.wait(0.12)
+end
+local function suggestions(editor, draft)
+	editor:CaptureFocus()
+	task.wait(0.1)
+	editor.Text = draft
+	editor.CursorPosition = #draft + 1
+	task.wait(0.2)
+	local menu = assert(gui.Parent:WaitForChild("CossSuggestions", 2), "no suggestions for " .. draft)
+	local list = assert(menu:FindFirstChild("Suggestions", true))
+	assert(list.AbsoluteSize.X > 0 and list.AbsoluteSize.Y > 0, "menu geometry")
+	return list
+end
 local count = 0
 for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 	local id = pair[1]
@@ -49,17 +66,49 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		root:render(e(provider, { dark = not compact, viewport = if compact then 390 else 1024 }, {
 			Host = e(
 				"Frame",
-				{ Position = UDim2.fromOffset(220, 130), Size = UDim2.fromOffset(360, 190) },
+				{ Position = UDim2.fromOffset(220, 130), Size = UDim2.fromOffset(360, 190), BackgroundTransparency = 1 },
 				{ [id .. tostring(compact)] = e(pair[2]) }
 			),
 		}))
 		task.wait(0.2)
-		local host = gui.Host
+		local host = assert(gui:WaitForChild("Host", 5))
 		local editor = assert(host:FindFirstChildWhichIsA("TextBox", true), id)
 		assert(editor.MultiLine and editor.Parent.Placeholder.Visible, id)
 		local send, attach = actions(host)
 		assert(not send.Interactable, id .. " empty")
-		if send ~= attach then
+		local silent = id == "p-composer-5" or id == "p-composer-10"
+		if id == "p-composer-1" or silent then
+			if id == "p-composer-10" then
+				click(attach)
+				assert(editor.Text == "@" and editor:IsFocused(), "insert mention")
+				assert(gui.Parent:WaitForChild("CossSuggestions", 1))
+			end
+			local list = suggestions(editor, "Hi @")
+			if id == "p-composer-5" then
+				assert(list.AbsoluteCanvasSize.Y > list.AbsoluteSize.Y, "overflow")
+				list = suggestions(editor, "Hi @al")
+				assert(#list:GetChildren() == 1, "accent insensitive prefix")
+				list = suggestions(editor, "Hi @sam")
+			else
+				list = suggestions(editor, "Hi @iver")
+			end
+			local sam = assert(list:FindFirstChild("Sam Rivera"), id .. " missing Sam")
+			click(sam)
+			assert(editor.Text == "Hi @Sam Rivera " and editor:IsFocused(), id .. " selection [" .. editor.Text .. "]")
+			assert(not gui.Parent:FindFirstChild("CossSuggestions"), "popup remains")
+			click(actions(host))
+			assert(editor.Text == "", id .. " " .. tostring(compact) .. " submit: " .. editor.Text)
+			if not silent then
+				text(host, "Sent: Hi @Sam Rivera ")
+			end
+			if id ~= "p-composer-5" then
+				suggestions(editor, "Hi /")
+				key(Enum.KeyCode.Down)
+				key(Enum.KeyCode.Return)
+				assert(editor.Text == "Hi /Rewrite ", id .. " action [" .. editor.Text .. "]")
+				click(actions(host))
+			end
+		elseif send ~= attach then
 			click(attach)
 			text(host, if id == "p-composer-4" then "Attach a file" else "Add an attachment")
 		end
@@ -69,7 +118,9 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		task.wait(0.1)
 		assert(editor:IsFocused() and actions(host).Interactable, id .. " draft")
 		click(actions(host))
-		text(host, "Sent: test")
+		if not silent then
+			text(host, "Sent: test")
+		end
 		assert(editor.Text == "" and not actions(host).Interactable, id .. " reset")
 		click(editor)
 		local y = actions(host).AbsolutePosition.Y
@@ -86,9 +137,9 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		editor.Text ..= "World"
 		task.wait(0.15)
 		assert(editor:IsFocused() and editor.Text == "Hello\nWorld", id .. " multiline")
-		if id ~= "p-composer-4" then
-			assert(actions(host).AbsolutePosition.Y > y, id .. " expand")
-		end
+		local stacked = id == "p-composer-1" or id == "p-composer-4" or silent
+		local delta = if stacked then (if compact then 24 else 0) else (if compact then 56 else 48)
+		assert(actions(host).AbsolutePosition.Y == y + delta, id .. " expand")
 		editor.Text = "keyboard"
 		task.wait(0.1)
 		mouse:SendKey(true, Enum.KeyCode.Return, false)
@@ -96,11 +147,13 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		mouse:SendKey(false, Enum.KeyCode.Return, false)
 		task.wait(0.2)
 		assert(editor.Text == "", id .. " enter " .. editor.Text)
-		text(host, "Sent: keyboard")
+		if not silent then
+			text(host, "Sent: keyboard")
+		end
 		count += 1
 	end
 end
 root:unmount()
 gui:Destroy()
-assert(count == 10)
+assert(count == 16)
 return { composers = count }

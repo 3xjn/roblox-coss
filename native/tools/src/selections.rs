@@ -233,6 +233,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         out.push_str("medium:true,");
     }
     let inline = s["inlineText"] == true
+        || (n["slot"] == "composer-item" && n["text"] != "")
         || (n["slot"] == "label"
             && n["editorIndex"].is_number()
             && n["text"] != ""
@@ -1321,6 +1322,65 @@ pub fn compile(particles: &Value) {
                 if group["plan"] == "composer" {
                     let expanded = sheet.slot(&[&group["views"][4]], &[]);
                     write!(props, " expandedHeight={{p[{expanded}][0].size.Y.Offset}}").unwrap();
+                    if let Some(menus) = group["menus"].as_array() {
+                        props.push_str(" menus={[");
+                        for menu in menus {
+                            let mut rule =
+                                |node: &Value| format!("p[{}][0]", sheet.slot(&[node], &[]));
+                            let surface = rule(&menu["surface"]);
+                            let idle = rule(&menu["idle"]);
+                            let hot = rule(&menu["hot"]);
+                            write!(props, "{{surface:{surface},idle:{idle},hot:{hot},height:{idle}.size.Y.Offset,max:{surface}.size.Y.Offset,").unwrap();
+                            for key in [
+                                "trigger",
+                                "prefix",
+                                "gap",
+                                "inset",
+                                "scrollbar",
+                            ] {
+                                write!(props, "{key}:{},", menu[key]).unwrap();
+                            }
+                            // Roblox string.lower is ASCII-only. Compile the accent folds
+                            // actually used by this menu from the browser search labels.
+                            let mut folds = std::collections::BTreeMap::new();
+                            for row in menu["rows"].as_array().unwrap() {
+                                let label = row["label"].as_str().unwrap();
+                                let search = row["search"].as_str().unwrap();
+                                assert_eq!(label.chars().count(), search.chars().count());
+                                for (ch, plain) in label.chars().zip(search.chars()) {
+                                    if !ch.is_ascii() && ch != plain {
+                                        folds.insert(ch.to_uppercase().to_string(), plain);
+                                        folds.insert(ch.to_lowercase().to_string(), plain);
+                                    }
+                                }
+                            }
+                            write!(
+                                props,
+                                "folds:{},rows:[",
+                                serde_json::to_string(&folds.into_iter().collect::<Vec<_>>())
+                                    .unwrap()
+                            )
+                            .unwrap();
+                            for row in menu["rows"].as_array().unwrap() {
+                                let layers = row["layers"]
+                                    .as_array()
+                                    .unwrap()
+                                    .iter()
+                                    .map(&mut rule)
+                                    .collect::<Vec<_>>()
+                                    .join(",");
+                                write!(
+                                    props,
+                                    "{{label:{},search:{},layers:[{layers}]}},",
+                                    text_literal(&row["label"]),
+                                    text_literal(&row["search"])
+                                )
+                                .unwrap();
+                            }
+                            props.push_str("]},");
+                        }
+                        props.push_str("]}");
+                    }
                     for attr in ["prefix", "attachment"] {
                         if let Some(value) = group.get(attr) {
                             write!(props, " {attr}={}", text_literal(value)).unwrap();

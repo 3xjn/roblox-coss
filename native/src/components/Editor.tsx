@@ -1,3 +1,4 @@
+import { ComposerMenu, MenuHandle, Suggestions } from "./ComposerMenu";
 import { CopyLink, selectValue } from "./Clipboard";
 import React from "@rbxts/react";
 import { FormResult, HintGroup, Region, Rule, label } from "./Selection";
@@ -28,6 +29,7 @@ const Owner = React.createContext<{
   composer: boolean;
   send: () => void;
   attach: () => void;
+  menu: MenuHandle;
   copy: () => void;
   boxes: Map<number, TextBox>;
   focus: (index: number, on: boolean) => void;
@@ -78,8 +80,10 @@ export function FieldScope({
   prefix,
   attachment,
   controlled,
+  menus,
   form,
 }: {
+  menus?: Suggestions[];
   form?: { delay: number; parts: string[]; heights: number[] };
   controlled?: ControlledField;
   width?: UDim;
@@ -100,6 +104,7 @@ export function FieldScope({
   render: (state: number, variant: number) => React.ReactNode;
 }) {
   const boxes = React.useRef(new Map<number, TextBox>()).current;
+  const menu = React.useRef<MenuHandle>({}).current;
   const [active, setActive] = React.useState(0);
   React.useEffect(() => {
     if (initialFocus !== undefined && initialFocus >= 0)
@@ -238,6 +243,7 @@ export function FieldScope({
         !keys.IsKeyDown(Enum.KeyCode.LeftShift) &&
         !keys.IsKeyDown(Enum.KeyCode.RightShift)
       ) {
+        if (menu.choose?.()) return;
         const draft =
           box.Text.sub(1, inserted - 1) + box.Text.sub(inserted + 1);
         if (draft.find("%S")[0]) {
@@ -321,6 +327,7 @@ export function FieldScope({
           composer: plan === "composer",
           send,
           attach,
+          menu,
           copy,
           boxes,
           focus,
@@ -336,6 +343,7 @@ export function FieldScope({
           render(active, variant)
         )}
       </Owner.Provider>
+      {menus && <ComposerMenu boxes={boxes} handle={menu} menus={menus} />}
       {feedback?.(
         bits,
         tests?.filter((_, index) => bit32.btest(bits, 2 ** index)).size() ?? 0,
@@ -371,6 +379,8 @@ export function FieldAction({
     | "send"
     | "submit"
     | "attach"
+    | "trigger0"
+    | "trigger1"
     | "copy"
     | "button"
     | "disabled"
@@ -392,21 +402,23 @@ export function FieldAction({
       s={s}
       disabled={action === "disabled"}
       onActivate={
-        action === "submit"
-          ? () => owner.submit("")
-          : action === "send"
-            ? owner.send
-            : action === "attach"
-              ? owner.attach
-              : action === "copy"
-                ? owner.copy
-                : action === "clear"
-                  ? clear
-                  : action === "reveal" ||
-                      action === "toggle0" ||
-                      action === "toggle1"
-                    ? () => owner.toggle(action === "toggle1" ? 2 : 1)
-                    : undefined
+        action === "trigger0" || action === "trigger1"
+          ? () => owner.menu.insert?.(action === "trigger0" ? 0 : 1)
+          : action === "submit"
+            ? () => owner.submit("")
+            : action === "send"
+              ? owner.send
+              : action === "attach"
+                ? owner.attach
+                : action === "copy"
+                  ? owner.copy
+                  : action === "clear"
+                    ? clear
+                    : action === "reveal" ||
+                        action === "toggle0" ||
+                        action === "toggle1"
+                      ? () => owner.toggle(action === "toggle1" ? 2 : 1)
+                      : undefined
       }
     >
       {children}

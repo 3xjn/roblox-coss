@@ -214,7 +214,7 @@ pointer travel into the popup and viewport collision padding remain open.
 Studio virtual input reserves Escape, so verify that key manually.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. The field compiler covers 71 examples across Fields and related groups.
+focus. The field compiler covers 74 examples across Fields and related groups.
 Field 2 uses the same visual password mask as the input groups.
 Forms 1 and 2 capture the upstream idle, validation and loading layouts.
 The compiler submits the browser examples to extract their delay and result
@@ -251,12 +251,18 @@ Use `inputs`, `textareas` or `input-groups` in place of `fields` for the other g
 Native text rendering, read-only selection, shadows, multiline auto-growth
 and manual resizing remain fidelity gaps.
 
-Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11).
+Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11)
+and three with suggestions (1, 5, 10). Type `@` for mentions or `/` for actions
+in 1 and 10. Composer 5 matches name prefixes and scrolls through the team.
+The compiler reads the popup, row labels, icons, spacing, highlights and
+descriptions from the live browser examples. Composer 10 also has buttons
+that insert a trigger at the caret.
 The compiler measures empty, filled and two-line layouts at rest and in focus.
 The native editor shows the upstream attachment notice, sends with Enter or
 the submit button and inserts a line break with Shift+Enter. It supports the
 two captured line layouts. Narrow reflow below 320 px, automatic growth for
-longer drafts, scrolling, suggestion menus and rich tokens remain open.
+longer drafts and scrolling the draft remain open. Suggestions insert visible
+text into TextBox. They still lack the browser's atomic rich token editing.
 Use `node tools/tab-grid.mjs darkwide composers` for pixel comparisons and
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/composers.luau`
 for the interaction checks.

@@ -1,0 +1,342 @@
+import React from "@rbxts/react";
+import { createPortal } from "@rbxts/react-roblox";
+import { Rule, Region, Decor, colors } from "./Selection";
+import { PageActive } from "./shared";
+
+interface Row {
+  label: string;
+  search: string;
+  layers: Rule[];
+}
+export interface Suggestions {
+  trigger: string;
+  prefix: boolean;
+  folds: [string, string][];
+  gap: number;
+  inset: number;
+  height: number;
+  max: number;
+  scrollbar: number;
+  surface: Rule;
+  hot: Rule;
+  idle: Rule;
+  rows: Row[];
+}
+interface Query {
+  menu: Suggestions;
+  rows: Row[];
+  before: string;
+  after: string;
+}
+export interface MenuHandle {
+  insert?: (index: number) => void;
+  choose?: () => boolean;
+}
+const input = game.GetService("UserInputService");
+const word = "[%w_.'%-" + string.char(128) + "-" + string.char(255) + "]";
+
+// TextBox cursor positions and Luau string operations both use UTF-8 bytes.
+function queryAt(
+  menus: Suggestions[],
+  text: string,
+  caret: number,
+): Query | undefined {
+  const left = text.sub(1, caret - 1),
+    right = text.sub(caret);
+  const [start, , trigger, partial] = left.find("([@/])([^@/]*)$");
+  if (
+    start === undefined ||
+    (start > 1 && !left.sub(start - 1, start - 1).find("%s")[0])
+  )
+    return;
+  const menu = menus.find((m) => m.trigger === trigger);
+  if (!menu) return;
+  const typed = partial as string;
+  if (typed.find("^%s")[0] || typed.find("[\n\r\t]")[0]) return;
+  const [suffix] = right.match("^" + word + "*");
+  const tail = suffix as string;
+  const [spaced] = (typed + tail).lower().gsub(" +", " ");
+  const [plain] = spaced.gsub(" $", "");
+  let search = plain;
+  for (const [from, to] of menu.folds) search = search.gsub(from, to)[0];
+  const rows = menu.rows.filter((r) => {
+    const pos = r.search.find(search, 1, true)[0];
+    return menu.prefix ? pos === 1 : pos !== undefined;
+  });
+  if (!rows.size()) return;
+  return {
+    menu,
+    rows,
+    before: left.sub(1, start - 1),
+    after: right.sub(tail.size() + 1),
+  };
+}
+
+export function ComposerMenu({
+  boxes,
+  menus,
+  handle,
+}: {
+  boxes: Map<number, TextBox>;
+  menus: Suggestions[];
+  handle: MenuHandle;
+}) {
+  const active = React.useContext(PageActive);
+  const [query, show] = React.useState<Query>();
+  const [selected, setSelected] = React.useState(0);
+  const viewport = React.useRef<ScrollingFrame>();
+  const surface = React.useRef<Frame>();
+  const pointer = React.useRef(false);
+  const pick = React.useRef<(index: number) => void>();
+  React.useLayoutEffect(() => {
+    const box = boxes.get(0);
+    if (!active || !box) {
+      show(undefined);
+      return;
+    }
+    let cursor = box.Text.size() + 1,
+      selection = -1;
+    let current: Query | undefined,
+      index = 0;
+    let committed = "";
+    let writing = false;
+    function close() {
+      current = undefined;
+      pointer.current = false;
+      show(undefined);
+    }
+    function write(value: string, caret: number) {
+      writing = true;
+      close();
+      box!.Text = value;
+      if (!box!.IsFocused()) box!.CaptureFocus();
+      box!.SelectionStart = -1;
+      box!.CursorPosition = caret;
+      cursor = caret;
+      writing = false;
+    }
+    function refresh() {
+      if (writing || !box!.IsFocused() || box!.CursorPosition < 1) return;
+      if (
+        (input.IsKeyDown(Enum.KeyCode.Return) ||
+          input.IsKeyDown(Enum.KeyCode.KeypadEnter)) &&
+        box!.Text.sub(box!.CursorPosition - 1, box!.CursorPosition - 1) === "\n"
+      )
+        return;
+      cursor = box!.CursorPosition;
+      selection = box!.SelectionStart;
+      const text = box!.Text;
+      if (committed !== "" && text.sub(1, committed.size()) !== committed)
+        committed = "";
+      const q =
+        selection > 0 && selection !== cursor
+          ? undefined
+          : queryAt(menus, text, cursor);
+      if (!q || q.before.size() < committed.size()) {
+        if (current) close();
+        return;
+      }
+      if (
+        current?.before === q.before &&
+        current.after === q.after &&
+        current.menu === q.menu &&
+        current.rows.size() === q.rows.size() &&
+        current.rows.every((row, i) => row === q.rows[i])
+      )
+        return;
+      current = q;
+      index = 0;
+      setSelected(0);
+      show(q);
+      if (viewport.current) viewport.current.CanvasPosition = Vector2.zero;
+    }
+    function highlight(i: number) {
+      if (!current) return;
+      index = i;
+      setSelected(i);
+      const scroller = viewport.current;
+      if (scroller) {
+        const h = current.menu.height,
+          y = scroller.CanvasPosition.Y;
+        scroller.CanvasPosition = new Vector2(
+          0,
+          math.clamp(
+            y,
+            math.max(0, (index + 1) * h - scroller.AbsoluteWindowSize.Y),
+            math.max(
+              0,
+              index * h,
+              (index + 1) * h - scroller.AbsoluteWindowSize.Y,
+            ),
+          ),
+        );
+      }
+    }
+    function choose(i: number) {
+      if (!current) return false;
+      const { menu, before, after, rows } = current;
+      committed = before + menu.trigger + rows[i].label;
+      const prefix = committed + (after.find("^%s")[0] ? "" : " ");
+      write(prefix + after, prefix.size() + 1);
+      return true;
+    }
+    pick.current = highlight;
+    handle.choose = () => choose(index);
+    handle.insert = (i) => {
+      const start = selection > 0 ? math.min(selection, cursor) : cursor;
+      const finish = selection > 0 ? math.max(selection, cursor) : cursor;
+      const left = box.Text.sub(1, start - 1),
+        right = box.Text.sub(finish);
+      const value =
+        left +
+        (left !== "" && !left.find("%s$")[0] ? " " : "") +
+        menus[i].trigger;
+      write(
+        value + (right !== "" && !right.find("^%s")[0] ? " " : "") + right,
+        value.size() + 1,
+      );
+      refresh();
+    };
+    const connections = [
+      box.GetPropertyChangedSignal("Text").Connect(() => {
+        if (!box.Text.find("\n$")[0] || !input.IsKeyDown(Enum.KeyCode.Return))
+          refresh();
+      }),
+      box.GetPropertyChangedSignal("CursorPosition").Connect(refresh),
+      box.GetPropertyChangedSignal("SelectionStart").Connect(refresh),
+      box.Focused.Connect(refresh),
+      box.FocusLost.Connect(() => {
+        if (!pointer.current) close();
+      }),
+      input.InputBegan.Connect((key) => {
+        if (!current || !box.IsFocused()) return;
+        const code = key.KeyCode;
+        if (code === Enum.KeyCode.Escape) close();
+        if (code === Enum.KeyCode.Down || code === Enum.KeyCode.Up)
+          highlight(
+            (index +
+              current.rows.size() +
+              (code === Enum.KeyCode.Down ? 1 : -1)) %
+              current.rows.size(),
+          );
+      }),
+    ];
+    refresh();
+    return () => {
+      for (const c of connections) c.Disconnect();
+      handle.choose = undefined;
+      handle.insert = undefined;
+    };
+  }, [active, boxes, handle, menus]);
+  React.useLayoutEffect(() => {
+    const host = boxes.get(0)?.FindFirstAncestor("composer");
+    if (!query || !host?.IsA("GuiObject")) return;
+    const { menu, rows } = query;
+    const h = math.min(menu.max, rows.size() * menu.height + menu.inset * 2);
+    function position() {
+      const popup = surface.current;
+      if (!popup || !host?.IsA("GuiObject")) return;
+      const screen = game.GetService("Workspace").CurrentCamera!.ViewportSize;
+      const [inset] = game.GetService("GuiService").GetGuiInset();
+      const pos = host.AbsolutePosition.add(inset),
+        size = host.AbsoluteSize;
+      const w = math.min(size.X, math.max(0, screen.X - 10));
+      const above = pos.Y - menu.gap,
+        below = screen.Y - pos.Y - size.Y - menu.gap;
+      const top = above >= h + 5 || above >= below;
+      const height = math.clamp((top ? above : below) - 5, 0, h);
+      popup.Size = UDim2.fromOffset(w, height);
+      popup.Position = UDim2.fromOffset(
+        math.clamp(pos.X, 5, math.max(5, screen.X - w - 5)),
+        top ? above - height : pos.Y + size.Y + menu.gap,
+      );
+    }
+    position();
+    const move = host
+      .GetPropertyChangedSignal("AbsolutePosition")
+      .Connect(position);
+    const resize = host
+      .GetPropertyChangedSignal("AbsoluteSize")
+      .Connect(position);
+    return () => {
+      move.Disconnect();
+      resize.Disconnect();
+    };
+  }, [query, boxes]);
+  if (!query) return <></>;
+  const { menu, rows } = query;
+  const pad = menu.inset;
+  return createPortal(
+    <screengui
+      key="CossSuggestions"
+      DisplayOrder={115}
+      ScreenInsets={Enum.ScreenInsets.None}
+      ResetOnSpawn={false}
+      ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
+    >
+      <frame
+        key="Popup"
+        ref={surface}
+        Active
+        {...colors(menu.surface)}
+        Event={{
+          MouseEnter: () => {
+            pointer.current = true;
+          },
+          MouseLeave: () => {
+            pointer.current = false;
+          },
+        }}
+      >
+        <Decor s={menu.surface} />
+        <scrollingframe
+          key="Suggestions"
+          ref={viewport}
+          BackgroundTransparency={1}
+          BorderSizePixel={0}
+          Position={UDim2.fromOffset(pad, pad)}
+          Size={new UDim2(1, -2 * pad, 1, -2 * pad)}
+          CanvasSize={UDim2.fromOffset(0, rows.size() * menu.height)}
+          ScrollingDirection={Enum.ScrollingDirection.Y}
+          ScrollBarThickness={math.min(6, menu.scrollbar)}
+        >
+          {rows.map((row, i) => {
+            const style = i === selected ? menu.hot : menu.idle;
+            return (
+              <textbutton
+                key={row.label}
+                Text=""
+                AutoButtonColor={false}
+                {...colors(style)}
+                Position={UDim2.fromOffset(0, i * menu.height)}
+                Size={
+                  new UDim2(
+                    1,
+                    rows.size() * menu.height + 2 * pad > menu.max
+                      ? -menu.scrollbar
+                      : 0,
+                    0,
+                    menu.height,
+                  )
+                }
+                Event={{
+                  MouseEnter: () => pick.current?.(i),
+                  Activated: () => {
+                    pick.current?.(i);
+                    handle.choose?.();
+                  },
+                }}
+              >
+                <Decor s={style} />
+                {row.layers.map((s, j) => (
+                  <Region key={j} name="Content" s={s} />
+                ))}
+              </textbutton>
+            );
+          })}
+        </scrollingframe>
+      </frame>
+    </screengui>,
+    game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+  );
+}

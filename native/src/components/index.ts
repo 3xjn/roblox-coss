@@ -1,3 +1,4 @@
+export { FilePicker } from "./FileInput";
 export { CopyLink } from "./Clipboard";
 export { Provider } from "./shared";
 export { Slider } from "./Slider";

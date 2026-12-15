@@ -12,6 +12,7 @@ import { textLayouts } from "./wrapping.mjs";
 
 // Reject custom event handlers until their behavior can be lowered.
 function plan(id) {
+  if (id === "p-drawer-13") return { drawer: true };
   if (id === "p-dialog-2") return { dialog: true };
   if (id === "p-input-10") return { inputMenu: true, popover: true };
   if (/^p-input-group-(17|18)$/.test(id)) return { inputMenu: true };
@@ -370,6 +371,10 @@ export async function captureJoined(
       };
       for (const id of ids)
         try {
+          if (plans.get(id).drawer && width === 390) {
+            result[id] = undefined;
+            continue;
+          }
           await main.evaluate((n) => (n.style.marginInline = ""));
           await page.mouse.move(2, 740);
           await page.evaluate(async (id) => {
@@ -826,6 +831,7 @@ export async function captureJoined(
               )
                 throw Error("Child did not open");
             }
+            if (plans.get(id).drawer) g.drawer = true;
             g.menu = panels[0];
             g.menu.submenus = panels.slice(1);
           }
@@ -839,6 +845,11 @@ export async function captureJoined(
   await Promise.all(
     ["light", "dark"].flatMap((t) => [390, 1024].map((w) => mode(t, w))),
   );
+  // Mobile uses the nested drawers instead. Keep identical style slots
+  // in both modes for the desktop branch of the compiled component.
+  for (const theme of ["dark", "light"])
+    for (const [id, p] of plans)
+      if (p.drawer) out[theme + "compact"][id] = out[theme + "wide"][id];
   writeFileSync("dist/joined.json", JSON.stringify(out));
   return out;
 }

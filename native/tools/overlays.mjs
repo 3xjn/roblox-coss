@@ -1,6 +1,7 @@
 import { normalizeResponsiveForm } from "./responsive-form.mjs";
 import { suggestions } from "./composer.mjs";
 import { boxes, measureGrowth } from "./fields.mjs";
+import { captureDrawerMenu, swipeOpen } from "./drawers.mjs";
 import { mkdirSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -10,6 +11,12 @@ import { inspect, attachIcons } from "./inspect.mjs";
 // Only interaction drivers belong here. The real browser tree supplies children,
 // text, slot names, sizes, action order and variants.
 const drivers = {
+  swipe: {
+    trigger: "[data-slot=drawer-swipe-area]",
+    root: "[data-slot=drawer-popup]",
+    open: "swipe",
+    examples: ["p-drawer-14"],
+  },
   popover: {
     trigger: "[data-slot=popover-trigger]",
     root: "[data-slot=popover-popup]",
@@ -21,7 +28,7 @@ const drivers = {
     root: "[data-slot=drawer-popup]",
     open: "click",
     examples: [
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15].map(
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15].map(
         (i) => "p-drawer-" + i,
       ),
       "p-composer-3",
@@ -443,7 +450,11 @@ export async function captureParticles(browser, faces, inventory) {
       const key = mode + size;
       result[key] = {};
       for (const name of [...examples, "literals"]) {
-        if (size === "tablet" && name !== "p-drawer-12") continue;
+        const drawerMenu = name === "p-drawer-13";
+        const swipe = name === "p-drawer-14";
+        if (size === "tablet" && name !== "p-drawer-12" && !drawerMenu)
+          continue;
+        if (drawerMenu && size === "wide") continue;
         const entryDriver =
           name === "p-drawer-12" && size === "wide"
             ? drivers.dialog
@@ -500,9 +511,11 @@ export async function captureParticles(browser, faces, inventory) {
             const confirmation = name === "p-dialog-4" && index === 1;
             const driver = confirmation ? drivers["alert-dialog"] : entryDriver;
             const button = await capture(trigger);
+            if (drawerMenu) await attachIcons(trigger, button);
             await trigger.hover();
             button.hot = (await capture(trigger)).style;
-            if (driver.open === "click") await trigger.click();
+            if (swipe) await swipeOpen(page, trigger, button);
+            else if (driver.open === "click") await trigger.click();
             if (menuDialog) await page.getByRole("menuitem").click();
             await page
               .locator(driver.root)
@@ -548,7 +561,7 @@ export async function captureParticles(browser, faces, inventory) {
                 : undefined;
             const tree = await capture(viewport);
             const docked =
-              driver === drivers.sheet || driver === drivers.drawer;
+              driver === drivers.sheet || driver === drivers.drawer || swipe;
             if (!docked)
               tree.style.anchor = await popup.evaluate((el) => {
                 const v = el.parentElement,
@@ -690,12 +703,14 @@ export async function captureParticles(browser, faces, inventory) {
               for (const a of el.getAnimations()) a.finish();
               return res;
             });
-            const buttons = viewport.locator("button, a[data-slot$=-close]");
+            const buttons = viewport.locator(
+              swipe ? "button,a" : "button, a[data-slot$=-close]",
+            );
             const actions = [];
             function collect(n) {
               if (
                 n.tag === "button" ||
-                (n.tag === "a" && n.slot.endsWith("-close"))
+                (n.tag === "a" && (swipe || n.slot.endsWith("-close")))
               )
                 actions.push(n);
               n.children.forEach(collect);
@@ -729,7 +744,9 @@ export async function captureParticles(browser, faces, inventory) {
                 actions,
                 capture,
               );
-            } else if (driver === drivers.drawer) {
+            } else if (drawerMenu) {
+              await captureDrawerMenu(page, popup, surface);
+            } else if (driver === drivers.drawer || swipe) {
               const surface = tree.children[0];
               const area = surface.children.find(
                 (n) => n.children[0]?.slot === "scroll-area-viewport",
@@ -746,6 +763,10 @@ export async function captureParticles(browser, faces, inventory) {
                 surface.style.fillHeight = true;
               }
               for (const action of actions) {
+                if (swipe && action.tag === "a") {
+                  action.passive = true;
+                  continue;
+                }
                 if (
                   action.slot === "drawer-close" ||
                   action.slot === "drawer-trigger"
@@ -776,7 +797,7 @@ export async function captureParticles(browser, faces, inventory) {
               throw Error("Expected cancel and confirm actions in " + name);
             if (driver === drivers["alert-dialog"])
               actions.at(-1).primary = true;
-            for (let i = 0; i < actions.length; i++) {
+            for (let i = 0; !drawerMenu && i < actions.length; i++) {
               await buttons.nth(i).hover();
               actions[i].hot = (await capture(buttons.nth(i))).style;
             }
@@ -890,7 +911,13 @@ export async function captureParticles(browser, faces, inventory) {
               if (next) {
                 if (entries.length > 3) throw Error("Unexpected overlay depth");
                 next.nextLevel = index + 1;
-                entries.push(popup.locator(driver.trigger));
+                entries.push(
+                  popup.locator(
+                    drawerMenu
+                      ? "[data-slot=drawer-menu-trigger]"
+                      : driver.trigger,
+                  ),
+                );
               }
             }
             if (grouped) {
@@ -920,6 +947,15 @@ export async function captureParticles(browser, faces, inventory) {
         branches: [dialog, result[theme + "tablet"][id]],
       };
       compact[id] = { responsive: true, branches: [dialog, compact[id]] };
+    }
+    const menu = "p-drawer-13";
+    if (compact[menu]) {
+      wide[menu] = result[theme + "tablet"][menu];
+      for (const demo of [wide[menu], compact[menu]]) {
+        if (!demo.nested || demo.branches.length !== 3)
+          throw Error("Missing menu levels");
+        demo.drawerMenu = true;
+      }
     }
     delete result[theme + "tablet"];
   }

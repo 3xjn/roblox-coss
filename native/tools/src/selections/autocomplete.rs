@@ -114,6 +114,30 @@ impl Sheet {
                 }
                 self.jsx.push_str("]}\n");
             }
+            if let Some(filters) = g["filters"].as_array() {
+                // One empty trigger, then every member/count combination in
+                // selection order. The CSS group grows with the first label.
+                self.jsx.push_str("filters={[");
+                for group in filters {
+                    let children = group["children"].as_array().unwrap();
+                    let surface = self.slot(&[group], &[]);
+                    write!(self.jsx, "{{s:p[{surface}][0],decoration:()=> <>").unwrap();
+                    for index in [0, 1, 3] {
+                        self.node(vec![&children[index]], vec![], &[], false);
+                    }
+                    self.jsx.push_str("</>,");
+                    for (key, index, hot) in [("trigger", 2, "hover"), ("remove", 4, "clearHover")]
+                    {
+                        let node = &children[index];
+                        let slot = self.slot(&[node], &[&g[hot]]);
+                        write!(self.jsx, "{key}:{{s:p[{slot}][0],icon:").unwrap();
+                        self.select_children(node, false);
+                        self.jsx.push_str("},");
+                    }
+                    self.jsx.push_str("},");
+                }
+                self.jsx.push_str("]}\n");
+            }
             self.jsx.push_str("groups={[");
             for group in g["groups"].as_array().unwrap() {
                 self.jsx.push('{');
@@ -125,7 +149,12 @@ impl Sheet {
                 for row in group["rows"].as_array().unwrap() {
                     let slot = self.slot(&[row], &[&g["hot"]]);
                     write!(self.jsx, "{{s:p[{slot}][0],").unwrap();
-                    if let Some(choice) = row.get("choice") {
+                    if g["filters"].is_array() {
+                        let text = text_literal(&row["choice"]);
+                        write!(self.jsx, "value:{text},terms:[{text}],content:").unwrap();
+                        self.select_children(row, false);
+                        self.jsx.push(',');
+                    } else if let Some(choice) = row.get("choice") {
                         let leaf = row["children"].as_array().unwrap().last().unwrap();
                         let label = self.slot(&[leaf], &[]);
                         let text = text_literal(choice);

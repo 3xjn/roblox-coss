@@ -1,3 +1,5 @@
+#[path = "drawer.rs"]
+mod drawer;
 use super::{layout, style};
 use serde_json::{json, Value};
 use std::fmt::Write;
@@ -151,15 +153,29 @@ impl Template<'_> {
                     .round()
             };
             let mut s = n["style"].clone();
+            if n["menuText"] == true {
+                s["textAlign"] = json!("left");
+                s["text"][3] = json!((s["text"][3].as_f64().unwrap()*parent["style"]["opacity"].as_f64().unwrap()).round());
+            }
             s["inline"] = json!({
               "x":relative(n,parent,0),"y":relative(n,parent,1),
               "hx":relative(h,hot,0),"hy":relative(h,hot,1),
               "runs":n.get("runs").cloned().unwrap_or(json!([]))
             });
+            let mut props = "";
+            if n["inlineEnd"] == true {
+                props = " right";
+                for key in ["x","hx"] {
+                    s["inline"][key]=json!(s["inline"][key].as_f64().unwrap()-parent["bounds"][2].as_f64().unwrap());
+                }
+            } else if n["menuText"] == true {
+                props = " fluid";
+                s["width"]=json!(parent["bounds"][2].as_f64().unwrap()-s["width"].as_f64().unwrap());
+            }
             let id = self.emit_style(&s, i, false);
             writeln!(
                 out,
-                "<Inline key=\"{i}\" name={{{}}} s={{p[{id}]}} text={{{}}}>",
+                "<Inline{props} key=\"{i}\" name={{{}}} s={{p[{id}]}} text={{{}}}>",
                 n["slot"], n["text"]
             )
             .unwrap();
@@ -168,6 +184,7 @@ impl Template<'_> {
         }
     }
     fn node(&mut self, n: &Value, order: usize, stretch: bool) {
+        if n["drawerMenu"] == true {return self.drawer_menu(n, order);}
         let slot = n["slot"].as_str().unwrap();
         let st = &n["style"];
         let id = self.emit_style(st, order, stretch);
@@ -328,6 +345,11 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             }
             t.jsx.push_str("</TriggerList>;}\n");
         }
+        let drawer_menu=example["drawerMenu"]==true;
+        if drawer_menu {
+            t.jsx.push_str("import {Drawer13} from './joined';\nimport {DrawerMenu,DrawerRow} from '../DrawerContent';\n");
+            writeln!(t.jsx,"export function {component}(){{return React.useContext(MobileOverlay)?<{component}Branch0/>:<Drawer13/>;}}").unwrap();
+        }
         let nested = example["nested"] == true;
         if nested || example["responsive"] == true {
             branches = example["branches"].as_array().unwrap().iter().collect();
@@ -343,7 +365,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             let popup = &viewport["children"][0];
             let base = t.emit_style(&trigger["style"], index, false);
             let hot = t.emit_style(&trigger["hot"], 0, false);
-            let function = if branches.len() > 1 && !(nested && index == 0) {
+            let function = if branches.len() > 1 && !(nested && index == 0 && !drawer_menu) {
                 format!("{component}Branch{index}")
             } else {
                 component.clone()
@@ -366,6 +388,20 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             }
             let mut back_prop = "";
             let mut finish_prop = "";
+            let mut trigger_prop="";
+            if let Some(tree)=trigger.get("swipe"){
+                t.jsx.push_str("import {SwipeArea} from '../DrawerContent';\n");
+                t.swipe_area(tree,&mut extras);
+            } else if drawer_menu {
+                if index==0{
+                    write!(extras," trigger={{open=><Action name=\"Menu\" text=\"\" s={{p[base]}} hover={{p[hot]}} dismiss={{open}}>").unwrap();
+                    t.inline_children(trigger,trigger,&mut extras);
+                    extras.push_str("</Action>}");
+                }else{
+                    trigger_prop=",trigger";
+                    extras.push_str(" trigger={trigger}");
+                }
+            }
             if popup["menuTrigger"] == true {
                 t.jsx.push_str("import {Dialog2} from './joined';\n");
                 extras.push_str(" trigger={open=><Dialog2 onSelect={open}/>}");
@@ -416,7 +452,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                 let rule = t.emit_style(&bar["style"], 0, false);
                 write!(extras, " handle={{p[{rule}]}}").unwrap();
             }
-            writeln!(t.jsx,"export function {function}({{options,base={base},hot={hot}{back_prop}}}:{{options?:Options;base?:number;hot?:number;onBack?:()=>void}}){{\nconst p=React.useContext(Context).particles;\nreturn {wrapper}<Modal{extras} name={name:?} s={{p[base]}} hover={{p[hot]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{(dismiss{finish_prop})=><>",trigger["text"]).unwrap();
+            writeln!(t.jsx,"export function {function}({{options,base={base},hot={hot}{back_prop}{trigger_prop}}}:{{options?:Options;base?:number;hot?:number;onBack?:()=>void;trigger?:(open:()=>void)=>React.ReactNode}}){{\nconst p=React.useContext(Context).particles;\nreturn {wrapper}<Modal{extras} name={name:?} s={{p[base]}} hover={{p[hot]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{(dismiss{finish_prop})=><>",trigger["text"]).unwrap();
             for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
                 // The composer's offscreen live region is outside CSS flow.
                 if embedded && ch["tag"] == "span" && ch["text"] == "" && ch["children"] == json!([]) {

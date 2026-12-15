@@ -8,7 +8,11 @@ const inputs = game.GetService("UserInputService");
 
 // The signed axis and inset are compiled from the starting CSS transform.
 // Keep pointer updates and both transitions off React's render path.
-export function useOverlayMotion(popup: Popup, close: () => void) {
+export function useOverlayMotion(
+  popup: Popup,
+  close: () => void,
+  swipe?: InputObject,
+) {
   const [progress, update] = React.useBinding(0);
   const [peek, setPeek] = React.useBinding(0);
   const expanded = React.useRef(false);
@@ -55,7 +59,58 @@ export function useOverlayMotion(popup: Popup, close: () => void) {
   }, [popup, close]);
   React.useLayoutEffect(() => {
     closing.current = false;
-    if (!popup.peek) animate(1);
+    if (swipe && swipe.UserInputState !== Enum.UserInputState.End) {
+      // The compiled left edge rail uses Base UI's opposite-direction opening
+      // gesture. The release threshold is half the popup or a 0.1 px/ms flick.
+      const mouse = swipe.UserInputType === Enum.UserInputType.MouseButton1;
+      const start = swipe.Position.X;
+      const size = math.min(
+        popup.maxWidth,
+        game.GetService("Workspace").CurrentCamera!.ViewportSize.X -
+          popup.gutter,
+      );
+      let previous = start,
+        time = os.clock(),
+        velocity = 0;
+      const moved = inputs.InputChanged.Connect((event) => {
+        if (
+          mouse
+            ? event.UserInputType !== Enum.UserInputType.MouseMovement
+            : event !== swipe
+        )
+          return;
+        const now = os.clock();
+        velocity =
+          (event.Position.X - previous) / math.max(1, (now - time) * 1000);
+        time = now;
+        previous = event.Position.X;
+        update(math.clamp((previous - start) / math.max(1, size), 0, 1));
+      });
+      const ended = inputs.InputEnded.Connect((event) => {
+        if (
+          mouse
+            ? event.UserInputType !== Enum.UserInputType.MouseButton1
+            : event !== swipe
+        )
+          return;
+        release.current?.();
+        if (
+          previous > start &&
+          (progress.getValue() >= 0.5 ||
+            (os.clock() - time < 0.1 && velocity >= 0.1))
+        )
+          animate(1);
+        else dismiss();
+      });
+      const blur = inputs.WindowFocusReleased.Connect(dismiss);
+      release.current = () => {
+        moved.Disconnect();
+        ended.Disconnect();
+        blur.Disconnect();
+        release.current = undefined;
+      };
+    } else if (swipe) dismiss();
+    else if (!popup.peek) animate(1);
     else if (peek.getValue() > 0)
       animate(expanded.current ? 1 : peek.getValue());
     return () => {

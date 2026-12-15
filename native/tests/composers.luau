@@ -76,7 +76,7 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		assert(editor.MultiLine and editor.Parent.Placeholder.Visible, id)
 		local send, attach = actions(host)
 		assert(not send.Interactable, id .. " empty")
-		local silent = id == "p-composer-2" or id == "p-composer-5" or id == "p-composer-10"
+		local silent = id == "p-composer-13" or id == "p-composer-2" or id == "p-composer-5" or id == "p-composer-10"
 		if id == "p-composer-2" then
 			local first = text(host, "Search by name or team. Try @design, or @zz for no")
 			local last = text(host, "menu.")
@@ -150,7 +150,7 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 			)
 			click(actions(host))
 			text(host, "Sent: Hi 👎 ❤️ ")
-		elseif id == "p-composer-1" or silent then
+		elseif id == "p-composer-1" or (silent and id ~= "p-composer-13") then
 			if id == "p-composer-10" then
 				click(attach)
 				assert(editor.Text == "@" and editor:IsFocused(), "insert mention")
@@ -230,7 +230,8 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		editor.Text ..= "World"
 		task.wait(0.15)
 		assert(editor:IsFocused() and editor.Text == "Hello\nWorld", id .. " multiline")
-		local stacked = id == "p-composer-6"
+		local stacked = id == "p-composer-13"
+			or id == "p-composer-6"
 			or id == "p-composer-12"
 			or id == "p-composer-1"
 			or id == "p-composer-4"
@@ -252,5 +253,5 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 end
 root:unmount()
 gui:Destroy()
-assert(count == 22)
+assert(count == 24)
 return { composers = count }

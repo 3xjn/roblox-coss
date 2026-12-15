@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { mentionGroups } from "./mention-groups.mjs";
 import { registry } from "./registry.mjs";
 import { geometry, settle } from "./tabs.mjs";
 
@@ -134,6 +135,11 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
           return 0;
         };
       });
+    const grouped = src.includes("mentionAndKeepOpen");
+    if (grouped)
+      await page.route("https://images.unsplash.com/**", (route) =>
+        route.abort(),
+      );
     await page.keyboard.type(trigger + probe);
     const popup = page.locator("[data-slot=composer-popup]"),
       items = popup.locator("[data-slot=composer-item]");
@@ -157,7 +163,7 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
       throw Error("Missing composer highlight");
     const rows = [];
     const count = emoji?.items.length ?? (await items.count());
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; !grouped && i < count; i++) {
       const entry = emoji?.items[i];
       if (entry) {
         const query = emoji.lookup[entry.shortcode]?.includes(i)
@@ -246,6 +252,10 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
       idle,
       rows,
     });
+    if (grouped) {
+      await mentionGroups(page, box, popup, items, menus.at(-1), inspect, src);
+      continue;
+    }
     if (src.includes('variant="chip"')) {
       await captureChips(page, box, menus.at(-1), inspect, attachIcons);
       continue;

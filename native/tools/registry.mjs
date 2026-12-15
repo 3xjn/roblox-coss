@@ -54,7 +54,7 @@ function editorPlan(ast, id) {
   if (id === "p-form-2") return "profileForm";
   if (id === "p-field-2") return "plain";
   if (id === "p-field-5") return "validity";
-  if (/^p-composer-(1|2|4|5|6|7|8|9|10|11|12)$/.test(id)) return "composer";
+  if (/^p-composer-(1|2|4|5|6|7|8|9|10|11|12|13)$/.test(id)) return "composer";
   if (id === "p-group-2" || id === "p-input-group-8") return "copy";
   if (id === "p-group-12") return "tips";
   // Only single-line informational popovers can use the hint surface.

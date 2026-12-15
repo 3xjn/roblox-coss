@@ -938,6 +938,7 @@ test("all upstream combobox examples compile with ordered selections and measure
       ...ids,
       "p-field-8",
       "p-field-9",
+      "p-group-23",
     ]);
     for (const id of ids) assert.ok(jsx.includes('["' + id + '",Combobox'));
     for (const i of [9, 12, 14, 19, 20]) {
@@ -1863,6 +1864,7 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const ids = {
     input: [10],
     dialog: [2],
+    drawer: [13],
     "input-group": [17, 18],
     popover: [3, 4],
     group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 22],
@@ -1885,6 +1887,9 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
         assert.ok(mode[id].dialog);
         assert.ok(source.includes("export function Dialog2("));
         assert.deepEqual(menu.spec.labels, ["Open dialog"]);
+      } else if (id === "p-drawer-13") {
+        assert.ok(mode[id].drawer);
+        assert.ok(source.includes("export function Drawer13("));
       } else assert.ok(source.includes(JSON.stringify(id)));
       assert.ok(cap > 0);
       const nodes = flat(views[0]);
@@ -2069,7 +2074,7 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
       );
       assert.equal(
         menu.submenus.length,
-        id === "p-menu-1"
+        ["p-menu-1", "p-drawer-13"].includes(id)
           ? 2
           : ["p-menu-7", "p-context-menu-3"].includes(id)
             ? 1
@@ -2087,6 +2092,14 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
         assert.equal(child.spec.inset, -5);
         assert.ok(child.spec.labels.length >= 2);
         owner = child.panel;
+      }
+      if (id === "p-drawer-13") {
+        assert.deepEqual(
+          rows.filter((n) => n.disabled).map((n) => n.joinItem),
+          [5],
+        );
+        assert.equal(menu.spec.initial[6], true);
+        continue;
       }
       if (id === "p-menu-1") {
         assert.deepEqual(
@@ -2502,11 +2515,57 @@ test("informational field popovers preserve the pinned trigger and paragraph", (
   }
 });
 
+test("all pinned examples have browser captures in every theme and breakpoint", () => {
+  const read = (name) => JSON.parse(readFileSync("dist/" + name + ".json"));
+  const inventory = read("registry").examples;
+  const report = read("coverage").examples;
+  assert.equal(Object.keys(inventory).length, 531);
+  assert.deepEqual(Object.keys(report).sort(), Object.keys(inventory).sort());
+  for (const id of Object.keys(report))
+    assert.deepEqual(
+      [...report[id].modes].sort(),
+      ["darkcompact", "darkwide", "lightcompact", "lightwide"],
+      id,
+    );
+  const files = read("file-input"),
+    toolbar = read("toolbar"),
+    combos = read("combobox"),
+    particles = read("particles");
+  for (const mode of Object.keys(files)) {
+    const input = files[mode]["p-input-5"].base;
+    assert.deepEqual(
+      input.children.map((c) => c.text),
+      ["Choose File", "No file chosen"],
+    );
+    assert.equal(input.children[1].w[0], 1);
+    const bar = toolbar[mode]["p-toolbar-1"];
+    assert.equal(bar.initial, 1);
+    assert.equal(bar.views.length, 4);
+    assert.equal(bar.tips.length, 6);
+    assert.deepEqual(
+      bar.selects[0].rows.map((n) => n.label),
+      ["Helvetica", "Arial", "Times New Roman"],
+    );
+    assert.ok(bar.fonts[2].bounds[2] > bar.fonts[0].bounds[2]);
+    const filter = combos[mode]["p-group-23"];
+    assert.equal(filter.filters.length, 26);
+    assert.deepEqual(filter.spec.defaults, ["Alex Chen", "Sarah Johnson"]);
+    const nested = particles[mode]["p-drawer-13"];
+    assert.ok(nested.drawerMenu && nested.branches.length === 3);
+    const swipe = particles[mode]["p-drawer-14"];
+    assert.equal(swipe.trigger.swipe.bounds[3], 322);
+    assert.deepEqual(
+      swipe.viewport.children[0].style.enter.slide,
+      [-1, 0, 0, 0],
+    );
+  }
+});
+
 test("native field views follow the upstream editor plans and capture focus rings", () => {
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 81);
+  assert.equal(names.length, 82);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -2600,6 +2659,23 @@ test("native field views follow the upstream editor plans and capture focus ring
       }
     }
     const flatten = (n) => [n, ...n.children.flatMap(flatten)];
+    const [directory] = mode["p-composer-13"].menus;
+    assert.deepEqual(
+      directory.sections.map((n) => n.text),
+      ["Team members", "Contacts", "Tags"],
+    );
+    assert.equal(directory.rows.length, 39);
+    assert.equal(
+      directory.rows.filter(
+        (n) => n.kind === "member" && flatten(n.body).some((c) => c.photo),
+      ).length,
+      8,
+    );
+    assert.equal(directory.rows.filter((n) => n.chip.icon).length, 2);
+    assert.equal(
+      directory.rows.find((n) => n.label === "Sarah Lim").description,
+      "Clients\nNewsletter",
+    );
     const registration = mode["p-field-18"];
     assert.deepEqual(registration.roles, [
       "developer",
@@ -3339,6 +3415,7 @@ test("gallery includes every upstream component family", () => {
   if (examples.has("Calendar1")) examples.add("Calendar");
   if (examples.has("Skeleton1")) examples.add("Skeleton");
   if (examples.has("Toast1")) examples.add("Toast");
+  if (examples.has("Toolbar1")) examples.add("Toolbar");
   for (const file of readdirSync("../upstream").filter((file) =>
     file.endsWith(".tsx"),
   )) {

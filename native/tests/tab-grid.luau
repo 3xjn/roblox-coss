@@ -41,6 +41,15 @@ if calendars then
     byName[pair[1]]=pair[2]
   end
 end
+if mixed then
+	local editors = require(r.Coss.generated.fields)
+	local overlays = require(r.Coss.generated.examples)
+	byName["p-input-5"] = editors.Input5
+	byName["p-toolbar-1"] = editors.Toolbar1
+	byName["p-group-23"] = require(r.Coss.generated.pickers).Group23
+	byName["p-drawer-13"] = overlays.PDrawer13
+	byName["p-drawer-14"] = overlays.PDrawer14
+end
 if wrappers then
 	local pickers = require(r.Coss.generated.pickers)
 	for _, group in
@@ -209,6 +218,18 @@ for name in items do
 			elseif name == "p-card-2" or name == "p-card-3" then "Mask"
 			else "Trigger"
 		assert(canvas[name]:FindFirstChild(marker, true), name)
+	elseif mixed and name ~= "p-composer-13" then
+		local marker = ({
+			["p-input-5"] = "Filename",
+			["p-toolbar-1"] = "Toolbar",
+			["p-drawer-14"] = "SwipeArea",
+			["p-group-23"] = "RemoveFilter",
+		})[name]
+		if marker then
+			assert(canvas[name]:FindFirstChild(marker, true), name)
+		else
+			assert(name == "p-drawer-13" and canvas[name]:FindFirstChildWhichIsA("GuiButton", true), name)
+		end
 	elseif fields then
 		assert(canvas[name]:FindFirstChildWhichIsA("TextBox", true), name)
 	else

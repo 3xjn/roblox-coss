@@ -217,7 +217,7 @@ pointer travel into the popup and viewport collision padding remain open.
 Studio virtual input reserves Escape, so verify that key manually.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. The field compiler covers 81 examples across Fields and related groups.
+focus. The field compiler covers 82 examples across Fields and related groups.
 Field 18 captures both required inputs, their error combinations, the role
 picker, newsletter checkbox and pending submission. Input Group 27 combines
 a language picker with a growing code textarea and timed copy feedback.
@@ -276,7 +276,7 @@ Native text wrapping, read-only selection, shadows and manual resizing
 remain fidelity gaps.
 
 Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11)
-and six with suggestions (1, 2, 5, 6, 10, 12). Type `@` for mentions or `/` for actions
+and seven with suggestions (1, 2, 5, 6, 10, 12, 13). Type `@` for mentions or `/` for actions
 in 1, 6 and 10. Composer 6 uses measured inline chips and restores the
 trigger and label on submit. Copying the native selection can include the
 nonbreaking spaces used to reserve icon space. Run `tests/composer-chips.luau`
@@ -288,6 +288,11 @@ Composer 2 searches by name or team. Try `@design` or `@zz`. It uses the
 upstream 500 ms delay and spinner, cancels stale searches, and hides the
 popup when nothing matches. The help text follows Chromium's measured
 line breaks as the editor resizes.
+Composer 13 measures a directory with team members, contacts and tags.
+Search by name, team or tag. With a suggestion highlighted, Shift+Enter
+or Shift+click inserts a chip and retains the query. Enter commits one
+choice and closes the suggestions. The photo renderer uses upstream
+initials when editable images are unavailable.
 In Composer 12, type `:thu` or `:like` and select an emoji. The build runs
 the pinned Coss search function over shortcode and keyword substrings and
 emits ranked row indices. Roblox looks up the query and inserts ordinary
@@ -570,7 +575,10 @@ properties and unsupported CSS effects cannot be changed through this file.
 The first build fetches the pinned cosscom/ui revision in `tools/registry.mjs`
 into an ignored sparse checkout under `tools/target`. The checkout includes
 the upstream MIT license. Subsequent builds verify the revision and worktree.
-`dist/registry.json` lists 56 components and 531 examples.
+`dist/registry.json` lists 56 components and 531 examples. Compiler tests
+require a capture in all four modes for each pinned example. The separate
+`verified` and `unsupported` fields in `dist/coverage.json` track fidelity
+limitations. Capture counts alone cannot establish visual or input parity.
 `tools/particles.mjs` bundles the actual examples and compiles their Tailwind
 classes, then captures the rendered trees in Chromium at 390 and 1024 px
 with Cal Sans and Paper Mono in both themes. `tools/src/particles.rs` lowers
@@ -794,10 +802,24 @@ section selector on narrow screens. Examples lists the generated standalone
 controls by upstream filename. Right-click the ContextMenu example
 and hover over Tooltip and PreviewCard. Switch themes on Controls.
 
+The Actions toolbar uses the upstream alignment controls, formatting buttons,
+font selector and tooltips. The viewport scrolls horizontally when narrow.
+Groups includes the searchable member filter. Overlays includes the
+responsive menu drawer and the left-edge swipe area.
+Run `node tools/tab-grid.mjs darkwide mixed` for the six corresponding
+fixtures, including Composer 13 and Input 5. The Studio tests are
+`tests/toolbar.luau`, `tests/assignee.luau`, `tests/drawer-menu.luau` and
+`tests/directory.luau`.
+
+Input 5 uses Chromium's file control text and geometry. Roblox Player
+has no general local file chooser. The control stays inactive until a host
+provides `Coss.FilePicker.Provider` with a value of type
+`(select: (name: string) => void) => void`. Pass the display name to
+`select` on success. The host handles file access and cancellation.
+
 These examples cover the main interaction for each family. They do not
 implement every upstream prop, variant, keyboard or touch interaction.
-For example, Composer supports text and mentions, Drawer uses buttons
-for dismissal, and the separate public ToastStack shows individual rows. The browser
+For example, the separate public ToastStack shows individual rows. The browser
 comparison below only measures selected styles and states.
 
 Each press of **Default Toast** adds a notification. The gallery keeps the

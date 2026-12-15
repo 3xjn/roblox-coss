@@ -6,7 +6,7 @@ import { Rule, Region, Decor, colors } from "./Selection";
 export interface Chip {
   surface: Rule;
   label: Rule;
-  icon: Rule;
+  icon?: Rule;
 }
 
 const textService = game.GetService("TextService");
@@ -100,7 +100,7 @@ export function chipLayer(
           {...placement(box, text.sub(1, start - 1), token, chip)}
         >
           <Decor s={chip.surface} />
-          <Region name="Icon" s={chip.icon} />
+          {chip.icon && <Region name="Icon" s={chip.icon} />}
         </frame>
       );
     });

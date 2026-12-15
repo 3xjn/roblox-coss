@@ -52,6 +52,7 @@ export const visualGrids = (mode) => ({
     "card-panel-grid",
   ],
   fields: [280, 400, 4, "field-grid"],
+  mixed: [528, 344, 2, "mixed-grid"],
   otp: [360, 154, 3, "otp-grid"],
   routes: [536, 130, 2, "route-grid"],
   "picker-groups": [

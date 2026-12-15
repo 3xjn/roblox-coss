@@ -15,6 +15,8 @@ import {
   Card1 as Card,
   cardExamples,
   fieldExamples,
+  Toolbar1,
+  Input5,
   otpExamples,
   quantityExamples,
   NumberField1 as NumberField,
@@ -119,11 +121,12 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   ],
   Commands: commandExamples,
   Selects: selectExamples,
-  Combobox: comboboxExamples,
+  Combobox: comboboxExamples.filter(([id]) => id !== "p-group-23"),
   Autocomplete: autocompleteExamples,
   Tabs: tabExamples,
   Navigation: routeExamples,
   Groups: [
+    ...comboboxExamples.filter(([id]) => id === "p-group-23"),
     ...joinedExamples.filter(
       ([name]) =>
         !name.match("^p%-breadcrumb%-")[0] &&
@@ -136,6 +139,7 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
     ([name]) => name.match("^p%-breadcrumb%-")[0] !== undefined,
   ),
   Fields: [
+    ["p-input-5", Input5],
     ...joinedExamples.filter(
       ([name]) => name.match("^p%-input%-")[0] !== undefined,
     ),
@@ -233,63 +237,6 @@ function Signup({ report }: { report: Report }) {
     </C.Form>
   );
 }
-function EditorToolbar({ report }: { report: Report }) {
-  const [align, set] = React.useState(0);
-  const t = React.useContext(Context);
-  return (
-    <C.Toolbar>
-      {[0, 1, 2].map((i) => (
-        <textbutton
-          key={tostring(i)}
-          Text=""
-          LayoutOrder={i}
-          Size={UDim2.fromOffset(32, 32)}
-          {...(align === i ? t.kbd : t.ghostButton).surface}
-          Event={{ Activated: () => set(i) }}
-        >
-          <uicorner />
-          {[0, 1, 2].map((j) => (
-            <frame
-              key={tostring(j)}
-              Size={UDim2.fromOffset(j === 1 ? 8 : 13, 1)}
-              BackgroundColor3={t.input.label.TextColor3}
-              BorderSizePixel={0}
-              Position={UDim2.fromOffset(9 + (j === 1 ? i * 2 : 0), 11 + j * 5)}
-            />
-          ))}
-        </textbutton>
-      ))}
-      <frame
-        LayoutOrder={3}
-        Size={UDim2.fromOffset(1, 20)}
-        {...t.separator.surface}
-      />
-      <C.Toggle order={4} text="$" square />
-      <C.Toggle order={5} text="%" square />
-      <frame
-        LayoutOrder={6}
-        Size={UDim2.fromOffset(1, 20)}
-        {...t.separator.surface}
-      />
-      <frame
-        LayoutOrder={7}
-        BackgroundTransparency={1}
-        Size={new UDim2(1, -276, 1, 0)}
-      >
-        <C.Select
-          items={["Helvetica", "Arial", "Georgia"]}
-          defaultValue="Helvetica"
-        />
-      </frame>
-      <C.Button
-        order={8}
-        width={new UDim(0, 58)}
-        text="Save"
-        onClick={() => report("Formatting saved")}
-      />
-    </C.Toolbar>
-  );
-}
 function examples(page: string, report: Report): Example[][] {
   switch (page) {
     case "Forms":
@@ -366,6 +313,8 @@ function examples(page: string, report: Report): Example[][] {
           ["Drawer · Profile footers", <C.Drawer variant="profile" />],
           ["Drawer · Menu", <C.Drawer variant="menu" />],
           ["Drawer · Responsive", <C.Drawer variant="responsive" />],
+          ["Drawer · Responsive menu", <C.Drawer variant="responsiveMenu" />],
+          ["Drawer · Swipe", <C.Drawer variant="swipe" />],
           ["Drawer · Chat", <C.Drawer variant="chat" />],
           ["Drawer · Composer", <C.Drawer variant="composer" />],
           ["Sheet", <C.Sheet />],
@@ -408,7 +357,7 @@ function examples(page: string, report: Report): Example[][] {
         ],
         [
           ["SegmentedControl", <Navigation />],
-          ["Toolbar", <EditorToolbar report={report} />],
+          ["Toolbar", <Toolbar1 />],
           ["Collapsible", <Collapsible />],
         ],
       ];

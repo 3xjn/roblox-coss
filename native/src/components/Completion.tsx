@@ -16,15 +16,22 @@ export interface Row {
   terms?: string[];
   value?: string;
   lines?: Rule[];
+  content?: () => React.Element;
 }
 export interface Tool {
   s: Rule;
   icon: () => React.Element;
 }
+interface Filter {
+  s: Rule;
+  decoration: () => React.Element;
+  trigger: Tool;
+  remove: Tool;
+}
 interface Spec {
   disabled: boolean;
   combo?: boolean;
-  multiple?: "team" | "chips";
+  multiple?: "team" | "chips" | "filter";
   defaults?: string[];
   minEditor?: number;
   padding?: number;
@@ -60,6 +67,7 @@ interface Spec {
   values?: string[];
 }
 export interface Props {
+  filters?: Filter[];
   onPick?: (value: string) => void;
   formatInput?: (text: string) => string;
   normalizeInput?: (text: string) => string;
@@ -124,6 +132,7 @@ export function Completion(props: Props) {
   const active = React.useContext(PageActive);
   const editor = React.useRef<TextBox>();
   const anchor = React.useRef<Frame>();
+  const trigger = React.useRef<TextButton>();
   const detached = props.header !== undefined;
   const [value, setValue] = React.useState(
     detached ? "" : (spec.initial ?? ""),
@@ -134,6 +143,9 @@ export function Completion(props: Props) {
     spec.matches ? "" : (spec.initial ?? ""),
   );
   const [filter, setFilter] = React.useState("");
+  const [checked, check] = React.useState(
+    props.filters ? spec.defaults : undefined,
+  );
   const triggerFocus = React.useRef(false);
   const committed = spec.combo ? selected : value;
   const clearing = committed !== "" && props.clear !== undefined;
@@ -171,6 +183,19 @@ export function Completion(props: Props) {
   }
   function pick(row: Row) {
     const target = display(row);
+    if (checked) {
+      check(
+        checked.includes(target)
+          ? checked.filter((v) => v !== target)
+          : [...checked, target],
+      );
+      const stay = value === "" ? spec.keepOpen : spec.filteredOpen;
+      write("");
+      setValue("");
+      if (stay) editor.current?.CaptureFocus();
+      else close();
+      return;
+    }
     if (!detached) write(target);
     setValue(detached ? "" : target);
     if (spec.combo) selectRow(target);
@@ -298,21 +323,40 @@ export function Completion(props: Props) {
     </>
   );
   if (props.header) {
+    const first = checked?.[0];
+    const rows = props.groups[0].rows;
+    const variant =
+      first !== undefined && checked
+        ? rows.findIndex((row) => row.value === first) * rows.size() +
+          checked.size()
+        : 0;
+    const group = props.filters?.[variant];
     const caption = selected === "" ? props.caption! : props.chosen!;
     const face = open ? props.opened! : normal;
     const search = props.search!;
     return (
       <frame
-        ref={anchor}
         LayoutOrder={props.order}
-        Size={normal.size}
+        Size={group?.s.size ?? normal.size}
         BackgroundTransparency={1}
       >
+        {group && group.decoration()}
+        {group && (
+          <FilterReset
+            button={group.remove}
+            reset={() => {
+              check([]);
+              close();
+            }}
+          />
+        )}
         <textbutton
           key="Trigger"
-          {...colors(face, over)}
+          ref={trigger}
+          {...colors(open ? face : (group?.trigger.s ?? face), over)}
           Text=""
-          Size={full}
+          Size={group?.trigger.s.size ?? full}
+          Position={group?.trigger.s.pos}
           AutoButtonColor={false}
           Event={{
             MouseEnter: () => hover(true),
@@ -320,31 +364,38 @@ export function Completion(props: Props) {
             Activated: () => (open ? close() : show(true)),
           }}
         >
-          <Decor s={face} />
-          <textlabel
-            key="Value"
-            {...colors(caption)}
-            {...label(caption)}
-            Text={selected || caption.text}
-            TextTruncate={Enum.TextTruncate.AtEnd}
-            TextXAlignment={Enum.TextXAlignment.Left}
-            Position={caption.pos}
-            Size={
-              new UDim2(
-                0,
-                props.chevron!.pos.X.Offset - 2 * caption.pos.X.Offset,
-                0,
-                caption.size.Y.Offset,
-              )
-            }
-          />
-          <Region name="Chevron" s={props.chevron!} />
+          <Decor s={group?.trigger.s ?? face} />
+          {group ? (
+            group.trigger.icon()
+          ) : (
+            <>
+              <textlabel
+                key="Value"
+                {...colors(caption)}
+                {...label(caption)}
+                Text={selected || caption.text}
+                TextTruncate={Enum.TextTruncate.AtEnd}
+                TextXAlignment={Enum.TextXAlignment.Left}
+                Position={caption.pos}
+                Size={
+                  new UDim2(
+                    0,
+                    props.chevron!.pos.X.Offset - 2 * caption.pos.X.Offset,
+                    0,
+                    caption.size.Y.Offset,
+                  )
+                }
+              />
+              <Region name="Chevron" s={props.chevron!} />
+            </>
+          )}
         </textbutton>
         {active && open && (
           <Results
             config={props}
-            anchor={anchor.current!}
+            anchor={trigger.current!}
             query={value}
+            checked={checked}
             selected={selected}
             close={close}
             pick={pick}
@@ -502,6 +553,29 @@ export function Completion(props: Props) {
           />
         )}
     </frame>
+  );
+}
+
+function FilterReset({ button, reset }: { button: Tool; reset: () => void }) {
+  const [over, hover] = React.useBinding(false);
+  const s = button.s;
+  return (
+    <textbutton
+      key="RemoveFilter"
+      {...colors(s, over)}
+      Size={s.size}
+      Position={s.pos}
+      Text=""
+      AutoButtonColor={false}
+      Event={{
+        MouseEnter: () => hover(true),
+        MouseLeave: () => hover(false),
+        Activated: reset,
+      }}
+    >
+      <Decor s={s} />
+      {button.icon()}
+    </textbutton>
   );
 }
 
@@ -720,16 +794,23 @@ export function Results({
   const margin = header ? 5 : 8;
   const width = math.min(
     screen.X - 2 * margin,
-    header
-      ? math.max(anchor.AbsoluteSize.X, (options?.width ?? 0) + gutter)
-      : math.max(
-          panel.size.X.Offset,
-          (status?.size.X.Offset ?? 0) + 2 * border,
-        ),
+    config.filters
+      ? panel.size.X.Offset
+      : header
+        ? math.max(anchor.AbsoluteSize.X, (options?.width ?? 0) + gutter)
+        : math.max(
+            panel.size.X.Offset,
+            (status?.size.X.Offset ?? 0) + 2 * border,
+          ),
   );
   const position = UDim2.fromOffset(
     math.clamp(
-      math.round(origin.X) + (header ? 0 : panel.pos.X.Offset),
+      math.round(origin.X) +
+        (config.filters && origin.X + width > screen.X - margin
+          ? anchor.AbsoluteSize.X - width
+          : header
+            ? 0
+            : panel.pos.X.Offset),
       margin,
       math.max(margin, screen.X - width - margin),
     ),
@@ -741,7 +822,9 @@ export function Results({
     const index =
       selected !== "" && query === ""
         ? entries.findIndex((row) => display(row) === selected)
-        : spec.auto && count > 0 && (!spec.combo || query !== "")
+        : spec.auto &&
+            count > 0 &&
+            (config.filters !== undefined || !spec.combo || query !== "")
           ? 0
           : -1;
     highlight(index);
@@ -969,6 +1052,7 @@ export function Results({
                         {config.indicator.icon()}
                       </Region>
                     )}
+                  {r.content?.()}
                   <React.Fragment key="Lines">
                     {r.lines?.map((s, k) => (
                       <textlabel

@@ -10,6 +10,7 @@ mod selects;
 mod sliders;
 mod strength;
 mod toasts;
+mod toolbar;
 use super::{alpha, color, curve};
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write, fs};
@@ -948,6 +949,25 @@ impl Sheet {
         }
         list
     }
+    // Independent menu subtrees use state zero. Delay element creation until
+    // the corresponding result is visible, including its avatar pixels.
+    fn suggestion_content(&mut self, node: &Value) -> String {
+        let start = self.jsx.len();
+        self.jsx.push_str("()=>{const i=0;return <>");
+        for child in node["children"].as_array().unwrap() {
+            let mut item = child.clone();
+            fn align(n: &mut Value) {
+                if n["text"] != "" && n["w"][0].as_f64().unwrap_or(0.) > 0. {
+                    n["style"]["inlineText"] = Value::Bool(true);
+                }
+                for c in n["children"].as_array_mut().unwrap() { align(c); }
+            }
+            align(&mut item);
+            self.node(vec![&item],vec![],&[],false);
+        }
+        self.jsx.push_str("</>;}");
+        self.jsx.split_off(start)
+    }
     fn joined(&mut self, groups: &Value) {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
@@ -1090,7 +1110,7 @@ impl Sheet {
             self.jsx.push_str("/>;}\n");
             // The modal owns its menu trigger. Rendering it separately would
             // leave the gallery with a second trigger lacking a destination.
-            if !dialog {
+            if !dialog && id != "p-drawer-13" {
                 list.push(format!("[{id:?},{label}]"));
             }
         }
@@ -1356,6 +1376,8 @@ impl Sheet {
     }
 }
 pub fn compile(particles: &Value) {
+    let toolbar: Value = serde_json::from_str(&fs::read_to_string("dist/toolbar.json").unwrap()).unwrap();
+    let files: Value = serde_json::from_str(&fs::read_to_string("dist/file-input.json").unwrap()).unwrap();
     let combos: Value =
         serde_json::from_str(&fs::read_to_string("dist/combobox.json").unwrap()).unwrap();
     let completions: Value =
@@ -1420,13 +1442,14 @@ pub fn compile(particles: &Value) {
     let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,useRegistration,Editor,FieldLabel,FieldAction,FieldCopy,FieldCounter,ValidityOutput,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
     field_imports.push_str("import {InlineLink} from '../Joined';\n");
     field_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
+    field_imports.push_str("import {CompiledToolbar,ToolbarAction} from '../CompiledToolbar';\nimport {FileInput} from '../FileInput';\nimport {AvatarPhoto} from '../AvatarPhoto';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
         "import {Palette,PalettePart} from '../Palette';\nimport {Spinner} from '../Selection';\n",
     );
     picker_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     picker_imports.push_str(
-        "import {Completion} from '../Completion';\nimport {MultiChoice} from '../MultiChoice';\n",
+        "import {AvatarPhoto} from '../AvatarPhoto';\nimport {Completion} from '../Completion';\nimport {MultiChoice} from '../MultiChoice';\n",
     );
     let mut common = None;
     let mut picker_common = None;
@@ -1461,6 +1484,12 @@ pub fn compile(particles: &Value) {
             let mut sheet = Sheet::default();
             sheet.select_arrows = selects[mode]["p-select-13"].clone();
             sheet.cards(&cards[mode]);
+            sheet.toolbar(&toolbar[mode]["p-toolbar-1"]);
+            let file = &files[mode]["p-input-5"]["base"];
+            let base = sheet.slot(&[file], &[]);
+            let button = sheet.slot(&[&file["children"][0]], &[]);
+            let value = sheet.slot(&[&file["children"][1]], &[]);
+            writeln!(sheet.jsx,"export function Input5({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();return <FileInput order={{order}} base={{p[{base}][0]}} button={{p[{button}][0]}} value={{p[{value}][0]}}/>;}}").unwrap();
             let mut fields_list = vec![];
             let mut entries = fields[mode].as_object().unwrap().iter().collect::<Vec<_>>();
             for (id, example) in particles[mode].as_object().unwrap() {
@@ -1533,6 +1562,10 @@ pub fn compile(particles: &Value) {
                                     serde_json::to_string(&matches).unwrap()
                                 ).unwrap();
                             }
+                            let footer = menu.get("footer").map(|node|sheet.suggestion_content(node));
+                            let bodies = menu["rows"].as_array().unwrap().iter().map(|row|
+                                row.get("body").map(|node|sheet.suggestion_content(node))
+                            ).collect::<Vec<_>>();
                             let mut rule =
                                 |node: &Value| format!("p[{}][0]", sheet.slot(&[node], &[]));
                             let mut panel = menu["surface"].clone();
@@ -1541,6 +1574,18 @@ pub fn compile(particles: &Value) {
                             let idle = rule(&menu["idle"]);
                             let hot = rule(&menu["hot"]);
                             write!(props, "{{surface:{surface},idle:{idle},hot:{hot},height:{idle}.size.Y.Offset,max:{surface}.size.Y.Offset,scrollbar:{surface}.scrollbar!,").unwrap();
+                            if let Some(content) = footer {
+                                let mut strip = menu["footer"].clone();
+                                strip["partial"] = Value::Bool(true);
+                                let footer = rule(&strip);
+                                write!(props, "footer:{footer},footerContent:{content},spacing:{},sections:[", menu["spacing"]).unwrap();
+                                for section in menu["sections"].as_array().unwrap(){
+                                    let mut heading=section.clone();
+                                    heading["style"]["inlineText"]=Value::Bool(true);
+                                    write!(props,"{},",rule(&heading)).unwrap();
+                                }
+                                props.push_str("],");
+                            }
                             for key in ["trigger", "prefix", "gap", "inset"] {
                                 write!(props, "{key}:{},", menu[key]).unwrap();
                             }
@@ -1574,7 +1619,7 @@ pub fn compile(particles: &Value) {
                                     .unwrap()
                             )
                             .unwrap();
-                            for row in menu["rows"].as_array().unwrap() {
+                            for (row,body) in menu["rows"].as_array().unwrap().iter().zip(bodies) {
                                 let layers = row["layers"]
                                     .as_array()
                                     .unwrap()
@@ -1585,9 +1630,13 @@ pub fn compile(particles: &Value) {
                                 let mut extra = String::new();
                                 if let Some(chip) = row.get("chip") {
                                     let surface = rule(&chip["surface"]);
-                                    let icon = rule(&chip["icon"]);
+                                    let icon = chip.get("icon").map(&mut rule).unwrap_or_else(|| "undefined".to_owned());
                                     let label = rule(&chip["label"]);
                                     write!(extra, "chip:{{surface:{surface},icon:{icon},label:{label}}},").unwrap();
+                                }
+                                if let Some(body) = body {
+                                    let base = rule(&row["body"]);
+                                    write!(extra, "content:{body},height:{base}.size.Y.Offset,group:{},tag:{},",row["group"],row["kind"]=="tag").unwrap();
                                 }
                                 for key in ["insert", "description"] {
                                     if let Some(value) = row.get(key) {

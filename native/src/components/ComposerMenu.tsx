@@ -12,9 +12,17 @@ interface Row {
   description?: string;
   chip?: Chip;
   layers: Rule[];
+  group?: number;
+  content?: () => React.Element;
+  height?: number;
+  tag?: boolean;
 }
 export interface Suggestions {
   trigger: string;
+  sections?: Rule[];
+  footer?: Rule;
+  footerContent?: () => React.Element;
+  spacing?: number;
   loading?: {
     panel: Rule;
     label: Rule;
@@ -37,6 +45,11 @@ export interface Suggestions {
 }
 interface Query {
   search: string;
+  typed: string;
+  right: string;
+  footer: number;
+  offsets: number[];
+  total: number;
   pending?: boolean;
   menu: Suggestions;
   rows: Row[];
@@ -46,7 +59,7 @@ interface Query {
 export interface MenuHandle {
   plain?: (draft: string) => string;
   insert?: (index: number) => void;
-  choose?: () => boolean;
+  choose?: (keep?: boolean) => boolean;
 }
 const input = game.GetService("UserInputService");
 const word = "[%w_.'%-" + string.char(128) + "-" + string.char(255) + "]";
@@ -87,8 +100,39 @@ function queryAt(
               r.description?.lower().find(search, 1, true)[0] !== undefined;
       });
   if (!rows.size() && !menu.loading) return;
+  if (
+    menu.sections &&
+    search.size() >= 2 &&
+    rows.some((r) => r.tag && r.search.sub(1, search.size()) === search)
+  ) {
+    rows.sort((a, b) => {
+      const rank = (r: Row) =>
+        !r.tag ? 2 : r.search.sub(1, search.size()) === search ? 0 : 1;
+      return (
+        rank(a) < rank(b) ||
+        (rank(a) === rank(b) && menu.rows.indexOf(a) < menu.rows.indexOf(b))
+      );
+    });
+  }
+  let total = 0;
+  const offsets = rows.map((row, i) => {
+    if (row.group !== undefined && (i === 0 || rows[i - 1].group !== row.group))
+      total +=
+        (i === 0 ? 0 : menu.spacing!) + menu.sections![row.group].size.Y.Offset;
+    const y = total;
+    total += row.height ?? menu.height;
+    return y;
+  });
   return {
     search,
+    typed,
+    right,
+    footer:
+      input.PreferredInput === Enum.PreferredInput.Touch
+        ? 0
+        : (menu.footer?.size.Y.Offset ?? 0),
+    offsets,
+    total,
     menu,
     rows,
     before: left.sub(1, start - 1),
@@ -148,6 +192,7 @@ export function ComposerMenu({
       handle.plain = (value) => document.plain(value);
     }
     let writing = false;
+    let keptOpen = false;
     let timer: thread | undefined;
     function cancel() {
       if (timer) task.cancel(timer);
@@ -205,11 +250,14 @@ export function ComposerMenu({
           : queryAt(menus, text, cursor);
       if (!q || document.contains(q.before.size() + 1)) {
         if (current) close();
+        keptOpen = false;
         return;
       }
       if (
         current?.before === q.before &&
         current.after === q.after &&
+        current.typed === q.typed &&
+        current.right === q.right &&
         current.search === q.search &&
         current.menu === q.menu &&
         current.rows.size() === q.rows.size() &&
@@ -240,29 +288,32 @@ export function ComposerMenu({
       setSelected(i);
       const scroller = viewport.current;
       if (scroller) {
-        const h = current.menu.height,
+        const startY = current.offsets[index],
+          bottom = startY + (current.rows[index].height ?? current.menu.height),
           y = scroller.CanvasPosition.Y;
         scroller.CanvasPosition = new Vector2(
           0,
           math.clamp(
             y,
-            math.max(0, (index + 1) * h - scroller.AbsoluteWindowSize.Y),
-            math.max(
-              0,
-              index * h,
-              (index + 1) * h - scroller.AbsoluteWindowSize.Y,
-            ),
+            math.max(0, bottom - scroller.AbsoluteWindowSize.Y),
+            math.max(0, startY, bottom - scroller.AbsoluteWindowSize.Y),
           ),
         );
       }
     }
-    function choose(i: number) {
-      if (!current || current.pending) return false;
-      const { menu, before, after, rows } = current;
+    function choose(i: number, keep = false) {
+      if (!current || current.pending || (keep && !current.menu.sections))
+        return false;
+      const { menu, before, rows } = current;
+      const after = keep ? current.right : current.after;
       const row = rows[i];
       const plain = menu.trigger + row.label;
       const token = row.chip ? chipText(box!, row.chip) : (row.insert ?? plain);
-      const space = after.find("^%s")[0] ? "" : " ";
+      const space = keep
+        ? " " + menu.trigger + current.typed
+        : after.find("^%s")[0]
+          ? ""
+          : " ";
       if (row.insert === undefined)
         document.commit(
           before,
@@ -272,10 +323,12 @@ export function ComposerMenu({
         );
       const prefix = before + token + space;
       write(prefix + after, prefix.size() + 1);
+      keptOpen = keep;
+      if (keep) refresh();
       return true;
     }
     pick.current = highlight;
-    handle.choose = () => choose(index);
+    handle.choose = (keep) => choose(index, keep);
     handle.insert = (i) => {
       const start = selection > 0 ? math.min(selection, cursor) : cursor;
       const finish = selection > 0 ? math.max(selection, cursor) : cursor;
@@ -314,8 +367,15 @@ export function ComposerMenu({
         if (
           !nested &&
           (code === Enum.KeyCode.Escape || code === Enum.KeyCode.ButtonB)
-        )
+        ) {
+          if (keptOpen) {
+            const { before, right: after } = current;
+            keptOpen = false;
+            document.edit(before + after);
+            write(before + after, before.size() + 1);
+          }
           return close();
+        }
         if (current.pending) return;
         if (code === Enum.KeyCode.Down || code === Enum.KeyCode.Up)
           highlight(
@@ -343,10 +403,13 @@ export function ComposerMenu({
   React.useLayoutEffect(() => {
     const host = boxes.get(0)?.FindFirstAncestor("composer");
     if (!query || !host?.IsA("GuiObject")) return;
-    const { menu, rows } = query;
+    const { menu } = query;
     const h = query.pending
       ? menu.loading!.panel.size.Y.Offset
-      : math.min(menu.max, rows.size() * menu.height + menu.inset * 2);
+      : math.min(
+          menu.max - (menu.footer?.size.Y.Offset ?? 0) + query.footer,
+          query.total + menu.inset * 2 + query.footer,
+        );
     function position() {
       const popup = surface.current;
       if (!popup || !host?.IsA("GuiObject")) return;
@@ -380,6 +443,7 @@ export function ComposerMenu({
   if (!query) return layer ?? <></>;
   const { menu, rows } = query;
   const pad = menu.inset;
+  const footer = query.footer;
   const loading = query.pending ? menu.loading : undefined;
   const panel = loading?.panel ?? menu.surface;
   const popup = createPortal(
@@ -417,11 +481,29 @@ export function ComposerMenu({
             BackgroundTransparency={1}
             BorderSizePixel={0}
             Position={UDim2.fromOffset(pad, pad)}
-            Size={new UDim2(1, -2 * pad, 1, -2 * pad)}
-            CanvasSize={UDim2.fromOffset(0, rows.size() * menu.height)}
+            Size={new UDim2(1, -2 * pad, 1, -2 * pad - footer)}
+            CanvasSize={UDim2.fromOffset(0, query.total)}
             ScrollingDirection={Enum.ScrollingDirection.Y}
             ScrollBarThickness={math.min(6, menu.scrollbar)}
           >
+            {menu.sections &&
+              rows.map((row, i) => {
+                if (i > 0 && rows[i - 1].group === row.group) return <></>;
+                const s = menu.sections![row.group!];
+                return (
+                  <frame
+                    key={"Section" + row.group!}
+                    BackgroundTransparency={1}
+                    Size={s.size}
+                    Position={UDim2.fromOffset(
+                      0,
+                      query.offsets[i] - s.size.Y.Offset,
+                    )}
+                  >
+                    <Region name="Heading" s={s} />
+                  </frame>
+                );
+              })}
             {rows.map((row, i) => {
               const style = i === selected ? menu.hot : menu.idle;
               return (
@@ -430,26 +512,34 @@ export function ComposerMenu({
                   Text=""
                   AutoButtonColor={false}
                   {...colors(style)}
-                  Position={UDim2.fromOffset(0, i * menu.height)}
+                  Position={UDim2.fromOffset(0, query.offsets[i])}
                   Size={
                     new UDim2(
                       1,
-                      rows.size() * menu.height + 2 * pad > menu.max
+                      query.total +
+                        2 * pad +
+                        (menu.footer?.size.Y.Offset ?? 0) >
+                      menu.max
                         ? -menu.scrollbar
                         : 0,
                       0,
-                      menu.height,
+                      row.height ?? menu.height,
                     )
                   }
                   Event={{
                     MouseEnter: () => pick.current?.(i),
                     Activated: () => {
                       pick.current?.(i);
-                      handle.choose?.();
+                      handle.choose?.(
+                        menu.sections !== undefined &&
+                          (input.IsKeyDown(Enum.KeyCode.LeftShift) ||
+                            input.IsKeyDown(Enum.KeyCode.RightShift)),
+                      );
                     },
                   }}
                 >
                   <Decor s={style} />
+                  {row.content?.()}
                   {row.layers.map((s, j) => (
                     <Region key={j} name="Content" s={s} />
                   ))}
@@ -457,6 +547,18 @@ export function ComposerMenu({
               );
             })}
           </scrollingframe>
+        )}
+        {footer > 0 && menu.footer && (
+          <frame
+            key="Footer"
+            Position={new UDim2(0, 1, 1, -footer - 1)}
+            Size={new UDim2(1, -2, 0, footer)}
+            BackgroundTransparency={1}
+          >
+            <Region name="Contents" s={menu.footer}>
+              {menu.footerContent?.()}
+            </Region>
+          </frame>
         )}
       </frame>
     </screengui>,

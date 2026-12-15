@@ -3,6 +3,7 @@ use super::*;
 impl Sheet {
     pub(super) fn select_children(&mut self, node: &Value, skip_value: bool) {
         self.jsx.push_str("()=> <>");
+        self.hint(node);
         for child in node["children"].as_array().unwrap() {
             if skip_value && child["slot"] == "select-value" {
                 continue;

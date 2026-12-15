@@ -408,19 +408,22 @@ export function FieldScope({
         inserted > 0 &&
         box.Text.sub(inserted, inserted) === "\n" &&
         (keys.IsKeyDown(Enum.KeyCode.Return) ||
-          keys.IsKeyDown(Enum.KeyCode.KeypadEnter)) &&
-        !keys.IsKeyDown(Enum.KeyCode.LeftShift) &&
-        !keys.IsKeyDown(Enum.KeyCode.RightShift)
+          keys.IsKeyDown(Enum.KeyCode.KeypadEnter))
       ) {
-        if (menu.choose?.()) return;
-        const draft =
-          box.Text.sub(1, inserted - 1) + box.Text.sub(inserted + 1);
-        if (draft.find("%S")[0]) {
-          update(prefix! + (menu.plain?.(draft) ?? draft));
-          box.Text = "";
-          setVariant(0);
-        } else box.Text = draft;
-        return;
+        const shift =
+          keys.IsKeyDown(Enum.KeyCode.LeftShift) ||
+          keys.IsKeyDown(Enum.KeyCode.RightShift);
+        if (menu.choose?.(shift)) return;
+        if (!shift) {
+          const draft =
+            box.Text.sub(1, inserted - 1) + box.Text.sub(inserted + 1);
+          if (draft.find("%S")[0]) {
+            update(prefix! + (menu.plain?.(draft) ?? draft));
+            box.Text = "";
+            setVariant(0);
+          } else box.Text = draft;
+          return;
+        }
       }
       const draftVariant = !box.Text.find("%S")[0]
         ? 0

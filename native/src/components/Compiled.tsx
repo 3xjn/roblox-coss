@@ -23,14 +23,21 @@ export function Inline({
   name,
   text,
   children,
-}: React.PropsWithChildren<ElementProps & { text: string }>) {
+  right,
+  fluid,
+}: React.PropsWithChildren<
+  ElementProps & { text: string; right?: boolean; fluid?: boolean }
+>) {
   const hot = React.useContext(Hover);
   const box = s.inline!;
-  const position =
-    hot && box.position !== box.hover
+  const position = right
+    ? new UDim2(1, box.position.X.Offset, 0, box.position.Y.Offset)
+    : hot && box.position !== box.hover
       ? hot.map((on) => (on ? box.hover : box.position))
       : box.position;
-  const size = UDim2.fromOffset(math.round(s.width), math.round(s.height));
+  const size = fluid
+    ? new UDim2(1, -s.width, 0, s.height)
+    : UDim2.fromOffset(math.round(s.width), math.round(s.height));
   if (text !== "")
     return (
       <textlabel
@@ -671,7 +678,7 @@ interface ModalProps extends ElementProps {
   backdrop: Rule;
   viewport: Rule;
   popup: Rule;
-  trigger?: (open: () => void) => React.ReactNode;
+  trigger?: (open: (swipe?: InputObject) => void) => React.ReactNode;
   confirmDraft?: (back: () => void) => React.ReactNode;
   onBack?: () => void;
   render: (dismiss: () => void, finish: () => void) => React.ReactNode;
@@ -688,14 +695,15 @@ function Surface({
   dismissOutside,
   handle,
   dismiss: close,
-}: ModalProps & { dismiss: () => void }) {
+  swipe,
+}: ModalProps & { dismiss: () => void; swipe?: InputObject }) {
   const {
     progress: enter,
     opacity,
     dismiss: finish,
     begin,
     resize,
-  } = useOverlayMotion(popup, close);
+  } = useOverlayMotion(popup, close, swipe);
   const slide = popup.slide;
   const corners = popup.corners;
   const y = viewport.anchor;
@@ -953,6 +961,7 @@ function Surface({
 
 export function Modal(props: ModalProps) {
   const [open, set] = React.useState(false);
+  const swipe = React.useRef<InputObject>();
   const active = React.useContext(PageActive);
   React.useEffect(() => {
     if (!active) set(false);
@@ -962,7 +971,10 @@ export function Modal(props: ModalProps) {
   return (
     <>
       {props.trigger ? (
-        props.trigger(() => set(true))
+        props.trigger((input) => {
+          swipe.current = input;
+          set(true);
+        })
       ) : (
         <Action
           name={props.name}
@@ -973,7 +985,9 @@ export function Modal(props: ModalProps) {
           dismiss={() => set(true)}
         />
       )}
-      {active && open && <Surface {...props} dismiss={dismiss} />}
+      {active && open && (
+        <Surface {...props} dismiss={dismiss} swipe={swipe.current} />
+      )}
     </>
   );
 }

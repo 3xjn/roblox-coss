@@ -1,3 +1,4 @@
+import { embedAvatar } from "./avatars.mjs";
 import { wrappedRows } from "./virtual-rows.mjs";
 import { wrapsField } from "./registry.mjs";
 import ts from "typescript";
@@ -41,6 +42,7 @@ export async function captureAutocomplete(
   const ids = Object.keys(inventory.examples)
     .filter(
       (n) =>
+        (combo && n === "p-group-23") ||
         wrapsField(inventory, n, family) ||
         (combo ? /^p-combobox-\d+$/.test(n) : /^p-autocomplete-\d+$/.test(n)),
     )
@@ -51,6 +53,7 @@ export async function captureAutocomplete(
  import {flushSync} from "react-dom";
  const root=createRoot(document.querySelector("main"));
  window.data={tags:${dataSource(11, "manyTags")},movies:${dataSource(12, "top100Movies")},addresses:${dataSource(16, "sampleAddresses")},fruits:${dataSource(combo ? 11 : 13, "items", family)}};
+ window.members=${ids.includes("p-group-23") ? dataSource(23, "members", "group") : "[]"};
  window.multiFruits=${combo ? dataSource(12, "items", family) : "[]"};
  window.show=(id,key=id)=>{const Demo=items[id];flushSync(()=>root.render(<Demo key={key}/>))};
  `,
@@ -137,7 +140,8 @@ export async function captureAutocomplete(
           }
           const root = await read(main);
           g.description = find(root, "field-description");
-          const detached = combo && [10, 17, 18].includes(num);
+          const filter = id === "p-group-23";
+          const detached = filter || (combo && [10, 17, 18].includes(num));
           const trigger = slot("trigger");
           let base = find(root, role("input-group"));
           if (chips) {
@@ -161,8 +165,16 @@ export async function captureAutocomplete(
           } else if (detached) {
             base = find(root, role("trigger"));
             g.normal = base;
-            g.caption = base.children[0];
-            g.chevron = base.children.at(-1);
+            if (filter) {
+              base.partial = true;
+              const clear = main.locator("[aria-label='Remove filter']");
+              await clear.hover();
+              await settle(page);
+              g.clearHover = await read(clear);
+            } else {
+              g.caption = base.children[0];
+              g.chevron = base.children.at(-1);
+            }
             await trigger.hover();
             await settle(page);
             g.hover = await read(trigger);
@@ -178,12 +190,16 @@ export async function captureAutocomplete(
             g.addon = find(head, role("start-addon"));
             spec.combo = true;
             spec.disabled = false;
-            spec.initial = (await slot("item")
-              .and(page.locator("[aria-selected=true]"))
-              .first()
-              .count())
-              ? g.caption.text
-              : "";
+            if (filter) {
+              spec.multiple = "filter";
+              g.opened.partial = true;
+            } else
+              spec.initial = (await slot("item")
+                .and(page.locator("[aria-selected=true]"))
+                .first()
+                .count())
+                ? g.caption.text
+                : "";
           } else {
             g.normal = find(base, "input-control");
             g.normal.y = base.bounds[1] - root.bounds[1];
@@ -266,7 +282,7 @@ export async function captureAutocomplete(
             (n) => n.slot === role("item"),
           );
           if (!rows.length) throw Error("No items");
-          if (detached && num !== 18) {
+          if (detached && num !== 18 && !filter) {
             const widths = await slot("item").evaluateAll((nodes) => {
               const labels = nodes.map((n) => n.lastElementChild);
               const styles = labels.map((n) => n.style.cssText);
@@ -380,7 +396,19 @@ export async function captureAutocomplete(
                 src.match(/Math.random\(\) < ([\d.]+)/)[1],
               );
           }
-          if (multiple) {
+          if (filter) {
+            await captureFilter({
+              g,
+              base,
+              page,
+              slot,
+              read,
+              main,
+              rows,
+              fill,
+              input,
+            });
+          } else if (multiple) {
             surface.x = [0, surface.bounds[0] - base.bounds[0]];
             for (const row of rows) row.choice = row.children.at(-1).text;
             await fill(rows[0].choice);
@@ -625,4 +653,90 @@ export async function captureAutocomplete(
   );
   writeFileSync("dist/" + family + ".json", JSON.stringify(out));
   return out;
+}
+
+// The trigger shows the first selected member and a tabular +N badge.
+// Probe every first-member/count pair through the real controlled picker.
+async function captureFilter({
+  g,
+  base,
+  page,
+  slot,
+  read,
+  main,
+  rows,
+  fill,
+  input,
+}) {
+  const choices = slot("item"),
+    spec = g.spec;
+  const members = await page.evaluate(() => window.members);
+  spec.defaults = [];
+  if (members.length !== rows.length) throw Error("Member count mismatch");
+  const selected = await choices.evaluateAll((ns) =>
+    ns.map((n) => n.getAttribute("aria-selected") === "true"),
+  );
+  for (const [i, row] of rows.entries()) {
+    const label = members[i].label;
+    const content = row.children.at(-1);
+    if (!descendants(content).some((n) => n.text === label))
+      throw Error("Member label changed");
+    row.choice = label;
+    const avatar = find(content, "avatar-fallback");
+    await embedAvatar(page, avatar, {
+      url: members[i].avatar,
+      size: avatar.bounds[2],
+    });
+    if (selected[i]) {
+      g.indicator = row.children[0];
+      spec.defaults.push(label);
+    }
+    row.children = [content];
+  }
+  if (!g.indicator) throw Error("Missing selected member");
+  const group = main.locator("[data-slot=group]");
+  const toggle = async (i) => {
+    await choices.nth(i).evaluate((n) => n.click());
+    await settle(page);
+  };
+  const capture = async (index) => {
+    const n = await read(group);
+    n.children = n.children.filter((c) =>
+      ["group-text", "separator", "combobox-trigger", "button"].includes(
+        c.slot,
+      ),
+    );
+    if (n.children.length !== 5) throw Error("Unexpected filter group");
+    for (const child of n.children)
+      if (child.style.sides.some((s) => s !== child.style.sides[0]))
+        child.partial = true;
+    const trigger = n.children[2];
+    trigger.style.bg = base.style.bg;
+    if (index !== undefined) {
+      const avatar = find(trigger, "avatar-fallback");
+      avatar.photo = find(rows[index], "avatar-fallback").photo;
+      if (!descendants(trigger).some((c) => c.text === members[index].label))
+        throw Error("Member order changed");
+    }
+    return n;
+  };
+  for (const [i, on] of selected.entries()) if (on) await toggle(i);
+  spec.keepOpen = await slot("popup").isVisible();
+  g.filters = [await capture()];
+  for (const [index, member] of members.entries()) {
+    await fill(member.label);
+    if ((await choices.count()) !== 1)
+      throw Error("Search did not match one member");
+    await toggle(0);
+    spec.filteredOpen = await slot("popup").isVisible();
+    if (!spec.filteredOpen || (await input.inputValue()) !== "")
+      throw Error("Unexpected member search reset");
+    g.filters.push(await capture(index));
+    for (let j = 1; j < members.length; j++) {
+      await toggle((index + j) % members.length);
+      g.filters.push(await capture(index));
+    }
+    // Deselect all through the same popup to preserve its focus.
+    for (let j = 0; j < members.length; j++) await toggle(j);
+  }
 }

@@ -96,6 +96,7 @@ const fields =
     "breadcrumb-wrap",
     "numbers",
     "otp",
+    "mixed",
     "fields",
     "inputs",
     "textareas",
@@ -105,10 +106,14 @@ const fields =
     "field-states",
   ].includes(process.argv[3]);
 const requested = new Set(process.argv.slice(4));
+const mixed = process.argv[3] === "mixed";
 const names = Object.keys(
-  (calendars
-    ? JSON.parse(readFileSync("dist/calendars.json"))[mode]
+  (mixed
+    ? JSON.parse(readFileSync("dist/coverage.json")).examples
     : undefined) ??
+    (calendars
+      ? JSON.parse(readFileSync("dist/calendars.json"))[mode]
+      : undefined) ??
     (cards ? JSON.parse(readFileSync("dist/cards.json"))[mode] : undefined) ??
     actions ??
     (wrappers ? source().examples : undefined) ??
@@ -174,6 +179,8 @@ const names = Object.keys(
                   "card-frames": /^p-card-[678]$/,
                   "card-panels": /^p-card-(9|10|11)$/,
                   "field-controls": /^p-field-(7|8|9|1[1-7])$/,
+                  mixed:
+                    /^p-(toolbar-1|drawer-1[34]|group-23|input-5|composer-13)$/,
                   composers: /^p-composer-/,
                   // An explicit subset can compare any mixed set of compiled editors.
                   fields: requested.size ? /^p-/ : /^p-(field(set)?|form)-/,
@@ -282,7 +289,7 @@ const out =
 mkdirSync(out, { recursive: true });
 const test = readFileSync("tests/tab-grid.luau", "utf8").replace(
   "-- SETTINGS",
-  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal calendars=${calendars}\nlocal cards=${cards}\nlocal skeletons=${skeletons}\nlocal avatars=${avatars}\nlocal actions=${!!actions}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
+  `local mode,w,h,columns,left,top,viewport="${mode}",${width},${height},${columns},${left},${top},${viewport}\nlocal calendars=${calendars}\nlocal cards=${cards}\nlocal skeletons=${skeletons}\nlocal avatars=${avatars}\nlocal actions=${!!actions}\nlocal mixed=${mixed}\nlocal wrappers=${wrappers}\nlocal flights=${flights}\nlocal routes=${routes}\nlocal joined=${joined}\nlocal numbers=${numbers}\nlocal otp=${otp}\nlocal content=${!!content}\nlocal gauges=${gauges}\nlocal sliders=${sliders}\nlocal checks=${!!checks}\nlocal radios=${radios}\nlocal fields,accordion,rows,binary,groups=${fields},${accordion},${rows},${binary},${groups}\nlocal cells=game:GetService("HttpService"):JSONDecode([=[${JSON.stringify(cells)}]=])`,
 );
 // Some Studio builds keep the native window height even when a larger
 // viewport is requested. Capture tall calendars in unscaled vertical slices.

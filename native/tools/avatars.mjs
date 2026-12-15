@@ -9,7 +9,7 @@ const photos = new Map();
 const hash = (b) => createHash("sha256").update(b).digest("hex");
 async function photo(url) {
   if (
-    !/^https:\/\/images\.unsplash\.com\/photo-[\da-f-]+\?w=\d+&h=\d+&dpr=2&q=80$/.test(
+    !/^https:\/\/images\.unsplash\.com\/photo-[\da-f-]+\?w=\d+&h=\d+&(?:dpr=2&q=80|fit=crop&crop=faces)$/.test(
       url,
     )
   )
@@ -35,7 +35,10 @@ async function photo(url) {
         }
         const digest = hash(bytes);
         if (pins[url] !== digest) throw Error("Avatar source changed " + url);
-        if (!existsSync(path)) writeFileSync(path, bytes);
+        if (!existsSync(path)) {
+          mkdirSync("dist/avatar-assets", { recursive: true });
+          writeFileSync(path, bytes);
+        }
         return { bytes, digest };
       })(),
     );

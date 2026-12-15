@@ -26,6 +26,8 @@ import { captureGroups } from "./toggle-groups.mjs";
 import { captureBinary } from "./binary.mjs";
 import { captureDisclosures } from "./disclosures.mjs";
 import { captureFields } from "./fields.mjs";
+import { captureToolbar } from "./toolbar.mjs";
+import { captureFileInput } from "./file-input.mjs";
 import { captureTabs } from "./tabs.mjs";
 
 export async function particles(browser, faces, inventory) {
@@ -68,6 +70,8 @@ export async function particles(browser, faces, inventory) {
   const schedules = await run("schedules", captureSchedules);
   const calendars = await run("calendars", captureCalendars);
   const selections = await run("tabs", captureTabs);
+  const toolbar = await run("toolbar", captureToolbar);
+  const files = await run("file-input", captureFileInput);
   for (const mode of Object.keys(completions))
     Object.assign(completions[mode], combos[mode]);
   console.log("Reused captures:", cache.hits.length, cache.hits.join(", "));
@@ -75,6 +79,8 @@ export async function particles(browser, faces, inventory) {
   for (const name of Object.keys(inventory.examples)) {
     const modes = Object.keys(result).filter(
       (key) =>
+        toolbar[key][name] ||
+        files[key][name] ||
         toasts[key][name] ||
         schedules.views[key][name] ||
         calendars[key][name] ||
@@ -118,7 +124,18 @@ export async function particles(browser, faces, inventory) {
       node.children.forEach(visit);
     }
     for (const key of modes) {
-      if (toasts[key][name]) {
+      if (toolbar[key][name]) {
+        toolbar[key][name].views.forEach(visit);
+        toolbar[key][name].tips.forEach(visit);
+        gaps.add(
+          "toolbar / keyboard traversal, native focus rings and text metrics",
+        );
+      } else if (files[key][name]) {
+        visit(files[key][name].base);
+        gaps.add(
+          "file input / local file selection requires a host adapter in Roblox",
+        );
+      } else if (toasts[key][name]) {
         for (const { button, views, anchor } of toasts[key][name].buttons) {
           if (anchor?.tip) visit(anchor.tip);
           if (anchor?.busy) visit(anchor.busy);
@@ -322,6 +339,15 @@ export async function particles(browser, faces, inventory) {
           gaps.add("select / viewport collision handling and scroll arrows");
       } else if (joined[key][name]) {
         const g = joined[key][name];
+        if (g.drawer) {
+          for (const branch of result[key][name].branches ?? [
+            result[key][name],
+          ])
+            Object.values(branch).forEach(visit);
+          gaps.add(
+            "drawer / gesture velocity, focus trapping and keyboard traversal",
+          );
+        }
         if (g.dialog) {
           const { viewport, backdrop } = result[key][name];
           visit(viewport);

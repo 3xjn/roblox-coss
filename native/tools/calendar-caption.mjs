@@ -117,6 +117,130 @@ function part(node, origin = node) {
   };
 }
 
+// DayPicker overlays transparent browser selects on the Coss captions.
+// Measure the visible wrappers and use Chromium's listbox rendition for
+// option paint. The OS menu is outside the document and cannot be inspected.
+async function browserCaption(
+  calendar,
+  base,
+  start,
+  end,
+  inspect,
+  attachIcons,
+) {
+  const month = base.children[0].children.find((n) => n.tag !== "nav");
+  const spec = {
+    start: Number(start[1]) * 12 + Number(start[2]),
+    end: Number(end[1]) * 12 + Number(end[2]),
+  };
+  const result = { spec };
+  for (const [i, select] of (
+    await calendar.locator("select").all()
+  ).entries()) {
+    const key = i ? "year" : "month";
+    const wrapper = select.locator("..");
+    const raw = await wrapper.evaluate(inspect);
+    await attachIcons(wrapper, raw);
+    const normal = part(raw, month);
+    const label = raw.children[1];
+    const value = part(label, raw);
+    const icon = part(label.children[1], raw);
+    const options = await select.evaluate((el) => {
+      const text = el.nextElementSibling.firstChild;
+      if (text.nodeType !== Node.TEXT_NODE)
+        throw Error("Expected text caption");
+      const saved = text.data;
+      try {
+        return Array.from(el.options, (o) => {
+          text.data = o.text;
+          return {
+            text: o.text,
+            id: Number(o.value),
+            width: el.parentElement.getBoundingClientRect().width,
+          };
+        });
+      } finally {
+        text.data = saved;
+      }
+    });
+    if (
+      options.length !== (i ? Number(end[1]) - Number(start[1]) + 1 : 12) ||
+      options.some(
+        (o, j) =>
+          o.id !== j + (i ? Number(start[1]) : 0) ||
+          (i && Number(o.text) !== o.id),
+      )
+    )
+      throw Error("Unexpected native calendar range");
+    if (!i) spec.months = options.map((o) => o.text);
+    await select.focus();
+    await settle(select.page());
+    const focus = part(await wrapper.evaluate(inspect), month);
+    await select.evaluate((el) => {
+      const list = el.cloneNode(true);
+      list.dataset.captureList = "";
+      list.size = list.options.length;
+      list.style.cssText =
+        "position:fixed;inset:auto;top:0;left:0;opacity:1;width:" +
+        el.parentElement.getBoundingClientRect().width +
+        "px";
+      el.parentElement.append(list);
+      list.selectedIndex = 0;
+      list.focus({ preventScroll: true });
+    });
+    const probe = wrapper.locator("[data-capture-list]");
+    const menu = await probe.evaluate(inspect);
+    await probe.evaluate((n) => n.remove());
+    await settle(select.page());
+    const panel = part(menu),
+      row = part(menu.children[1]),
+      hot = part(menu.children[0]);
+    for (const part of [panel, row, hot]) part.w = [1, 0];
+    if (
+      !row.style.height ||
+      row.style.height !== hot.style.height ||
+      hot.style.bg[3] === 0 ||
+      !icon.runs?.length ||
+      !focus.style.ring
+    )
+      throw Error("Missing native selector styles");
+    delete panel.style.editor;
+    panel.unsupported.push(
+      "native select / operating system popup approximated with browser listbox",
+    );
+    result[key] = { normal, focus, value, icon, panel, row, hot };
+    spec[key] = {
+      align: false,
+      widths: options.map((o) => o.width),
+      inset: icon.x[1] - normal.w[1],
+      padding: value.x[1],
+    };
+  }
+  const a = result.month.normal,
+    b = result.year.normal;
+  spec.center = (a.x[1] + b.x[1] + b.w[1]) / 2;
+  spec.gap = b.x[1] - a.x[1] - a.w[1];
+  const selects = calendar.locator("select");
+  const original = await selects.evaluateAll((ns) => ns.map((n) => n.value));
+  const change = async (i, v) => {
+    await selects.nth(i).selectOption(String(v));
+    await settle(selects.page());
+  };
+  await change(1, start[1]);
+  await change(0, start[2]);
+  if (!(await calendar.locator("nav button").first().isDisabled()))
+    throw Error("Missing lower date bound");
+  await change(1, end[1]);
+  await change(0, end[2]);
+  if (!(await calendar.locator("nav button").last().isDisabled()))
+    throw Error("Missing upper date bound");
+  await change(1, original[1]);
+  await change(0, original[0]);
+  await selects.first().blur();
+  await settle(selects.page());
+  return result;
+}
+
 export async function captureCaption(page, source, inspect, attachIcons) {
   const calendar = page.locator("[data-slot=calendar]");
   const base = await calendar.evaluate(inspect);
@@ -124,6 +248,8 @@ export async function captureCaption(page, source, inspect, attachIcons) {
   const yearOnly = source.includes('captionLayout="dropdown-years"');
   const start = source.match(/startMonth=\{new Date\((\d+), (\d+)\)\}/);
   const end = source.match(/endMonth=\{new Date\((\d+), (\d+)\)\}/);
+  if (start && end && (await calendar.locator("select").count()) === 2)
+    return browserCaption(calendar, base, start, end, inspect, attachIcons);
   if (start && source.includes("<SelectTrigger"))
     return selectCaption(page, calendar, start, end, inspect, attachIcons);
   if (

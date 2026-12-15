@@ -71,7 +71,13 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/date-pickers.lua
 for selection, navigation, dismissal and reopening. Use `node tools/tab-grid.mjs all date-pickers`
 for closed trigger comparisons.
 
-The Calendars section compiles upstream examples 1–3 and 5–25.
+The Calendars section compiles all 25 upstream examples.
+Calendar 4 uses transparent HTML selects over styled captions. The build
+measures the month and year labels, chevrons, borders, focus rings and the
+width of each choice. The pair recenters when either value changes.
+Roblox uses a virtualized menu with Chromium listbox colors and row heights.
+The operating system popup itself is outside the DOM and remains approximate.
+
 Calendar 19 captures appointment availability, scroll metrics and toggle states
 from the upstream example. The native list uses one column beside the calendar
 on wide screens and two columns below it on compact screens. Changing the day

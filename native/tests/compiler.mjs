@@ -318,6 +318,7 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     1: [0],
     2: [0],
     3: [0, 7],
+    4: [0],
     5: [0],
     6: [0],
     13: [0],
@@ -398,6 +399,30 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
         );
         assert.equal(g.panel.x === 0, compact);
       }
+    }
+    const native = entries["p-calendar-4"].caption;
+    assert.equal(native.spec.start, 1930 * 12);
+    assert.equal(native.spec.end, 2030 * 12 + 11);
+    assert.equal(native.spec.center, compact ? 140 : 126);
+    assert.equal(native.spec.gap, 6);
+    assert.deepEqual(
+      native.spec.months,
+      "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "),
+    );
+    for (const key of ["month", "year"]) {
+      const { normal, focus, icon, panel, row, hot } = native[key];
+      const layout = native.spec[key];
+      assert.equal(layout.widths.length, key === "month" ? 12 : 101);
+      assert.equal(layout.widths[key === "month" ? 11 : 96], normal.w[1]);
+      assert.ok(new Set(layout.widths).size > 1);
+      assert.equal(icon.x[1], normal.w[1] + layout.inset);
+      assert.ok(icon.runs.length);
+      assert.equal(focus.style.ring.width, 3);
+      assert.equal(panel.w[0], 1);
+      assert.ok(
+        panel.unsupported.some((s) => s.includes("operating system popup")),
+      );
+      assert.notDeepEqual(row.style.bg, hot.style.bg);
     }
     for (const n of [5, 14]) {
       const { arrows, caption: c } = entries["p-calendar-" + n];

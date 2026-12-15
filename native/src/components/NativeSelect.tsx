@@ -38,6 +38,8 @@ interface Props {
   down?: Arrow;
   order?: number;
   trigger: Rule;
+  openTrigger?: Rule;
+  listbox?: boolean;
   fieldLabel?: Rule;
   caption: () => React.Element;
   initial: number[];
@@ -85,7 +87,11 @@ export function NativeSelect(props: Props) {
     if (!active) show(undefined);
   }, [active]);
   const first = selected[0] ?? -1;
-  const s = invalid ? form!.invalid : trigger;
+  const s = invalid
+    ? form!.invalid
+    : anchor && props.openTrigger
+      ? props.openTrigger
+      : trigger;
   const button = invalid ? form!.invalidSubmit : form?.submit;
   const bottom = button ?? props.description ?? s;
   const dynamic = summaries
@@ -232,8 +238,11 @@ function Options({ config, selected, anchor, pick, close }: Open) {
     10,
     math.max(10, screen.X - width - 10),
   );
-  const size = math.min(panel.size.Y.Offset, screen.Y - 20);
   const below = origin.Y + anchor.AbsoluteSize.Y + panel.pos.Y.Offset;
+  const available = config.listbox
+    ? math.max(origin.Y - 10, screen.Y - 10 - below)
+    : screen.Y - 20;
+  const size = math.min(panel.size.Y.Offset, available);
   const desired = config.align
     ? origin.Y + panel.pos.Y.Offset - top(start)
     : below + size <= screen.Y - 10
@@ -243,7 +252,11 @@ function Options({ config, selected, anchor, pick, close }: Open) {
   const viewport = size - 2 * pad;
   const total = panel.size.Y.Offset - 2 * pad;
   const offset = math.clamp(
-    config.align ? y - desired : 0,
+    config.align
+      ? y - desired
+      : config.listbox
+        ? top(start) + rowHeight(start) - viewport
+        : 0,
     0,
     math.max(0, total - viewport),
   );
@@ -463,6 +476,18 @@ function Options({ config, selected, anchor, pick, close }: Open) {
               />
             );
           })
+        ) : options && config.listbox ? (
+          <textlabel
+            key="Value"
+            {...label(
+              s,
+              cursor.map((v) => v === index),
+            )}
+            BackgroundTransparency={1}
+            Text={options[index]}
+            TextXAlignment={Enum.TextXAlignment.Left}
+            Size={full}
+          />
         ) : options ? (
           <Value s={config.optionText!} text={options[index]} />
         ) : (
@@ -516,8 +541,8 @@ function Options({ config, selected, anchor, pick, close }: Open) {
           {config.details}
           <React.Fragment>{items}</React.Fragment>
         </scrollingframe>
-        {arrow(true, config.up!)}
-        {arrow(false, config.down!)}
+        {config.up && arrow(true, config.up)}
+        {config.down && arrow(false, config.down)}
       </frame>
     </screengui>,
     game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),

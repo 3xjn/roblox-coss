@@ -10,13 +10,20 @@ type SearchLayout = {
   pad: number;
   gutter: number;
 };
-type SelectLayout = { align: boolean };
+type SelectLayout = {
+  align: boolean;
+  widths?: number[];
+  inset?: number;
+  padding?: number;
+};
 type Layout = SearchLayout | SelectLayout;
 export type CaptionPlan = {
   start: number;
   end?: number;
   months?: string[];
   throughDecember?: boolean;
+  center?: number;
+  gap?: number;
   month?: Layout;
   year: Layout;
 };
@@ -32,6 +39,10 @@ type SearchRules = Record<
   | "mark"
   | "check"
   | "empty",
+  Rule
+>;
+type ListRules = Record<
+  "normal" | "value" | "icon" | "panel" | "row" | "focus",
   Rule
 >;
 type SelectRules = Record<
@@ -50,18 +61,20 @@ type SelectRules = Record<
 >;
 export type CaptionRules = {
   label?: Rule;
-  month?: SearchRules | SelectRules;
-  year: SearchRules | SelectRules;
+  month?: SearchRules | SelectRules | ListRules;
+  year: SearchRules | SelectRules | ListRules;
 };
 
 function Control({
   rules: r,
   layout,
+  placement,
   choices,
   initial,
   choose,
 }: {
-  rules: SearchRules | SelectRules;
+  rules: SearchRules | SelectRules | ListRules;
+  placement?: { x: number; width: number };
   layout: Layout;
   choices: string[];
   initial: string;
@@ -72,24 +85,59 @@ function Control({
     const height =
       2 * (panel.border + r.row.pos.Y.Offset) +
       choices.size() * r.row.size.Y.Offset;
+    const list = "focus" in r;
+    const trigger = (s: Rule) =>
+      placement
+        ? {
+            ...s,
+            pos: UDim2.fromOffset(placement.x, s.pos.Y.Offset),
+            size: UDim2.fromOffset(placement.width, s.size.Y.Offset),
+          }
+        : s;
+    const icon = placement
+      ? {
+          ...r.icon,
+          pos: UDim2.fromOffset(
+            placement.width + layout.inset!,
+            r.icon.pos.Y.Offset,
+          ),
+        }
+      : r.icon;
+    const value = placement
+      ? {
+          ...r.value,
+          size: UDim2.fromOffset(
+            icon.pos.X.Offset - layout.padding!,
+            r.value.size.Y.Offset,
+          ),
+        }
+      : r.value;
     return (
       <NativeSelect
-        trigger={r.normal}
+        trigger={trigger(r.normal)}
+        openTrigger={list ? trigger(r.focus) : undefined}
+        listbox={list}
         initial={[]}
         value={choices.indexOf(initial)}
         onValueChange={choose}
         options={choices}
-        optionText={r.line}
+        optionText={list ? undefined : r.line}
         disabled={false}
         decor={<></>}
-        caption={() => <Glyph s={r.icon} />}
-        dynamic={r.value}
+        caption={() => <Glyph s={icon} />}
+        dynamic={value}
         rows={[{ s: r.row, disabled: false, label: "", body: () => <></> }]}
         panel={{ ...panel, size: new UDim2(panel.size.X, new UDim(0, height)) }}
         align={layout.align}
-        mark={<Glyph s={r.mark} />}
-        up={{ box: r.up, icon: () => <Glyph s={r.upIcon} /> }}
-        down={{ box: r.down, icon: () => <Glyph s={r.downIcon} /> }}
+        mark={list ? undefined : <Glyph s={r.mark} />}
+        up={
+          list ? undefined : { box: r.up, icon: () => <Glyph s={r.upIcon} /> }
+        }
+        down={
+          list
+            ? undefined
+            : { box: r.down, icon: () => <Glyph s={r.downIcon} /> }
+        }
       />
     );
   }
@@ -156,6 +204,26 @@ export function CalendarCaption({
           ),
     [year, plan, lastMonth],
   );
+  // Native HTML captions shrink-wrap changing text and center as a pair.
+  let monthBox: { x: number; width: number } | undefined,
+    yearBox: { x: number; width: number } | undefined;
+  if (
+    plan.center !== undefined &&
+    plan.month &&
+    "align" in plan.month &&
+    "align" in plan.year
+  ) {
+    const mw = plan.month.widths![month % 12],
+      yw = plan.year.widths![year - first];
+    const x = plan.center - (mw + plan.gap! + yw) / 2;
+    // UDim offsets truncate. Snap shared CSS edges together to retain the gap.
+    const left = math.round(x);
+    const right = 2 * plan.center - left;
+    const split = math.round(x + mw);
+    const yearLeft = split + plan.gap!;
+    monthBox = { x: left, width: split - left };
+    yearBox = { x: yearLeft, width: right - yearLeft };
+  }
   const s = rules.label;
   const offset = plan.throughDecember ? 0 : math.max(0, plan.start - year * 12);
   return (
@@ -178,6 +246,7 @@ export function CalendarCaption({
       ) : (
         <Control
           key="Month"
+          placement={monthBox}
           rules={rules.month!}
           layout={plan.month!}
           choices={months!}
@@ -187,6 +256,7 @@ export function CalendarCaption({
       )}
       <Control
         key="Year"
+        placement={yearBox}
         rules={rules.year}
         layout={plan.year}
         choices={years}

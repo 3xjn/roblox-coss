@@ -95,7 +95,7 @@ local function chooseSelect(parent, from, to, first, expected)
 	end
 	error("missing Select trigger " .. from)
 end
-assert(#demos == 24)
+assert(#demos == 25)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -249,6 +249,52 @@ for _, viewport in { 1024, 390, 700 } do
 				editor:ReleaseFocus()
 				task.wait(0.1)
 				assert(editor.Text == "23:57", "invalid time did not revert")
+				checks += 1
+				continue
+			end
+			if no == 4 then
+				local function checkCaption()
+					local buttons = {}
+					for _, n in month:GetDescendants() do
+						if n.Name == "Trigger" and n:IsA("TextButton") then
+							table.insert(buttons, n)
+						end
+					end
+					assert(#buttons == 2)
+					table.sort(buttons, function(a, b)
+						return a.AbsolutePosition.X < b.AbsolutePosition.X
+					end)
+					local left = buttons[1].AbsolutePosition.X
+					local right = buttons[2].AbsolutePosition.X + buttons[2].AbsoluteSize.X
+					assert(math.abs((right + left) / 2 - center(month).X + inset.X) == 0, "caption not centered")
+					assert(
+						math.abs(buttons[2].AbsolutePosition.X - left - buttons[1].AbsoluteSize.X - 6) == 0,
+						"caption gap"
+					)
+					return buttons[1].AbsoluteSize.X
+				end
+				local december = checkCaption()
+				chooseSelect(month, "Dec", "Jul")
+				assert(checkCaption() < december, "month did not resize")
+				chooseSelect(month, "2026", "1930", true)
+				chooseSelect(month, "Jul", "Jan")
+				assert(not find(host, "Previous").Interactable, "lower bound")
+				tap(find(host, "Next"))
+				chooseSelect(month, "Feb", "Dec")
+				local year = find(month, "Trigger")
+				for _, n in month:GetDescendants() do
+					if n:IsA("TextLabel") and n.Text == "1930" then
+						year = n.Parent
+					end
+				end
+				tap(year)
+				local overlay = assert(gui.Parent:WaitForChild("CossOverlay", 2))
+				local items = find(overlay, "Items")
+				items.CanvasPosition = Vector2.new(0, items.AbsoluteCanvasSize.Y)
+				task.wait(0.15)
+				tap(find(items, "Option101"))
+				assert(not overlay.Parent and not find(host, "Next").Interactable, "upper bound")
+				checkCaption()
 				checks += 1
 				continue
 			end

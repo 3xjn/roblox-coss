@@ -121,7 +121,113 @@ async function capturePresets(
   };
 }
 
+function pricePlan(source) {
+  if (!source.includes("disabled={isDateDisabled}")) return;
+  const days = source.match(/for \(let i = 0; i < (\d+); i\+\+\)/);
+  const range = source.match(
+    /Math\.floor\(Math\.random\(\) \* \((\d+) - (\d+) \+ 1\)\) \+ (\d+)/,
+  );
+  const threshold = source.match(/const GOOD_PRICE_THRESHOLD = (\d+);/);
+  const prefix = source.match(/([^\s])\{price\}\s*<\/span>/);
+  if (
+    !days ||
+    !range ||
+    range[2] !== range[3] ||
+    !threshold ||
+    !prefix ||
+    !source.includes("price < GOOD_PRICE_THRESHOLD") ||
+    !source.includes("date.setDate(todayDate.getDate() + i)") ||
+    !source.includes("!mockPriceData[")
+  )
+    throw Error("Unsupported price calendar");
+  return {
+    days: +days[1],
+    min: +range[2],
+    max: +range[1],
+    threshold: +threshold[1],
+    prefix: prefix[1],
+  };
+}
+
+async function capturePrices(page, id, plan, inspect) {
+  // Force both ends of the upstream random distribution while measuring CSS.
+  await page.evaluate((id) => {
+    const original = Math.random;
+    let i = 0;
+    Math.random = () => (i++ % 2 ? 0 : 1 - Number.EPSILON);
+    window.restorePriceRandom = () => {
+      Math.random = original;
+    };
+    window.show(id, id + "-prices");
+  }, id);
+  try {
+    await settle(page);
+  } finally {
+    await page.evaluate(() => window.restorePriceRandom());
+  }
+  const cells = page.locator("td[data-day] button:not(:disabled)");
+  const first = cells.first();
+  const read = async (button) => {
+    const raw = await button.evaluate(inspect);
+    const stack = raw.children[0],
+      price = stack.children.at(-1);
+    if (price.tag !== "span" || !price.text.startsWith(plan.prefix))
+      throw Error("Missing price");
+    const line = relative(price, raw);
+    line.x = [0, 0];
+    line.w = [0, raw.style.width];
+    return {
+      line,
+      top: stack.bounds[1] - raw.bounds[1],
+      height: stack.style.line,
+    };
+  };
+  const parts = {};
+  for (const [key, amount] of [
+    ["low", plan.min],
+    ["normal", plan.max],
+  ]) {
+    const button = cells
+      .filter({ has: page.getByText(plan.prefix + amount, { exact: true }) })
+      .last();
+    const normal = await read(button);
+    if (
+      await button.evaluate((n) =>
+        n.parentElement.hasAttribute("data-selected"),
+      )
+    )
+      throw Error("Expected unselected price");
+    await button.click();
+    await settle(page);
+    const active = await read(button);
+    if (
+      !(await button.evaluate((n) =>
+        n.parentElement.hasAttribute("data-selected"),
+      ))
+    )
+      throw Error("Missing selected price");
+    parts[key] = normal.line;
+    parts[key + "Selected"] = active.line;
+    plan.top = normal.top;
+    plan.height = normal.height;
+  }
+  await first.click();
+  await page.mouse.move(1, 1200);
+  await settle(page);
+  if (
+    !(await first.evaluate(
+      (n) =>
+        n.parentElement.hasAttribute("data-today") &&
+        n.parentElement.hasAttribute("data-selected"),
+    ))
+  )
+    throw Error("Price calendar failed to reset");
+  return { plan, parts };
+}
+
 function disabledRules(source) {
+  const prices = pricePlan(source);
+  if (prices) return { priceDays: prices.days };
   if (source.includes("disabled={[{ before: today }]}"))
     return { beforeToday: true };
   if (source.includes("disabled={[{ after: today }]}"))
@@ -460,20 +566,22 @@ async function defaults(page, source) {
       if (selected) dates.add(i);
       const blocked =
         !!excluded &&
-        (excluded.beforeToday
-          ? i < 0
-          : excluded.afterToday
-            ? i > 0
-            : i <= 0 ||
-              excluded.weekdays.includes(new Date(day).getUTCDay()) ||
-              excluded.intervals.some(([a, b]) => i >= a && i <= b));
+        (excluded.priceDays
+          ? i < 0 || i >= excluded.priceDays
+          : excluded.beforeToday
+            ? i < 0
+            : excluded.afterToday
+              ? i > 0
+              : i <= 0 ||
+                excluded.weekdays.includes(new Date(day).getUTCDay()) ||
+                excluded.intervals.some(([a, b]) => i >= a && i <= b));
       if (disabled !== blocked) throw Error("Unexpected disabled day " + day);
     }
   }
   const selected = [...dates].sort((a, b) => a - b);
   return {
     mode,
-    excluded,
+    excluded: excluded?.priceDays ? undefined : excluded,
     initial:
       mode === "range" && selected.length
         ? [selected[0], selected.at(-1)]
@@ -572,6 +680,7 @@ function decorations(button) {
       throw Error("Missing calendar digit metrics");
   }
   return {
+    hideToday: dot.display === "none" || undefined,
     strikeWidths,
     size: parseFloat(dot.width),
     bottom: parseFloat(dot.bottom),
@@ -653,6 +762,17 @@ async function measure(page, id, inspect, attachIcons, source) {
     dy: origin.bounds[3],
     outside,
   };
+  if (source.includes("disabled={isDateDisabled}")) {
+    const empty = week
+      .slice(1)
+      .find((row) => !flat(row).some((n) => n.tag === "button"));
+    if (!empty) throw Error("Expected empty trailing calendar week");
+    geometrySpec.emptyWeek = empty.bounds[3];
+    geometrySpec.monthGap =
+      months[1].bounds[1] > months[0].bounds[1]
+        ? months[1].bounds[1] - months[0].bounds[1] - months[0].bounds[3]
+        : undefined;
+  }
   const table = cal.locator("table").first();
   await table.evaluate(states);
   await settle(page);
@@ -671,6 +791,10 @@ async function measure(page, id, inspect, attachIcons, source) {
       await el.hover({ force: true });
       await settle(page);
       n.hot = await el.evaluate(inspect);
+    }
+    if (geometrySpec.emptyWeek) {
+      n.children = [];
+      if (n.hot) n.hot.children = [];
     }
     samples.push({ n, decoration });
   }
@@ -948,7 +1072,7 @@ export async function captureCalendars(
 ) {
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
-      /^p-calendar-(1|2|3|5|6|13|14|7|8|9|10|11|12|15|16|17|18|19|20|21|22|23|25)$/.test(
+      /^p-calendar-(1|2|3|5|6|13|14|7|8|9|10|11|12|15|16|17|18|19|20|21|22|23|24|25)$/.test(
         id,
       ) || /^p-date-picker-(1|2|3|4|5|6|7|8|9)$/.test(id),
   );
@@ -994,6 +1118,10 @@ export async function captureCalendars(
               : undefined;
           const picker = id.startsWith("p-date-picker-")
             ? await openPicker(page, source, inspect, attachIcons, inputPicker)
+            : undefined;
+          const prices = pricePlan(source);
+          const pricing = prices
+            ? await capturePrices(page, id, prices, inspect)
             : undefined;
           const spec = await defaults(page, source);
           if (source.includes("captionLayout="))
@@ -1052,6 +1180,7 @@ export async function captureCalendars(
             picker,
             time,
             appointments,
+            pricing,
             field,
             reset,
             startOffset,
@@ -1060,6 +1189,13 @@ export async function captureCalendars(
             ...presets,
             ...(await measure(page, id, inspect, attachIcons, source)),
           });
+          if (pricing) {
+            row.title.unsupported.push(
+              "calendar prices / native font and mock random data",
+            );
+            for (const part of Object.values(pricing.parts))
+              row.title.unsupported.push(...part.unsupported);
+          }
           if (appointments) {
             row.title.unsupported.push(
               "appointments / native text, scroll fade, keyboard focus and transitions",

@@ -67,6 +67,15 @@ impl Sheet {
                 editor = format!("renderField={{(i)=>{tree}}}");
             }
             let mut picker_props = String::new();
+            if let Some(pricing) = group.get("pricing") {
+                plan.insert("pricing".into(), pricing["plan"].clone());
+                picker_props.push_str("priceRules={{");
+                for (name, line) in pricing["parts"].as_object().unwrap() {
+                    let slot = self.slot(&[line], &[]);
+                    write!(picker_props, "{name}:p[{slot}][0],").unwrap();
+                }
+                picker_props.push_str("}} ");
+            }
             if let Some(appointments) = group.get("appointments") {
                 plan.insert("appointments".into(), appointments["spec"].clone());
                 let viewport = self.slot(&[&appointments["viewport"]], &[]);

@@ -5,8 +5,8 @@ export const visualGrids = (mode) => ({
     ? [336, 620, 3, "calendar-grid"]
     : [448, 376, 2, "calendar-grid"],
   "calendar-pages": mode.endsWith("compact")
-    ? [328, 1080, 2, "calendar-pages-grid"]
-    : [840, 318, 1, "calendar-pages-grid"],
+    ? [352, 1080, 2, "calendar-pages-grid"]
+    : [840, 392, 1, "calendar-pages-grid"],
   avatars: [280, 180, 4, "avatars-grid"],
   "avatar-groups": [280, 180, 4, "avatar-groups-grid"],
   skeletons: [392, 184, 1, "skeleton-grid"],

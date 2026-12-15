@@ -72,7 +72,7 @@ for i, cell in cells do
 		),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-	}, { if calendars then e(require(r.Coss.DateGrid).CalendarToday.Provider,{value=DateTime.fromUniversalTime(2026,12,14)},{e(byName[cell.name])}) else e(byName[cell.name]) })
+	}, { if calendars then e(require(r.Coss.DateGrid).CalendarToday.Provider,{value=DateTime.fromUniversalTime(2026,12,14)},{e(require(r.Coss.DateGrid).CalendarRandom.Provider,{value=function() return 0.5 end},{e(byName[cell.name])})}) else e(byName[cell.name]) })
 end
 root:render(e(Coss.Provider, { dark = mode:find("dark") ~= nil, viewport = viewport }, {
 	Canvas = e(
@@ -183,6 +183,9 @@ for name in items do
 		assert(canvas[name]:FindFirstChild("Trigger", true), name)
 	elseif calendars and name:match("^p%-date%-picker%-") then
 		assert(canvas[name]:FindFirstChild("DateTrigger",true),name)
+	elseif calendars and name == "p-calendar-24" then
+		assert(canvas[name]:FindFirstChild("Price", true).Text == "$140", name)
+		assert(not canvas[name]:FindFirstChild("Today", true), name)
 	elseif calendars then
 		local controlled = name == "p-calendar-15" or name == "p-calendar-16"
 		assert(canvas[name]:FindFirstChild(if controlled then "Reset" else "Today", true), name)

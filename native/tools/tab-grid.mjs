@@ -138,7 +138,7 @@ const names = Object.keys(
         ? n.startsWith("p-date-picker-")
         : n.startsWith("p-calendar-") &&
           (process.argv[3] === "calendar-pages") ===
-            /^p-calendar-2[23]$/.test(n)
+            /^p-calendar-2[234]$/.test(n)
       : content
         ? folds
           ? content[n][0].fold
@@ -355,6 +355,11 @@ try {
     ),
   );
   await page.mouse.move(1, 750);
+  // The price example generates mock prices on mount. Match the Studio fixture.
+  if (names.includes("p-calendar-24"))
+    await page.evaluate(() => {
+      Math.random = () => 0.5;
+    });
   await page.addScriptTag({ content: code });
   await page.waitForFunction(
     ([n, selector]) => document.querySelectorAll(selector).length === n,

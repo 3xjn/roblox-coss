@@ -95,16 +95,17 @@ local function chooseSelect(parent, from, to, first, expected)
 	end
 	error("missing Select trigger " .. from)
 end
-assert(#demos == 23)
+assert(#demos == 24)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
 			local id = pair[1]
 			local no = tonumber(id:match("%d+$"))
-			if viewport == 700 and no ~= 23 then
+			if viewport == 700 and no ~= 23 and no ~= 24 then
 				continue
 			end
 			local chosen
+			local draws = 0
 			root:render(e(Coss.Provider, { dark = dark, viewport = viewport }, {
 				Host = e("Frame", {
 					Position = UDim2.fromOffset(210, if no == 21 then 60 else 96),
@@ -115,16 +116,23 @@ for _, viewport in { 1024, 390, 700 } do
 						today.Provider,
 						{ value = DateTime.fromUniversalTime(2026, 12, 14) },
 						{
-							e(
-								pair[2],
-								if no == 25
-									then {
-										onSelect = function(d)
-											chosen = d:ToUniversalTime()
-										end,
-									}
-									else nil
-							),
+							if no == 24
+								then e(require(r.Coss.DateGrid).CalendarRandom.Provider, {
+									value = function()
+										draws += 1
+										return (if draws % 2 == 1 then 19.5 else 20.5) / 121
+									end,
+								}, { e(pair[2]) })
+								else e(
+									pair[2],
+									if no == 25
+										then {
+											onSelect = function(d)
+												chosen = d:ToUniversalTime()
+											end,
+										}
+										else nil
+								),
 						}
 					),
 				}),
@@ -132,6 +140,52 @@ for _, viewport in { 1024, 390, 700 } do
 			task.wait(0.19)
 			local host = gui:WaitForChild("Host", 3)
 			local month = find(host, "Month1")
+			if no == 24 then
+				local second = find(host, "Month2")
+				local past = find(month, "Cell15")
+				local selected = find(month, "Cell16")
+				local nextDay = find(month, "Cell17")
+				assert(not past.Interactable and not past:FindFirstChild("Price", true), "past day priced")
+				assert(not selected:FindFirstChild("Today", true), "unexpected today marker")
+				assert(find(selected, "Day").Text == "14" and find(selected, "Price").Text == "$99", "today price")
+				assert(find(nextDay, "Price").Text == "$100", "threshold")
+				assert(not month:FindFirstChild("Cell1", true), "outside day shown")
+				assert(
+					second.AbsolutePosition.Y - month.AbsolutePosition.Y
+						== (if viewport == 390 then 406 elseif viewport == 700 then 394 else 0),
+					"price layout"
+				)
+				local baseDraws = draws
+				assert(baseDraws >= 180)
+				local lowSelected = find(selected, "Price").TextColor3
+				local regular = find(nextDay, "Price").TextColor3
+				tap(nextDay)
+				assert(find(nextDay, "Price").TextTransparency > 0.25, "selected price opacity")
+				assert(
+					find(selected, "Price").TextColor3 ~= regular and find(selected, "Price").TextColor3 ~= lowSelected,
+					"discount"
+				)
+				tap(find(host, "Next"))
+				assert(find(month, "Heading").Text == "February 2027")
+				assert(
+					find(host, "Calendar").AbsoluteSize.Y
+						== (if viewport == 390 then 780 elseif viewport == 700 then 756 else 362),
+					"empty weeks"
+				)
+				tap(find(host, "Next"))
+				tap(find(host, "Next"))
+				assert(find(month, "Heading").Text == "June 2027")
+				assert(
+					find(month, "Cell13").Interactable and not find(month, "Cell14").Interactable,
+					"180-day boundary"
+				)
+				for _ = 1, 3 do
+					tap(find(host, "Previous"))
+				end
+				assert(find(find(month, "Cell17"), "Price").Text == "$100" and draws == baseDraws, "prices regenerated")
+				checks += 1
+				continue
+			end
 			if no == 19 then
 				local list = find(host, "Viewport")
 				local heading = find(list, "AppointmentHeading")

@@ -71,7 +71,7 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/date-pickers.lua
 for selection, navigation, dismissal and reopening. Use `node tools/tab-grid.mjs all date-pickers`
 for closed trigger comparisons.
 
-The Calendars section compiles upstream examples 1–3, 5–23 and 25.
+The Calendars section compiles upstream examples 1–3 and 5–25.
 Calendar 19 captures appointment availability, scroll metrics and toggle states
 from the upstream example. The native list uses one column beside the calendar
 on wide screens and two columns below it on compact screens. Changing the day
@@ -91,6 +91,14 @@ YYYY-MM-DD and follows the selected day. The time field accepts HH:MM:SS
 with an optional AM/PM suffix and persists independently when the day changes.
 Both use a single native TextBox with US formatting. Browser segment
 navigation and locale-specific pickers are unsupported.
+Calendar 24 compiles the mock price range, 180-day availability window,
+discount threshold and both levels of price text in selected and unselected
+states. Prices are sampled once per mount and persist during navigation.
+The browser and Studio screenshot fixtures use a fixed random input. The
+interaction test alternates prices on either side of the threshold and checks
+the last available day. Month heights respond to empty trailing weeks.
+Use `node tools/tab-grid.mjs all calendar-pages p-calendar-24` to compare it.
+
 Calendar 25 compiles the upstream autocomplete field, popup, 96 quarter-hour
 choices and matching queries. The build runs the pinned filter on every
 one-to-four-digit input. Native editing formats digits as you type, accepts
@@ -110,7 +118,7 @@ and excludes disabled dates. The three-month example stacks below 768px.
 The gallery uses local today. The comparison harness fixes the date to
 December 14, 2026 in both runtimes for reproducible screenshots and checks.
 
-Run `stud exec -p dist/native.rbxlx --play --timeout 150s tests/calendars.luau`
+Run `stud exec -p dist/native.rbxlx --play --timeout 240s tests/calendars.luau`
 for selection and navigation. Use `node tools/tab-grid.mjs darkwide calendars`
 and `node tools/tab-grid.mjs darkwide calendar-pages` for browser comparisons.
 For targeted checks, `node tools/tab-grid.mjs all calendars p-calendar-15 p-calendar-16`

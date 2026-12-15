@@ -18,6 +18,8 @@ type Layout = {
   first: number[];
   dx: number;
   dy: number;
+  emptyWeek?: number;
+  monthGap?: number;
   outside: boolean;
   divider?: { box: number[]; color: number[] };
   arrows?: number[][];
@@ -27,6 +29,7 @@ type Marker = {
   size: number;
   bottom: number;
   color: number[];
+  hideToday?: boolean;
   strike: boolean;
   strikeWidths?: number[];
 };
@@ -61,7 +64,24 @@ type PickerRules = Record<"trigger" | "icon" | "open" | "surface", Rule> & {
   placeholder?: Rule;
   heading?: Rule;
 };
+type PricePlan = {
+  days: number;
+  min: number;
+  max: number;
+  threshold: number;
+  prefix: string;
+  top: number;
+  height: number;
+};
+type PriceRules = Record<
+  "low" | "lowSelected" | "normal" | "normalSelected",
+  Rule
+>;
+export const CalendarRandom = React.createContext<() => number>(() =>
+  math.random(),
+);
 export interface CalendarPlan {
+  pricing?: PricePlan;
   appointments?: {
     width: number;
     height: number;
@@ -240,6 +260,7 @@ function weekNumber(day: number, year: number) {
   );
 }
 function blocked(plan: CalendarPlan, today: number, day: number) {
+  if (plan.pricing) return day < today || day >= today + plan.pricing.days;
   const rule = plan.excluded;
   if (rule?.beforeToday) return day < today;
   if (rule?.afterToday) return day > today;
@@ -369,7 +390,37 @@ function ResetButton({
     </textbutton>
   );
 }
+// A week with no in-month buttons collapses to the captured empty row height.
+function pageGeometry(g: Layout, month: number) {
+  if (g.emptyWeek === undefined) return g;
+  const monthHeight = (n: number) => {
+    const first = firstDay(n);
+    const weeks = math.ceil((weekday(first) + firstDay(n + 1) - first) / 7);
+    return g.first[1] + weeks * g.dy + (6 - weeks) * g.emptyWeek!;
+  };
+  const a = monthHeight(month),
+    b = monthHeight(month + 1);
+  if (g.monthGap !== undefined) {
+    const y = a + g.monthGap;
+    return {
+      ...g,
+      origins: [g.origins[0], [g.origins[1][0], y]],
+      height: y + b,
+    };
+  }
+  const height = math.max(a, b);
+  const divider = g.divider!;
+  const [x, y, w, h] = divider.box;
+  return {
+    ...g,
+    height,
+    divider: { ...divider, box: [x, y, w, h + height - g.height] },
+  };
+}
 const Day = React.memo(function ({
+  pricing,
+  amount,
+  priceRule,
   name,
   s,
   x,
@@ -387,6 +438,9 @@ const Day = React.memo(function ({
   y: number;
   value: number;
   day: number;
+  pricing?: PricePlan;
+  amount?: number;
+  priceRule?: Rule;
   marker: Marker;
   current: boolean;
   disabled: boolean;
@@ -398,7 +452,7 @@ const Day = React.memo(function ({
       key={name}
       {...colors(s, over)}
       {...label(s, over)}
-      Text={tostring(value)}
+      Text={priceRule ? "" : tostring(value)}
       AutoButtonColor={false}
       Interactable={!disabled}
       Size={s.size}
@@ -407,7 +461,29 @@ const Day = React.memo(function ({
       Event={{ Activated: () => pick(day) }}
     >
       <Decor s={s} />
-      {current && (
+      {priceRule && pricing ? (
+        <>
+          <textlabel
+            key="Day"
+            {...label(s, over)}
+            BackgroundTransparency={1}
+            Text={tostring(value)}
+            Size={new UDim2(1, 0, 0, pricing.height)}
+            Position={UDim2.fromOffset(0, pricing.top)}
+            TextXAlignment={Enum.TextXAlignment.Center}
+          />
+          <textlabel
+            key="Price"
+            {...label(priceRule)}
+            BackgroundTransparency={1}
+            Text={pricing.prefix + tostring(amount)}
+            Size={priceRule.size}
+            Position={priceRule.pos}
+            TextXAlignment={Enum.TextXAlignment.Center}
+          />
+        </>
+      ) : undefined}
+      {current && !marker.hideToday && (
         <frame
           key="Today"
           {...rgba(marker.color)}
@@ -692,6 +768,7 @@ function Appointments({
 }
 
 export function DateGrid({
+  priceRules,
   appointments,
   timeRules,
   caption,
@@ -708,6 +785,7 @@ export function DateGrid({
   renderField,
   week,
 }: {
+  priceRules?: PriceRules;
   appointments?: AppointmentRules;
   timeRules?: CalendarTimeRules;
   caption?: CaptionRules;
@@ -725,7 +803,7 @@ export function DateGrid({
   week?: Rule;
 }) {
   const below = React.useContext(BelowMd);
-  const g = (below ? plan.medium : undefined) ?? plan.geometry;
+  const layoutGrid = (below ? plan.medium : undefined) ?? plan.geometry;
   const fixed = React.useContext(CalendarToday);
   const today = React.useMemo(() => {
     const d = fixed ? fixed.ToUniversalTime() : DateTime.now().ToLocalTime();
@@ -745,6 +823,18 @@ export function DateGrid({
       ? math.clamp(monthOf(today), plan.caption.start, lastMonth)
       : monthOf(today + (plan.startOffset ?? 0)),
   );
+  const g = pageGeometry(layoutGrid, month);
+  const pricing = plan.pricing;
+  const random = React.useContext(CalendarRandom);
+  const prices = React.useMemo(() => {
+    if (!pricing) return undefined;
+    const values: number[] = [];
+    for (let i = 0; i < pricing.days; i++)
+      values.push(
+        pricing.min + math.floor(random() * (pricing.max - pricing.min + 1)),
+      );
+    return values;
+  }, [random, pricing?.days, pricing?.min, pricing?.max]);
   const [selection, update] = React.useState(() =>
     plan.initial.map((i) => today + i),
   );
@@ -943,6 +1033,17 @@ export function DateGrid({
           const state = modifier(plan, today, day, selection);
           const index = state + (outside ? 7 : 0);
           const name = "Cell" + (i + 1);
+          const amount = state === 6 ? undefined : prices?.[day - today];
+          const priceRule =
+            amount !== undefined && priceRules && pricing
+              ? amount < pricing.threshold
+                ? state === 1
+                  ? priceRules.lowSelected
+                  : priceRules.low
+                : state === 1
+                  ? priceRules.normalSelected
+                  : priceRules.normal
+              : undefined;
           cells.push(
             <Day
               key={name}
@@ -952,6 +1053,9 @@ export function DateGrid({
               y={g.first[1] + row * g.dy}
               value={value}
               day={day}
+              pricing={pricing}
+              amount={amount}
+              priceRule={priceRule}
               marker={plan.decorations[index]}
               current={day === today}
               disabled={state === 6}

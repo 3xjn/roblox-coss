@@ -337,6 +337,7 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     21: [-6, 0],
     22: [0, 25],
     23: [0, 48],
+    24: [0],
     25: [0],
   };
   for (const [mode, entries] of Object.entries(data)) {
@@ -554,17 +555,45 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
             ["startOfMonth", "endOfMonth"],
           );
       }
-      const multipleMonths = +number === 22 || +number === 23;
+      const multipleMonths = [22, 23, 24].includes(+number);
+      if (+number === 24) {
+        const { plan, parts } = calendar.pricing;
+        assert.deepEqual(plan, {
+          min: 80,
+          max: 200,
+          threshold: 100,
+          days: 180,
+          prefix: "$",
+          top: compact ? 4 : 6,
+          height: compact ? 24 : 20,
+        });
+        const [width, height] = visualGrids(mode)["calendar-pages"];
+        assert.ok(
+          calendar.geometry.width <= width &&
+            calendar.geometry.height <= height,
+        );
+        assert.equal(calendar.geometry.height, compact ? 790 : 376);
+        assert.equal(calendar.geometry.emptyWeek, compact ? 40 : 36);
+        assert.equal(calendar.geometry.dy, 50);
+        assert.equal(calendar.geometry.monthGap, compact ? 32 : undefined);
+        if (!compact) assert.equal(calendar.medium.monthGap, 32);
+        assert.ok(calendar.samples.every((n) => n.decoration.hideToday));
+        assert.notDeepEqual(parts.low.style.text, parts.normal.style.text);
+        assert.equal(parts.lowSelected.style.text[3], 255);
+        assert.equal(parts.normalSelected.style.text[3], 179);
+        assert.equal(parts.normal.y, plan.top + plan.height);
+        assert.equal(parts.normal.style.size, 12);
+      }
       if (multipleMonths)
         assert.ok(calendar.geometry.divider.box.every(Number.isFinite));
       assert.equal(calendar.geometry.outside, !multipleMonths);
       assert.equal(
         calendar.geometry.dx,
-        (compact ? 40 : 36) + (+number === 2 ? 4 : 0),
+        +number === 24 ? 48 : (compact ? 40 : 36) + (+number === 2 ? 4 : 0),
       );
       assert.equal(
         calendar.geometry.origins.length,
-        multipleMonths ? +number - 20 : 1,
+        multipleMonths ? (+number === 23 ? 3 : 2) : 1,
       );
       assert.equal(calendar.samples.length, 14);
       assert.deepEqual(

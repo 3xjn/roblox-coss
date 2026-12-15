@@ -7,6 +7,12 @@ import { inspect, attachIcons } from "./inspect.mjs";
 // Only interaction drivers belong here. The real browser tree supplies children,
 // text, slot names, sizes, action order and variants.
 const drivers = {
+  popover: {
+    trigger: "[data-slot=popover-trigger]",
+    root: "[data-slot=popover-popup]",
+    open: "click",
+    examples: ["p-popover-1", "p-popover-2"],
+  },
   drawer: {
     trigger: "[data-slot=drawer-trigger]",
     root: "[data-slot=drawer-popup]",
@@ -237,6 +243,75 @@ async function captureDock(popup, tree, docked) {
   } else throw Error("Unknown sheet viewport");
 }
 
+async function capturePopover(page, popup, trigger, capture, path) {
+  const editor = popup.locator("textarea");
+  const count = await editor.count();
+  const actions = popup.locator("button");
+  const [side, align, focused] = await popup.evaluate((n) => [
+    n.dataset.side,
+    n.dataset.align,
+    document.activeElement.localName,
+  ]);
+  if (
+    side !== "bottom" ||
+    align !== "center" ||
+    count > 1 ||
+    (count && focused !== "textarea")
+  )
+    throw Error("Unsupported popover placement or focus");
+  const hover = [];
+  for (const item of await actions.all()) {
+    await item.hover();
+    hover.push(await capture(item));
+  }
+  await page.mouse.move(1, 750);
+  if (count) await editor.blur();
+  const states = [];
+  for (let i = 0; i <= count; i++) {
+    if (i) await editor.focus();
+    await settle(page);
+    const panel = await capture(popup);
+    geometry(panel, panel, panel.bounds, panel.bounds);
+    await attachIcons(popup, panel);
+    let k = 0;
+    function prepare(node) {
+      if (node.tag === "textarea") node.editorIndex = 0;
+      if (node.tag === "button") {
+        node.hover = hover[k++];
+        if (node.slot === "popover-close") node.fieldAction = "close";
+        else if (count && node.slot === "button") node.fieldAction = "button";
+        else throw Error("Unrecognized popover action");
+      }
+      if (node.slot === "popover-title" || node.slot === "popover-description")
+        node.style.inlineText = true;
+      node.children.forEach(prepare);
+    }
+    prepare(panel);
+    if (k !== hover.length || panel.children.length !== 1)
+      throw Error("Unexpected popover contents");
+    states.push(panel);
+  }
+  const [panel, focusedPanel] = states;
+  panel.gap = panel.bounds[1] - trigger.bounds[1] - trigger.bounds[3];
+  panel.margin = panel.bounds[0];
+  await page.screenshot({ path });
+  if (panel.gap < 0) throw Error("Unexpected popover gap");
+  if (count) {
+    await editor.fill("feedback");
+    await actions.click();
+    await settle(page);
+    if (
+      !(await popup.isVisible()) ||
+      (await editor.inputValue()) !== "feedback"
+    )
+      throw Error("Feedback draft changed on submit");
+  } else {
+    await actions.last().click();
+    await popup.waitFor({ state: "detached" });
+  }
+  return { trigger, popover: panel, ...(focusedPanel ? { focusedPanel } : {}) };
+}
+
 export async function captureParticles(browser, faces, inventory) {
   const examples = Object.keys(inventory.examples).filter((n) =>
     Object.entries(drivers).some(
@@ -317,6 +392,17 @@ export async function captureParticles(browser, faces, inventory) {
               await new Promise(requestAnimationFrame);
             });
             const popup = page.locator(driver.root);
+            if (driver === drivers.popover) {
+              geometry(button, button, button.bounds, button.bounds);
+              result[key][name] = await capturePopover(
+                page,
+                popup,
+                button,
+                capture,
+                "dist/particles/" + name + "-" + key + ".png",
+              );
+              continue;
+            }
             if (driver.open === "hover") {
               const card = await capture(popup);
               card.style.offset =

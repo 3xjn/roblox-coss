@@ -2573,6 +2573,41 @@ test("pinned registry accounts for each example and distinguishes generation fro
     Object.keys(inventory.examples),
   );
   const jsx = readFileSync("src/components/generated/examples.tsx", "utf8");
+  const popoverSource = readFileSync(
+    "src/components/generated/fields.tsx",
+    "utf8",
+  );
+  for (const [mode, entries] of Object.entries(captures)) {
+    const compact = mode.endsWith("compact");
+    const flat = (n) => [n, ...n.children.flatMap(flat)];
+    for (const number of [1, 2]) {
+      const id = "p-popover-" + number;
+      const { trigger, popover, focusedPanel } = entries[id];
+      assert.ok(coverage.examples[id].modes.includes(mode));
+      assert.ok(popoverSource.includes("function PPopover" + number + "("));
+      assert.equal(trigger.text, "Open Popover");
+      assert.equal(popover.gap, 4);
+      assert.equal(popover.margin, 5);
+      assert.deepEqual(popover.bounds.slice(2), [
+        320,
+        number === 1 ? (compact ? 230 : 214) : compact ? 122 : 118,
+      ]);
+      const actions = flat(popover).filter((n) => n.fieldAction);
+      assert.deepEqual(
+        actions.map((n) => n.fieldAction),
+        number === 1 ? ["button"] : ["close", "close"],
+      );
+      assert.ok(actions.every((n) => n.hover));
+      if (number === 1) {
+        assert.ok(flat(focusedPanel).some((n) => n.style.ring));
+        assert.ok(
+          flat(popover).some(
+            (n) => n.editorIndex === 0 && n.style.editor.multi,
+          ),
+        );
+      } else assert.ok(actions[0].children[0].runs.length);
+    }
+  }
   const literals = Object.entries(inventory.examples).filter(
     ([, item]) => item.literalControl,
   );

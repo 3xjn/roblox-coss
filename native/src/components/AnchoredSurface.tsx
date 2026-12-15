@@ -9,6 +9,7 @@ export function AnchoredSurface({
   alignOffset = 0,
   surface,
   gap,
+  margin = gap,
   height,
   dismiss,
   children,
@@ -19,6 +20,7 @@ export function AnchoredSurface({
   align: "start" | "end" | "center";
   surface: Rule;
   gap: number;
+  margin?: number;
   alignOffset?: number;
   height: number;
   dismiss: () => void;
@@ -47,21 +49,21 @@ export function AnchoredSurface({
             ? a.X + (anchor.AbsoluteSize.X - width) / 2
             : a.X;
       const h = scroll
-        ? math.min(height, math.max(1, screen.Y - 2 * gap))
+        ? math.min(height, math.max(1, screen.Y - 2 * margin))
         : height;
       setSize(UDim2.fromOffset(width, h));
       const y =
-        below + height > screen.Y - gap && a.Y > screen.Y - below
+        below + height > screen.Y - margin && a.Y > screen.Y - below
           ? a.Y - h - gap
           : below;
       setPosition(
         UDim2.fromOffset(
           math.clamp(
             x + alignOffset,
-            gap,
-            math.max(gap, screen.X - width - gap),
+            margin,
+            math.max(margin, screen.X - width - margin),
           ),
-          math.clamp(y, gap, math.max(gap, screen.Y - h - gap)),
+          math.clamp(y, margin, math.max(margin, screen.Y - h - margin)),
         ),
       );
     }
@@ -95,6 +97,7 @@ export function AnchoredSurface({
     width,
     height,
     gap,
+    margin,
     dismiss,
     align,
     alignOffset,

@@ -8,6 +8,7 @@ const [mode, family, variant] = process.argv.slice(2);
 const samples = {
   switch: { time: 7, copy: 7 },
   dialog: { default: 1, terms: 5, bare: 6 },
+  popover: { feedback: 1, notifications: 2 },
   drawer: {
     default: 1,
     plain: 2,
@@ -82,6 +83,20 @@ try {
     ),
   );
   await page.addScriptTag({ content: code });
+  if (family === "popover") {
+    const [x, y] = pair(info.trigger);
+    await page.locator("main").evaluate(
+      (node, [x, y]) => {
+        Object.assign(node.style, {
+          position: "absolute",
+          left: x + "px",
+          top: y + "px",
+          width: "max-content",
+        });
+      },
+      [x, y],
+    );
+  }
   const slot = schedule
     ? variant === "time"
       ? "combobox"

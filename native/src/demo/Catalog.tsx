@@ -359,13 +359,8 @@ function examples(page: string, report: Report): Example[][] {
         [
           ["Menu", <Menu />],
           ["ContextMenu", <ContextMenu />],
-          [
-            "Popover",
-            <C.Popover label="Open Popover">
-              <Copy text="Remind me tomorrow" />
-              <C.Switch order={1} />
-            </C.Popover>,
-          ],
+          ["Popover", <C.Popover />],
+          ["Popover · Notifications", <C.Popover variant="notifications" />],
           ["PreviewCard", <C.PreviewCard />],
           ["Tooltip", <Tooltip />],
         ],

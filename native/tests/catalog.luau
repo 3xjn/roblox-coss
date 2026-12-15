@@ -266,8 +266,15 @@ for _, name in { "Menu", "ContextMenu" } do
 	assert(not root:FindFirstChild("CossOverlay"))
 end
 click(button("Popover"))
-click(overlay():FindFirstChildWhichIsA("TextButton", true))
+local feedbackPanel=overlay()
+local feedbackEditor=find(feedbackPanel,"Editor")
+feedbackEditor.Text="A suggestion"
+click(text(feedbackPanel,"Send feedback"))
+assert(feedbackPanel.Parent and feedbackEditor.Text=="A suggestion","feedback submit")
 close()
+click(button("Popover · Notifications"))
+click(text(overlay(),"Close"))
+assert(not root:FindFirstChild("CossOverlay"),"notification close")
 for _, name in { "PreviewCard", "Tooltip" } do
 	move(button(name))
 	local card = if name=="Tooltip" then assert(root:WaitForChild("CossTooltip",2)).Surface else overlay()

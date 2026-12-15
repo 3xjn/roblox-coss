@@ -355,6 +355,23 @@ Use `node tools/tab-grid.mjs darkwide routes` or
 Narrow containers can overflow below the controls' intrinsic width. Native
 font rendering, focus, shadows and keyboard behavior still need comparison.
 
+## Popovers
+
+Overlays uses the upstream feedback and notification examples. Feedback
+focuses the textarea on open and keeps the draft when submitted, matching
+the demo's preventDefault handler. Reopening resets the draft. Notifications
+can be dismissed with the icon or the Close button. The custom Popover
+with a label and children still uses the original generic trigger.
+The native editor keeps the captured minimum height for long drafts.
+Popup transitions, keyboard focus restoration, shadows and fit on screens
+narrower than the 320 px panel plus margins still need comparison.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/popovers.luau`
+to exercise placement, focus and dismissal. Use
+`node tools/modal-compare.mjs darkwide popover feedback` or
+`node tools/modal-compare.mjs lightcompact popover notifications`
+for browser and Studio screenshots.
+
 ## Scrollable terms and drawer navigation
 
 Overlays includes the Terms dialog (Dialog 5) and Menu drawer (Drawer 11).

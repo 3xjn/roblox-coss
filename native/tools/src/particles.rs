@@ -292,6 +292,10 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             rows.push_str("</Control>],\n");
             continue;
         }
+        if example.get("popover").is_some() {
+            // Popovers share their editor states with the fields sheet.
+            continue;
+        }
         let component = name
             .split('-')
             .map(|s| s[..1].to_uppercase() + &s[1..])

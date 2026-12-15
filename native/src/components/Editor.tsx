@@ -2,6 +2,7 @@ import { ComposerMenu, MenuHandle, Suggestions } from "./ComposerMenu";
 import { CopyLink, selectValue } from "./Clipboard";
 import React from "@rbxts/react";
 import { FormResult, HintGroup, Region, Rule, label } from "./Selection";
+import { AnchoredSurface } from "./AnchoredSurface";
 import { DisplayButton } from "./Responsive";
 
 type Plan =
@@ -29,6 +30,7 @@ const Owner = React.createContext<{
   composer: boolean;
   send: () => void;
   attach: () => void;
+  dismiss?: () => void;
   menu: MenuHandle;
   copy: () => void;
   boxes: Map<number, TextBox>;
@@ -62,6 +64,51 @@ function validEmail(text: string) {
   return true;
 }
 
+export function PopoverScope({
+  button,
+  surface,
+  margin,
+  gap,
+  autoFocus,
+  render,
+}: {
+  button: Rule;
+  surface: Rule;
+  margin: number;
+  gap: number;
+  autoFocus: boolean;
+  render: (i: number) => React.ReactNode;
+}) {
+  const [anchor, open] = React.useState<TextButton>();
+  const dismiss = React.useCallback(() => open(undefined), []);
+  const height = surface.size.Y.Offset;
+  return (
+    <>
+      <DisplayButton s={button} onActivate={(node) => open(node)} />
+      {anchor && (
+        <AnchoredSurface
+          name="CossOverlay"
+          anchor={anchor}
+          align="center"
+          gap={gap}
+          margin={margin}
+          surface={surface}
+          height={height}
+          dismiss={dismiss}
+        >
+          <FieldScope
+            plan="plain"
+            initialFocus={autoFocus ? 0 : undefined}
+            height={height}
+            dismiss={dismiss}
+            render={render}
+          />
+        </AnchoredSurface>
+      )}
+    </>
+  );
+}
+
 export function FieldScope({
   width,
   order,
@@ -80,9 +127,11 @@ export function FieldScope({
   prefix,
   attachment,
   controlled,
+  dismiss,
   menus,
   form,
 }: {
+  dismiss?: () => void;
   menus?: Suggestions[];
   form?: { delay: number; parts: string[]; heights: number[] };
   controlled?: ControlledField;
@@ -327,6 +376,7 @@ export function FieldScope({
           composer: plan === "composer",
           send,
           attach,
+          dismiss,
           menu,
           copy,
           boxes,
@@ -378,6 +428,7 @@ export function FieldAction({
   action:
     | "send"
     | "submit"
+    | "close"
     | "attach"
     | "trigger0"
     | "trigger1"
@@ -402,23 +453,25 @@ export function FieldAction({
       s={s}
       disabled={action === "disabled"}
       onActivate={
-        action === "trigger0" || action === "trigger1"
-          ? () => owner.menu.insert?.(action === "trigger0" ? 0 : 1)
-          : action === "submit"
-            ? () => owner.submit("")
-            : action === "send"
-              ? owner.send
-              : action === "attach"
-                ? owner.attach
-                : action === "copy"
-                  ? owner.copy
-                  : action === "clear"
-                    ? clear
-                    : action === "reveal" ||
-                        action === "toggle0" ||
-                        action === "toggle1"
-                      ? () => owner.toggle(action === "toggle1" ? 2 : 1)
-                      : undefined
+        action === "close"
+          ? owner.dismiss
+          : action === "trigger0" || action === "trigger1"
+            ? () => owner.menu.insert?.(action === "trigger0" ? 0 : 1)
+            : action === "submit"
+              ? () => owner.submit("")
+              : action === "send"
+                ? owner.send
+                : action === "attach"
+                  ? owner.attach
+                  : action === "copy"
+                    ? owner.copy
+                    : action === "clear"
+                      ? clear
+                      : action === "reveal" ||
+                          action === "toggle0" ||
+                          action === "toggle1"
+                        ? () => owner.toggle(action === "toggle1" ? 2 : 1)
+                        : undefined
       }
     >
       {children}

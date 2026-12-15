@@ -113,7 +113,7 @@ export function DisplayButton({
   s: Rule;
   trigger?: boolean;
   disabled?: boolean;
-  onActivate?: () => void;
+  onActivate?: (button: TextButton) => void;
 }>) {
   const fold = React.useContext(Fold);
   const [over, hover] = React.useBinding(false);

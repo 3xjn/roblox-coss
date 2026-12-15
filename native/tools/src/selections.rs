@@ -1239,7 +1239,7 @@ pub fn compile(particles: &Value) {
     let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {SkeletonStrip,Reveal} from '../Skeleton';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
     field_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
@@ -1429,6 +1429,21 @@ pub fn compile(particles: &Value) {
                 fields_list.push(format!("[{id:?},{label}]"));
             }
             for (id, example) in particles[mode].as_object().unwrap() {
+                if let Some(surface) = example.get("popover") {
+                    let number = id.strip_prefix("p-popover-").unwrap();
+                    let trigger = &example["trigger"];
+                    let hot = serde_json::json!({"style":trigger["hot"]});
+                    let button = sheet.slot(&[trigger], &[&hot]);
+                    let popup = sheet.slot(&[surface], &[]);
+                    let mut views = vec![&surface["children"][0]];
+                    if let Some(focused) = example.get("focusedPanel") {
+                        views.push(&focused["children"][0]);
+                    }
+                    writeln!(sheet.jsx,"export function PPopover{number}(){{const p=tables[React.useContext(Context).mode]();return <PopoverScope button={{p[{button}][0]}} surface={{p[{popup}][0]}} gap={{{}}} margin={{{}}} autoFocus={{{}}} render={{i=>",surface["gap"],surface["margin"],views.len()>1).unwrap();
+                    sheet.node(views, vec![], &[], false);
+                    sheet.jsx.push_str("}/>;}\n");
+                    continue;
+                }
                 let branches = example["branches"]
                     .as_array()
                     .map(Vec::as_slice)

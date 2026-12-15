@@ -34,6 +34,8 @@ import {
   PPreviewCard1,
 } from "./generated/examples";
 
+import { PPopover1, PPopover2 } from "./generated/fields";
+
 type Kind = "dialog" | "alert" | "drawer" | "sheet" | "popup" | "tooltip";
 interface OverlayProps extends React.PropsWithChildren<{}> {
   kind: Kind;
@@ -387,11 +389,14 @@ export function Menu(props: MenuProps) {
 export function ContextMenu(props: MenuProps) {
   return <Actions {...props} context />;
 }
-export function Popover({
-  label,
-  children,
-  height = 144,
-}: React.PropsWithChildren<{ label: string; height?: number }>) {
+export function Popover(
+  props:
+    | React.PropsWithChildren<{ label: string; height?: number }>
+    | { variant?: "feedback" | "notifications" },
+) {
+  if (!("label" in props))
+    return props.variant === "notifications" ? <PPopover2 /> : <PPopover1 />;
+  const { label, children, height = 144 } = props;
   return (
     <Trigger
       label={label}

@@ -17,8 +17,8 @@ function hash(...parts) {
   return h.digest("hex");
 }
 
-// Follow each driver's local imports, including nested controls. particles.mjs
-// dispatches every driver but contributes shared inspection code to all of them.
+// Follow each driver's local imports, including nested controls. The dispatcher
+// and DOM inspection are shared. Overlay-specific edits affect only particles.
 function sources(snapshot, file, seen = new Set()) {
   file = normalize(file);
   if (seen.has(file)) return [];
@@ -85,6 +85,7 @@ export function captureCache(browser, faces, inventory, reuse) {
       "tools/capture-cache.mjs",
       "tools/resolve.mjs",
     ].map((f) => readFileSync(f)),
+    ...sources(snapshot, "tools/inspect.mjs"),
     ...sources(snapshot, "tools/wrapping.mjs"),
     ...sources(snapshot, "tools/browser.mjs"),
     ...sources(snapshot, "tools/tabs.mjs"),
@@ -98,7 +99,7 @@ export function captureCache(browser, faces, inventory, reuse) {
         common,
         name,
         ...(name === "particles"
-          ? []
+          ? sources(snapshot, "tools/overlays.mjs")
           : sources(snapshot, "tools/" + driver + ".mjs")),
         ...(probes.has(name) ? [readFileSync("tests/" + name + ".luau")] : []),
       );

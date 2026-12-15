@@ -25,6 +25,8 @@ test("capture reuse checks source dependencies, inputs, artifacts and interrupte
     writeFileSync(f, "");
   for (const name of [
     "particles",
+    "inspect",
+    "overlays",
     "capture-cache",
     "resolve",
     "browser",
@@ -87,6 +89,13 @@ test("capture reuse checks source dependencies, inputs, artifacts and interrupte
     return result;
   });
   assert.notDeepEqual(await run("fields"), stale);
+  const overlay = await run("particles");
+  const existing = await run("fields");
+  writeFileSync("tools/overlays.mjs", "// drawer change");
+  assert.notDeepEqual(await run("particles"), overlay);
+  assert.deepEqual(await run("fields"), existing);
+  writeFileSync("tools/inspect.mjs", "// shared CSS measurement change");
+  assert.notDeepEqual(await run("fields"), existing);
   const tabs = await run("tabs");
   assert.deepEqual(await run("tabs"), tabs);
   rmSync("dist/tabs.luau");

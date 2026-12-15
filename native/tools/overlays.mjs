@@ -1,0 +1,567 @@
+import { mkdirSync } from "node:fs";
+import { browserBundle, documentHTML } from "./browser.mjs";
+import { geometry, settle } from "./tabs.mjs";
+import { textLayouts } from "./wrapping.mjs";
+import { inspect, attachIcons } from "./inspect.mjs";
+
+// Only interaction drivers belong here. The real browser tree supplies children,
+// text, slot names, sizes, action order and variants.
+const drivers = {
+  drawer: {
+    trigger: "[data-slot=drawer-trigger]",
+    root: "[data-slot=drawer-popup]",
+    open: "click",
+    examples: [1, 2, 3, 4, 5, 6, 9, 10, 11].map((i) => "p-drawer-" + i),
+  },
+  sheet: {
+    trigger: "[data-slot=sheet-trigger]",
+    open: "click",
+    root: "[data-slot=sheet-popup]",
+  },
+  dialog: {
+    trigger: "[data-slot=dialog-trigger]",
+    open: "click",
+    root: "[data-slot=dialog-popup]",
+    examples: ["p-dialog-1", "p-dialog-5", "p-dialog-6"],
+  },
+  "preview-card": {
+    trigger: "main button",
+    open: "hover",
+    root: "[data-slot=preview-card-content]",
+  },
+  "alert-dialog": {
+    trigger: "[data-slot=alert-dialog-trigger]",
+    open: "click",
+    root: "[data-slot=alert-dialog-popup]",
+  },
+};
+async function captureLiterals(page, ids, result, key) {
+  await page.locator("[data-example]").last().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    fullPage: true,
+    path: "dist/particles/literals-" + key + ".png",
+  });
+  const snap = async (el) => {
+    await el.evaluate((node) => {
+      for (const anim of node.getAnimations({ subtree: true })) {
+        if (anim.effect.getTiming().iterations !== Infinity) anim.finish();
+      }
+    });
+    return el.evaluate(inspect);
+  };
+  for (const id of ids) {
+    const el = page.locator('[data-example="' + id + '"] > *');
+    const control = await snap(el);
+    if (!["button", "span"].includes(control.tag))
+      throw Error("Unhandled literal " + id);
+    if (control.children.length) await attachIcons(el, control);
+    result[id] = { control };
+    if (control.tag === "button" && !control.disabled) {
+      await el.hover();
+      result[id].hover = await snap(el);
+      await page.mouse.down();
+      result[id].press = await snap(el);
+      await page.mouse.up();
+      await page.mouse.move(0, 0);
+    }
+  }
+}
+
+async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
+  const surface = tree.children[0];
+  await attachIcons(popup, surface);
+  const form = surface.children.find((n) => n.tag === "form");
+  if (form?.style.display !== "contents")
+    throw Error("Expected transparent form");
+  const panel = popup.locator("[data-slot$=-panel]");
+  const inputs = panel.locator("input");
+  form.initialFocus = await inputs.evaluateAll((ns) =>
+    ns.indexOf(document.activeElement),
+  );
+  await page.evaluate(() => document.activeElement.blur());
+  const views = [];
+  for (let i = 0; i <= (await inputs.count()); i++) {
+    if (i) await inputs.nth(i - 1).focus();
+    await settle(page);
+    const view = await capture(panel);
+    await popup.evaluate(
+      (el) => (el.style.width = el.getBoundingClientRect().width - 48 + "px"),
+    );
+    const narrow = await capture(panel);
+    await popup.evaluate((el) => el.style.removeProperty("width"));
+    geometry(view, narrow, view.bounds, narrow.bounds);
+    let index = 0;
+    function prepare(n) {
+      if (n.tag === "label") n.editorIndex = index;
+      if (n.style.editor) {
+        n.editorIndex = index++;
+        n.text = "";
+      }
+      n.children.forEach(prepare);
+    }
+    prepare(view);
+    if (index !== (await inputs.count()))
+      throw Error("Unexpected dialog fields");
+    views.push(view);
+  }
+  await page.evaluate(() => document.activeElement.blur());
+  const [scroll, footer] = form.children;
+  if (
+    scroll.children[0].children[0].style.height !== views[0].style.height ||
+    !footer.slot.endsWith("-footer")
+  )
+    throw Error("Unsupported scrolling form");
+  form.views = views;
+  const close = surface.children.find((n) => n.tag === "button");
+  if (close) {
+    close.style.closeOffset = [
+      surface.bounds[0] + surface.bounds[2] - close.bounds[0] - close.bounds[2],
+      close.bounds[1] - surface.bounds[1],
+    ];
+  }
+  if (actions.length !== (close ? 3 : 2))
+    throw Error("Unexpected form actions");
+  for (const [i, action] of actions.entries()) {
+    const type = await buttons
+      .nth(i)
+      .evaluate((el) => (el.form ? el.type : null));
+    action.submit = type === "submit";
+    if (type === "button" && action.slot === "button") action.passive = true;
+  }
+}
+
+// These upstream examples prevent submission without closing the popup.
+// Verify this with an edited value before emitting a local submit action.
+async function checkDialogSubmit(popup, buttons, actions, page) {
+  const submit = actions.findIndex((n) => n.submit || n.passive);
+  if (submit < 0) throw Error("Missing dialog submit");
+  const input = popup.locator("input").first();
+  await input.fill("Edited profile");
+  await buttons.nth(submit).click();
+  await settle(page);
+  if (
+    !(await popup.isVisible()) ||
+    (await input.inputValue()) !== "Edited profile"
+  )
+    throw Error("Unsupported dialog submit behavior");
+}
+
+// Read placement from the CSS grid or flex container. Measure the width
+// subtraction below max-width, including the inset variant's outer padding.
+// Resolve the initial visible extent and the expanded position from Base UI.
+async function captureSnap(page, popup, backdrop) {
+  const offset = () =>
+    popup.evaluate((el) =>
+      parseFloat(el.style.getPropertyValue("--drawer-snap-point-offset")),
+    );
+  if (!((await offset()) > 0)) return;
+  const { width, height } = page.viewportSize();
+  async function measure() {
+    await page.waitForTimeout(550);
+    const box = await popup.boundingBox();
+    const peek = page.viewportSize().height - box.y;
+    if (Math.abs(box.height - peek - (await offset())) > 0.5)
+      throw Error("Unsupported drawer snap geometry");
+    return peek;
+  }
+  const peek = await measure();
+  const opacity = await backdrop.evaluate((el) =>
+    Number(getComputedStyle(el).opacity),
+  );
+  await page.setViewportSize({ width, height: height + 100 });
+  if ((await measure()) !== peek)
+    throw Error("Unsupported relative drawer snap point");
+  await page.setViewportSize({ width, height });
+  await measure();
+  const bar = await popup.locator("[data-slot=drawer-bar]").boundingBox();
+  await page.mouse.move(width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(width / 2, 30, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(550);
+  if ((await offset()) !== 0) throw Error("Expected full drawer snap point");
+  await page.mouse.move(width - 1, 1);
+  return { peek, opacity };
+}
+
+async function captureDock(popup, tree, docked) {
+  const v = tree.style,
+    s = tree.children[0].style;
+  const viewport = popup.locator("[data-slot=scroll-area-viewport]");
+  if (await viewport.count()) {
+    s.scrollFade = await viewport.evaluate((el) => {
+      const style = getComputedStyle(el);
+      if (style.maskImage === "none") return 0;
+      const size = style.getPropertyValue("--fade-size").trim();
+      if (!size.endsWith("rem")) throw Error("Unsupported scroll fade " + size);
+      return (
+        parseFloat(size) *
+        parseFloat(getComputedStyle(document.documentElement).fontSize)
+      );
+    });
+  }
+  if (!docked) {
+    s.fillHeight = s.height === v.height - v.y - v.pb;
+    if (!s.fillHeight) throw Error("Unsupported dialog scroll height");
+    return;
+  }
+  if (v.display === "flex") {
+    if (
+      !["flow-start", "flow-end", "flex-start", "flex-end"].includes(v.justify)
+    )
+      throw Error("Unknown sheet alignment");
+    v.anchor = 0;
+    v.anchorX = v.justify.endsWith("end") ? 1 : 0;
+    s.fillHeight = true;
+    s.gutter = await popup.evaluate((el) => {
+      const host = el.parentElement;
+      const original = host.style.width;
+      host.style.width = getComputedStyle(el).maxWidth;
+      const c = getComputedStyle(host);
+      const gap =
+        host.clientWidth -
+        parseFloat(c.paddingLeft) -
+        parseFloat(c.paddingRight) -
+        el.getBoundingClientRect().width;
+      host.style.width = original;
+      return gap;
+    });
+    if (s.width !== Math.min(s.maxWidth, v.width - v.x - v.pr - s.gutter))
+      throw Error("Nonlinear sheet width");
+  } else if (
+    v.display === "grid" &&
+    ["auto 1fr", "1fr auto"].includes(v.gridRows)
+  ) {
+    v.anchor = v.gridRows === "auto 1fr" ? 0 : 1;
+  } else throw Error("Unknown sheet viewport");
+}
+
+export async function captureParticles(browser, faces, inventory) {
+  const examples = Object.keys(inventory.examples).filter((n) =>
+    Object.entries(drivers).some(
+      ([d, driver]) =>
+        driver.examples?.includes(n) ?? n.startsWith("p-" + d + "-"),
+    ),
+  );
+  const literals = Object.keys(inventory.examples).filter(
+    (n) => inventory.examples[n].literalControl,
+  );
+  const all = [...examples, ...literals];
+  const { css, code } = await browserBundle(
+    all,
+    ` const Demo=items[window.particle];createRoot(document.querySelector("main")).render(Demo?<Demo/>:window.literals.map(id=>{const Item=items[id];return <div key={id} data-example={id} style={{padding:4}}><Item/></div>}));`,
+  );
+  const result = {};
+  mkdirSync("dist/particles", { recursive: true });
+  for (const [size, width] of [
+    ["wide", 1024],
+    ["compact", 390],
+  ])
+    for (const mode of ["dark", "light"]) {
+      const key = mode + size;
+      result[key] = {};
+      for (const name of [...examples, "literals"]) {
+        const driver =
+          drivers[
+            Object.keys(drivers).find((d) => name.startsWith("p-" + d + "-"))
+          ];
+        const page = await browser.newPage({
+          viewport: { width, height: 800 },
+        });
+        try {
+          page.setDefaultTimeout(4000);
+          page.on("pageerror", (e) => console.error(name, e));
+          await page.setContent(documentHTML(mode, faces, css));
+          await page.evaluate(
+            ([n, ids]) => {
+              window.particle = n;
+              window.literals = ids;
+            },
+            [name, literals],
+          );
+          await page.addScriptTag({ content: code });
+          if (name === "literals") {
+            if (literals.length)
+              await captureLiterals(page, literals, result[key], key);
+            continue;
+          }
+          const triggers = page.locator(driver.trigger);
+          await triggers.first().waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const capture = async (locator) => {
+            await page.evaluate(async () => {
+              await new Promise(requestAnimationFrame);
+              for (const a of document.getAnimations())
+                if (a.effect.getTiming().iterations !== Infinity) a.finish();
+            });
+            return locator.evaluate(inspect);
+          };
+          const entries = await triggers.all();
+          const grouped = entries.length > 1;
+          if (grouped)
+            result[key][name] = {
+              group: await capture(page.locator("main > *")),
+              branches: [],
+            };
+          for (const [index, trigger] of entries.entries()) {
+            const button = await capture(trigger);
+            await trigger.hover();
+            button.hot = (await capture(trigger)).style;
+            if (driver.open === "click") await trigger.click();
+            await page.locator(driver.root).waitFor();
+            if (driver.open === "click") await page.mouse.move(width - 1, 1);
+            await page.evaluate(async () => {
+              await document.fonts.ready;
+              await new Promise(requestAnimationFrame);
+              await new Promise(requestAnimationFrame);
+            });
+            const popup = page.locator(driver.root);
+            if (driver.open === "hover") {
+              const card = await capture(popup);
+              card.style.offset =
+                card.bounds[1] - button.bounds[1] - button.bounds[3];
+              await attachIcons(popup, card);
+              result[key][name] = { trigger: button, card };
+              await page.screenshot({
+                path: "dist/particles/" + name + "-" + key + ".png",
+              });
+              continue;
+            }
+            const viewport = page.locator(
+              driver.root.replace("-popup]", "-viewport]"),
+            );
+            const backdrop = page.locator("[data-slot$=-backdrop]");
+            const snap =
+              driver === drivers.drawer
+                ? await captureSnap(page, popup, backdrop)
+                : undefined;
+            const tree = await capture(viewport);
+            const docked =
+              driver === drivers.sheet || driver === drivers.drawer;
+            if (!docked)
+              tree.style.anchor = await popup.evaluate((el) => {
+                const v = el.parentElement,
+                  c = getComputedStyle(v);
+                const rows = v
+                  .computedStyleMap()
+                  .get("grid-template-rows")
+                  .toString();
+                const match = /^([\d.]+)fr auto(?: ([\d.]+)fr)?$/.exec(rows);
+                if (!match) throw Error("Unsupported modal grid: " + rows);
+                return (
+                  Number(match[1]) / (Number(match[1]) + Number(match[2] ?? 0))
+                );
+              });
+            tree.children = tree.children.filter(
+              (n) => n.slot !== "span" || n.text || n.children.length,
+            );
+            if (
+              tree.children.length !== 1 ||
+              tree.children[0].slot !== driver.root.slice(11, -1)
+            )
+              throw Error(
+                "Unexpected viewport: " +
+                  JSON.stringify(tree.children.map((n) => n.slot)),
+              );
+            const scrollDialog =
+              !docked &&
+              (await popup.locator("[data-slot=dialog-panel]").count()) &&
+              !(await popup.locator("form").count());
+            if (docked || scrollDialog) {
+              await captureDock(popup, tree, docked);
+              if (snap) tree.children[0].style.snap = snap;
+              else if (name === "p-drawer-9")
+                throw Error("Missing initial drawer snap point");
+              const paragraphs = popup.locator(
+                "[data-slot$=-description], [data-slot$=-panel] p:not(:has(strong)), [data-slot$=-panel] p > strong, [data-slot$=-panel] li",
+              );
+              const tables = await paragraphs.evaluateAll(textLayouts);
+              function layout(n) {
+                if (
+                  n.slot.endsWith("-panel") &&
+                  n.children.length === 1 &&
+                  n.children[0].tag === "nav"
+                ) {
+                  const [x, , w] = n.children[0].bounds;
+                  n.style.x = x - n.bounds[0];
+                  n.style.pr = n.bounds[2] - n.style.x - w;
+                }
+                if (
+                  n.tag === "p" &&
+                  n.children.length === 1 &&
+                  n.children[0].tag === "strong"
+                ) {
+                  const strong = n.children[0];
+                  n.text = strong.text;
+                  n.children = [];
+                  n.style = {
+                    ...strong.style,
+                    width: n.style.width,
+                    height: n.style.height,
+                  };
+                }
+                if (n.tag === "p" || n.tag === "li") {
+                  const p = n;
+                  // Use UTF-8 byte offsets for Luau string.sub.
+                  p.style.breaks = tables.shift().map(([min, height, text]) => {
+                    let start = 0;
+                    const offsets = [];
+                    for (const line of text.split("\n")) {
+                      if (!p.text.startsWith(line, start))
+                        throw Error("Unmatched paragraph break");
+                      start += line.length;
+                      if (start === p.text.length) break;
+                      const boundary =
+                        Buffer.byteLength(p.text.slice(0, start)) + 1;
+                      // Positive replaces a space. Negative inserts a break without consuming a byte.
+                      if (p.text[start] === " ") {
+                        offsets.push(boundary);
+                        start++;
+                      } else offsets.push(-boundary);
+                    }
+                    if (start !== p.text.length)
+                      throw Error("Truncated paragraph");
+                    return [min, height, ...offsets];
+                  });
+                } else n.children.forEach(layout);
+              }
+              layout(tree);
+              if (tables.length) throw Error("Unmatched paragraph");
+            }
+            tree.children[0].style.enter = await popup.evaluate((el) => {
+              el.setAttribute("data-starting-style", "");
+              for (const a of el.getAnimations()) a.finish();
+              const c = getComputedStyle(el);
+              const transform = new DOMMatrixReadOnly(
+                c.transform === "none" ? undefined : c.transform,
+              );
+              const res = {
+                scale: parseFloat(c.scale) || 1,
+                dx: parseFloat(c.translate) || 0,
+                dy: parseFloat(c.translate.split(" ")[1]) || 0,
+              };
+              if (el.dataset.slot === "drawer-popup") {
+                const { width, height } = el.getBoundingClientRect();
+                const x = Math.sign(transform.m41),
+                  y = Math.sign(transform.m42);
+                if (Math.abs(x) + Math.abs(y) !== 1)
+                  throw Error("Expected axis-aligned drawer transform");
+                res.slide = [
+                  x,
+                  y,
+                  Math.round(transform.m41 - x * width),
+                  Math.round(transform.m42 - y * height),
+                ];
+              }
+              el.removeAttribute("data-starting-style");
+              for (const a of el.getAnimations()) a.finish();
+              return res;
+            });
+            const buttons = viewport.locator("button, a[data-slot$=-close]");
+            const actions = [];
+            function collect(n) {
+              if (
+                n.tag === "button" ||
+                (n.tag === "a" && n.slot.endsWith("-close"))
+              )
+                actions.push(n);
+              n.children.forEach(collect);
+            }
+            collect(tree);
+            const hasForm = tree.children[0].children.some(
+              (n) => n.tag === "form",
+            );
+            if (hasForm) {
+              await captureDialogForm(
+                page,
+                popup,
+                tree,
+                buttons,
+                actions,
+                capture,
+              );
+            } else if (driver === drivers.drawer) {
+              const surface = tree.children[0];
+              const area = surface.children.find(
+                (n) => n.children[0]?.slot === "scroll-area-viewport",
+              );
+              if (
+                area &&
+                area.children[0].children[0].style.height > area.style.height
+              ) {
+                if (
+                  surface.style.height !==
+                  tree.style.height - tree.style.y - tree.style.pb
+                )
+                  throw Error("Unexpected drawer overflow");
+                surface.style.fillHeight = true;
+              }
+              for (const action of actions) {
+                if (action.slot === "drawer-close") continue;
+                if (action.children[0]?.tag !== "svg")
+                  throw Error("Unsupported Drawer action");
+                await attachIcons(popup, surface);
+                action.style.closeOffset = [
+                  surface.bounds[0] +
+                    surface.bounds[2] -
+                    action.bounds[0] -
+                    action.bounds[2],
+                  action.bounds[1] - surface.bounds[1],
+                ];
+              }
+            } else if (scrollDialog) {
+              if (
+                actions.length !== 2 ||
+                actions[0].slot !== "dialog-close" ||
+                actions[1].slot !== "button"
+              )
+                throw Error("Unexpected terms actions");
+              actions[1].passive = true;
+            } else if (driver === drivers.sheet) {
+              if (actions.length) throw Error("Unhandled Sheet action");
+            } else if (actions.length !== 2)
+              throw Error("Expected cancel and confirm actions in " + name);
+            if (driver === drivers["alert-dialog"])
+              actions.at(-1).primary = true;
+            for (let i = 0; i < actions.length; i++) {
+              await buttons.nth(i).hover();
+              actions[i].hot = (await capture(buttons.nth(i))).style;
+            }
+            await page.mouse.move(width - 1, 1);
+            if (hasForm) {
+              const form = tree.children[0].children.find(
+                (n) => n.tag === "form",
+              );
+              if (form.initialFocus >= 0)
+                await popup.locator("input").nth(form.initialFocus).focus();
+              await settle(page);
+            }
+            await page.screenshot({
+              path:
+                "dist/particles/" +
+                name +
+                (grouped ? "-" + index : "") +
+                "-" +
+                key +
+                ".png",
+            });
+            const branch = {
+              trigger: button,
+              viewport: tree,
+              backdrop: await capture(backdrop),
+            };
+            if (hasForm) await checkDialogSubmit(popup, buttons, actions, page);
+            if (grouped) {
+              result[key][name].branches.push(branch);
+              await page.keyboard.press("Escape");
+              await popup.waitFor({ state: "detached" });
+            } else result[key][name] = branch;
+          }
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  return result;
+}

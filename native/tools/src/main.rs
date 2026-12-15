@@ -175,7 +175,7 @@ fn text_size(s: &Value) -> f64 {
         return nominal;
     }
     match (px, s["weight"].as_u64().unwrap()) {
-        (12. | 13., _) | (11. | 20., 600 | 700) | (15. | 16., 700) => nominal + 1.,
+        (12. | 13., _) | (11. | 20., 600 | 700) | (15., 700) | (16., 600 | 700) => nominal + 1.,
         _ => nominal,
     }
 }
@@ -188,22 +188,24 @@ fn text_shift(s: &Value) -> i32 {
     }
     match (s["size"].as_f64().unwrap(), s["weight"].as_u64().unwrap()) {
         // At 10px the standalone grid improves, but real avatar digits regress.
-        (13. | 18., _) | (16., 700) | (20., 400 | 500) => 0,
+        (13. | 18., _) | (16., 600 | 700) | (20., 400 | 500) => 0,
         _ => -1,
     }
 }
 
 // Compare BuilderSans weights at the selected pixel size via font-grid.mjs.
 // Cal Sans has different metrics at the same numeric weight. Only substitute
-// body sizes supported by the font probes and real action/composer grids.
+// sizes supported by the font probes and rendered components.
 // Keep the monospace mapping independent.
 fn text_weight(s: &Value) -> &'static str {
     let weight = s["weight"].as_u64().unwrap();
     if s["monospace"] != true {
         match (s["size"].as_f64().unwrap(), weight) {
             (15. | 16., 400) => return "Medium",
-            (14. | 15. | 16., 500) => return "SemiBold",
-            (14. | 15. | 16., 600) => return "Bold",
+            // 16px headings use a larger native size than medium labels. The
+            // bolder face overpaints both tab labels and fieldset legends.
+            (14. | 15. | 16., 500) | (16., 600) => return "SemiBold",
+            (14. | 15., 600) => return "Bold",
             _ => (),
         }
     }

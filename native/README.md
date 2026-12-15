@@ -680,6 +680,12 @@ on the digits in p-avatar-10 and p-avatar-11, so those keep the lift.
 The compiler uses semibold BuilderSans for Cal Sans medium
 at 14–16 px. In the initial action comparisons this reduced total RGB error
 across each grid but increased it on some labels, including the Link example. The console shows the unadjusted line-height conversion.
+For Cal Sans 16 px at weight 600, the compiler uses BuilderSans SemiBold
+at native size 20 with no baseline lift. Compare the fieldset legend with
+`node tools/tab-grid.mjs darkcompact fields p-fieldset-1` and the terms
+headings with `node tools/modal-compare.mjs darkwide dialog terms`.
+The 16 px medium labels keep their smaller native size. A heavier face
+increased RGB error on all six sampled tab examples in both themes.
 Use `--reuse-native` only for local analysis with an unchanged fixture.
 
 Check `dist/coverage.json` for captured modes and detected CSS gaps. An empty

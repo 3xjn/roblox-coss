@@ -217,7 +217,11 @@ pointer travel into the popup and viewport collision padding remain open.
 Studio virtual input reserves Escape, so verify that key manually.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. The field compiler covers 75 examples across Fields and related groups.
+focus. The field compiler covers 81 examples across Fields and related groups.
+Field 18 captures both required inputs, their error combinations, the role
+picker, newsletter checkbox and pending submission. Input Group 27 combines
+a language picker with a growing code textarea and timed copy feedback.
+Run `tests/registration.luau` and `tests/code-field.luau` in Studio to check them.
 Field 2 uses the same visual password mask as the input groups.
 Forms 1 and 2 and Textarea 6 capture the upstream idle, validation and loading layouts.
 The compiler submits the browser examples to extract their delay and result
@@ -272,8 +276,11 @@ Native text wrapping, read-only selection, shadows and manual resizing
 remain fidelity gaps.
 
 Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11)
-and five with suggestions (1, 2, 5, 10, 12). Type `@` for mentions or `/` for actions
-in 1 and 10. Composer 5 matches name prefixes and scrolls through the team.
+and six with suggestions (1, 2, 5, 6, 10, 12). Type `@` for mentions or `/` for actions
+in 1, 6 and 10. Composer 6 uses measured inline chips and restores the
+trigger and label on submit. Copying the native selection can include the
+nonbreaking spaces used to reserve icon space. Run `tests/composer-chips.luau`
+to check selection, deletion and submission. Composer 5 matches name prefixes and scrolls through the team.
 The compiler reads the popup, row labels, icons, spacing, highlights and
 descriptions from the live browser examples. Composer 10 also has buttons
 that insert a trigger at the caret.

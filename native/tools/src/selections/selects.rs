@@ -36,6 +36,9 @@ impl Sheet {
             let l = self.slot(&[label], &[]);
             write!(self.jsx, " fieldLabel={{p[{l}][0]}} ").unwrap();
         }
+        if g["rolePicker"] == true {
+            self.jsx.push_str(" value={registration.role} onValueChange={registration.choose} opener={registration.picker} ");
+        }
         if controlled.is_some() {
             self.jsx.push_str(" value={page} onValueChange={update} ");
         }

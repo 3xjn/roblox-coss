@@ -34,6 +34,7 @@ interface Arrow {
   icon: () => React.Element;
 }
 interface Props {
+  opener?: { open?: () => void };
   up?: Arrow;
   down?: Arrow;
   order?: number;
@@ -82,6 +83,14 @@ export function NativeSelect(props: Props) {
   const [invalid, validate] = React.useState(false);
   const buttonRef = React.useRef<TextButton>();
   const [anchor, show] = React.useState<TextButton>();
+  const opener = props.opener;
+  React.useEffect(() => {
+    if (!opener || disabled) return;
+    opener.open = () => show(buttonRef.current);
+    return () => {
+      opener.open = undefined;
+    };
+  }, [opener, disabled]);
   const active = React.useContext(PageActive);
   React.useEffect(() => {
     if (!active) show(undefined);

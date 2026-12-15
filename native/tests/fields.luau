@@ -30,7 +30,7 @@ local popovers = {
 	["p-input-group-7"] = "Min. 8 characters",
 	["p-input-group-12"] = "We'll use this to send you notifications",
 }
-assert(#examples == 78)
+assert(#examples == 81)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -59,6 +59,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 					or id:find("composer") ~= nil
 					or id == "p-field-10"
 					or id == "p-input-group-19"
+					or id == "p-input-group-27"
 					or id == "p-input-group-28"
 					or id == "p-input-group-29"
 				),
@@ -124,7 +125,11 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 						.. tostring(host:FindFirstChild("Button", true))
 				)
 			end
-			click(if id == "p-fieldset-1" or id == "p-form-2" then editor else host:FindFirstChild("Focus", true) or editor)
+			click(
+				if id == "p-fieldset-1" or id == "p-form-2"
+					then editor
+					else host:FindFirstChild("Focus", true) or editor
+			)
 			assert(editor:IsFocused() ~= disabled, "focus " .. id)
 			if not disabled then
 				focused += 1
@@ -134,7 +139,10 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 					local delta = if id == "p-textarea-13" then 0 elseif width == 390 then 48 else 40
 					editor.Text = "A\nB\nC\nD\n"
 					task.wait(0.1)
-					assert(clip.AbsoluteSize.Y == initial + delta, id .. " growth " .. tostring(clip.AbsoluteSize.Y - initial))
+					assert(
+						clip.AbsoluteSize.Y == initial + delta,
+						id .. " growth " .. tostring(clip.AbsoluteSize.Y - initial)
+					)
 					editor.Text = ""
 					task.wait(0.1)
 					assert(clip.AbsoluteSize.Y == initial, id .. " shrink")

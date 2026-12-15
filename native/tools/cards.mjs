@@ -6,7 +6,7 @@ import { captureSelects } from "./selects.mjs";
 import { geometry, settle } from "./tabs.mjs";
 
 // Fit relative option geometry using the two actual CSS trigger and popup widths.
-function fitSelect(s, t) {
+export function fitSelect(s, t) {
   const a = s.base.bounds,
     b = t.base.bounds;
   s.decor = [];

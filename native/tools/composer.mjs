@@ -62,6 +62,44 @@ async function loadingState(page, popup, inspect, attachIcons) {
   return { panel, label, spinner, period, delay };
 }
 
+// The list and committed token use different icon sizes. Capture every
+// rendered choice so the application controls the icon and label, and
+// verify the plain-text representation independently through submission.
+async function captureChips(page, box, menu, inspect, attachIcons) {
+  const items = page.locator("[data-slot=composer-item]");
+  const token = box.locator("[data-slot=composer-token][data-variant=chip]");
+  const status = page.locator('p[role="status"]');
+  for (const [i, row] of menu.rows.entries()) {
+    if (i) await page.keyboard.type(menu.trigger);
+    await items.nth(i).click();
+    await token.waitFor();
+    const surface = await token.evaluate(inspect);
+    await attachIcons(token, surface);
+    geometry(surface, surface, surface.bounds, surface.bounds);
+    const wrapper = surface.children.find(
+      (n) => n.slot === "composer-token-icon",
+    );
+    const icon = wrapper?.children[0];
+    const label = surface.children.find(
+      (n) => n.slot === "composer-token-label",
+    );
+    if (!icon?.runs || label?.text !== row.label)
+      throw Error("Missing composer chip content for " + row.label);
+    icon.x[1] += wrapper.x[1];
+    icon.y += wrapper.y;
+    icon.style.opacity *= wrapper.style.opacity;
+    surface.children = [];
+    row.chip = { surface, icon, label };
+    await box.press("Enter");
+    await token.waitFor({ state: "detached" });
+    if (
+      !(await status.textContent()).trimEnd().endsWith(menu.trigger + row.label)
+    )
+      throw Error("Unexpected composer chip submission for " + row.label);
+    await box.focus();
+  }
+}
+
 // Use the actual live list rather than interpreting arrays and JSX branches.
 export async function suggestions(page, id, box, inspect, attachIcons) {
   const src = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
@@ -208,6 +246,10 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
       idle,
       rows,
     });
+    if (src.includes('variant="chip"')) {
+      await captureChips(page, box, menus.at(-1), inspect, attachIcons);
+      continue;
+    }
     if (emoji) await items.nth(1).click();
     else await box.press("Enter");
     await settle(page);

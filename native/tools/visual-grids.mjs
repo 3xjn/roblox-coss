@@ -71,5 +71,5 @@ export const visualGrids = (mode) => ({
   textareas: [280, 184, 4, "textarea-grid"],
   composers: [384, 180, 3, "composer-grid"],
   "field-states": [344, 165, 3, "field-state-grid"],
-  "input-groups": [280, 130, 4, "input-group-grid"],
+  "input-groups": [280, 156, 4, "input-group-grid"],
 });

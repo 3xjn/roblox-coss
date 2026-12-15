@@ -47,12 +47,14 @@ function git(...args) {
 // Only accept uncontrolled, single-editor trees. The native adapter handles
 // label association, but cannot provide a browser file picker or JS callbacks.
 function editorPlan(ast, id) {
+  if (id === "p-field-18") return "registration";
+  if (id === "p-input-group-27") return "code";
   if (id === "p-textarea-6") return "messageForm";
   if (id === "p-form-1") return "emailForm";
   if (id === "p-form-2") return "profileForm";
   if (id === "p-field-2") return "plain";
   if (id === "p-field-5") return "validity";
-  if (/^p-composer-(1|2|4|5|7|8|9|10|11|12)$/.test(id)) return "composer";
+  if (/^p-composer-(1|2|4|5|6|7|8|9|10|11|12)$/.test(id)) return "composer";
   if (id === "p-group-2" || id === "p-input-group-8") return "copy";
   if (id === "p-group-12") return "tips";
   // Only single-line informational popovers can use the hint surface.

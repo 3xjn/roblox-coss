@@ -469,8 +469,33 @@ impl Sheet {
             write!(self.jsx,"<frame key='Picker' BackgroundTransparency={{1}} Position={{p[{s}][i].pos}} Size={{p[{s}][i].size}}>{{picker}}</frame>").unwrap();
             return;
         }
+        if n.get("checkedView").is_some() {
+            let mut off = nodes.iter().map(|n| (*n).clone()).collect::<Vec<_>>();
+            let mut on = vec![];
+            for node in &mut off {
+                let mut checked = node.as_object_mut().unwrap().remove("checkedView").unwrap();
+                for key in ["x", "y", "w", "fieldAction"] {
+                    checked[key] = node[key].clone();
+                }
+                on.push(checked);
+            }
+            self.jsx.push_str("{registration.checked?");
+            self.node(on.iter().collect(), vec![], &[], false);
+            self.jsx.push(':');
+            self.node(off.iter().collect(), vec![], &[], false);
+            self.jsx.push('}');
+            return;
+        }
+        if n.get("embedded").is_some() && n["fieldAction"] == "role" {
+            let s = self.slot(&nodes, &[]);
+            write!(self.jsx,"<frame key='Role' BackgroundTransparency={{1}} Position={{p[{s}][i].pos}} Size={{p[{s}][i].size}}>{{picker}}</frame>").unwrap();
+            return;
+        }
         if let Some(embedded) = n.get("embedded") {
+            // Embedded picker children have one state regardless of editor focus.
+            self.jsx.push_str("{((i:number)=>");
             self.select_body(embedded, "undefined", None);
+            self.jsx.push_str(")(0)}");
             return;
         }
         if n["controlled"] == true {
@@ -1392,7 +1417,7 @@ pub fn compile(particles: &Value) {
     let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {SkeletonStrip,Reveal} from '../Skeleton';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCopy,FieldCounter,ValidityOutput,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,useRegistration,Editor,FieldLabel,FieldAction,FieldCopy,FieldCounter,ValidityOutput,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
     field_imports.push_str("import {InlineLink} from '../Joined';\n");
     field_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
@@ -1558,6 +1583,12 @@ pub fn compile(particles: &Value) {
                                     .collect::<Vec<_>>()
                                     .join(",");
                                 let mut extra = String::new();
+                                if let Some(chip) = row.get("chip") {
+                                    let surface = rule(&chip["surface"]);
+                                    let icon = rule(&chip["icon"]);
+                                    let label = rule(&chip["label"]);
+                                    write!(extra, "chip:{{surface:{surface},icon:{icon},label:{label}}},").unwrap();
+                                }
                                 for key in ["insert", "description"] {
                                     if let Some(value) = row.get(key) {
                                         write!(extra, "{key}:{},", text_literal(value)).unwrap();
@@ -1618,7 +1649,19 @@ pub fn compile(particles: &Value) {
                     let error = sheet.slot(&[&group["views"][2]], &[]);
                     write!(props, " invalidHeight={{p[{error}][0].size.Y.Offset}}").unwrap();
                 }
-                writeln!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope {props} width={{width}} order={{order}} height={{p[{}][0].{height_key}}} render={{(i,variant)=>",sheet.slots.len()).unwrap();
+                write!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();").unwrap();
+                if group["plan"] == "registration" {
+                    fn picker(n: &Value) -> Option<&Value> {
+                        n.get("embedded").or_else(|| n["children"].as_array()?.iter().find_map(picker))
+                    }
+                    let mut select = picker(&group["views"][0]).unwrap().clone();
+                    select["rolePicker"] = Value::Bool(true);
+                    write!(sheet.jsx, "const registration=useRegistration({},{});const i=0;const picker=", text_literal(&group["roles"]), text_literal(&group["newsletters"])).unwrap();
+                    sheet.select_body(&select, "undefined", None);
+                    sheet.jsx.push(';');
+                    props.push_str(" registration={registration}");
+                }
+                writeln!(sheet.jsx,"return <FieldScope {props} width={{width}} order={{order}} height={{p[{}][0].{height_key}}} render={{(i,variant)=>",sheet.slots.len()).unwrap();
                 let views = group["views"].as_array().unwrap();
                 let states = group["count"].as_u64().unwrap() as usize + 1;
                 assert_eq!(views.len() % states, 0);

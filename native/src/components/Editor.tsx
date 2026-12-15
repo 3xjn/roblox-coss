@@ -29,6 +29,8 @@ type Plan =
   | "email"
   | "emailForm"
   | "messageForm"
+  | "registration"
+  | "code"
   | "profileForm"
   | "format";
 interface ControlledField {
@@ -36,7 +38,29 @@ interface ControlledField {
   change: (text: string) => void;
   blur: (box: TextBox) => void;
 }
+export function useRegistration(roles: string[], newsletters: string[]) {
+  const [role, choose] = React.useState<number>();
+  const [checked, check] = React.useState(false);
+  const picker = React.useRef<{ open?: () => void }>({}).current;
+  return {
+    role,
+    choose,
+    checked,
+    picker,
+    toggle: () => check((old) => !old),
+    values: [
+      role === undefined ? "" : roles[role],
+      newsletters[checked ? 1 : 0],
+    ],
+  };
+}
+interface Registration {
+  picker: { open?: () => void };
+  toggle: () => void;
+  values: string[];
+}
 const Owner = React.createContext<{
+  registration?: Registration;
   result?: { value: string; message: string };
   controlled?: ControlledField;
   password: boolean;
@@ -145,11 +169,13 @@ export function FieldScope({
   dismiss,
   menus,
   validity,
+  registration,
   form,
 }: {
   dismiss?: () => void;
   menus?: Suggestions[];
   validity?: { messages: Record<string, string>; heights: number[] };
+  registration?: Registration;
   form?: { delay: number; parts: string[]; heights: number[] };
   controlled?: ControlledField;
   width?: UDim;
@@ -201,15 +227,16 @@ export function FieldScope({
     const box = boxes.get(0);
     if (!box || box.Text === "") return;
     cancel();
+    const code = plan === "code";
     if (!write?.(box.Text)) {
-      setVariant(0);
+      setVariant(code ? 1 : 0);
       selectValue(box);
       return;
     }
-    setVariant(1);
+    setVariant(code ? 2 : 1);
     timer.current = task.delay(delay!, () => {
       timer.current = undefined;
-      setVariant(0);
+      setVariant(code && box.Text !== "" ? 1 : 0);
     });
   }
   function toggle(mask: number) {
@@ -218,7 +245,7 @@ export function FieldScope({
   function send() {
     const box = boxes.get(0);
     if (!box || !box.Text.find("%S")[0]) return;
-    update(prefix! + box.Text);
+    update(prefix! + (menu.plain?.(box.Text) ?? box.Text));
     box.Text = "";
     setVariant(0);
   }
@@ -229,6 +256,26 @@ export function FieldScope({
   function submitForm() {
     if (!form || timer.current) return;
     const first = boxes.get(0)!;
+    if (registration) {
+      const name = first.Text;
+      const email = emailValue(boxes.get(1)!.Text);
+      const errors =
+        (name === "" ? 1 : 0) + (email !== "" && validEmail(email) ? 0 : 2);
+      if (errors !== 0) {
+        setVariant(errors);
+        boxes.get(errors % 2 === 1 ? 0 : 1)?.CaptureFocus();
+        return;
+      }
+      // FormData captures the submitted values before the async request.
+      const values = [name, email, ...registration.values];
+      setVariant(form.heights.size() - 1);
+      timer.current = task.delay(form.delay, () => {
+        timer.current = undefined;
+        setVariant(0);
+        report(form.parts.map((part, i) => part + (values[i] ?? "")).join(""));
+      });
+      return;
+    }
     const profile = plan === "profileForm";
     // Base UI retains server errors until the corresponding field changes.
     if (profile && variant !== 0) {
@@ -311,8 +358,21 @@ export function FieldScope({
       if (result && result.message !== "") validate(box.Text, false);
       return;
     }
+    if (plan === "code") {
+      const empty = box.Text === "";
+      const nextVariant = variant >= 2 ? (empty ? 3 : 2) : empty ? 0 : 1;
+      if (nextVariant !== variant) setVariant(nextVariant);
+      return;
+    }
     if (form && !timer.current && variant !== 0) {
-      if (plan === "profileForm") {
+      if (registration) {
+        if (
+          box === boxes.get(0)
+            ? box.Text !== ""
+            : emailValue(box.Text) !== "" && validEmail(emailValue(box.Text))
+        )
+          setVariant(bit32.band(variant, box === boxes.get(0) ? 2 : 1));
+      } else if (plan === "profileForm") {
         const nameError = variant % 2;
         setVariant(box === boxes.get(0) ? variant - nameError : nameError);
       } else if (plan === "messageForm") {
@@ -356,7 +416,7 @@ export function FieldScope({
         const draft =
           box.Text.sub(1, inserted - 1) + box.Text.sub(inserted + 1);
         if (draft.find("%S")[0]) {
-          update(prefix! + draft);
+          update(prefix! + (menu.plain?.(draft) ?? draft));
           box.Text = "";
           setVariant(0);
         } else box.Text = draft;
@@ -435,6 +495,7 @@ export function FieldScope({
       <Owner.Provider
         value={{
           controlled,
+          registration,
           result,
           password: plan === "password",
           composer: plan === "composer",
@@ -453,7 +514,7 @@ export function FieldScope({
           submit,
         }}
       >
-        {plan === "tips" || plan === "password" ? (
+        {plan === "tips" || plan === "password" || plan === "code" ? (
           <HintGroup>{render(active, variant)}</HintGroup>
         ) : (
           render(active, variant)
@@ -621,6 +682,8 @@ export function FieldAction({
     | "submit"
     | "close"
     | "attach"
+    | "newsletter"
+    | "role"
     | "trigger0"
     | "trigger1"
     | "copy"
@@ -644,25 +707,29 @@ export function FieldAction({
       s={s}
       disabled={action === "disabled"}
       onActivate={
-        action === "close"
-          ? owner.dismiss
-          : action === "trigger0" || action === "trigger1"
-            ? () => owner.menu.insert?.(action === "trigger0" ? 0 : 1)
-            : action === "submit"
-              ? () => owner.submit("")
-              : action === "send"
-                ? owner.send
-                : action === "attach"
-                  ? owner.attach
-                  : action === "copy"
-                    ? owner.copy
-                    : action === "clear"
-                      ? clear
-                      : action === "reveal" ||
-                          action === "toggle0" ||
-                          action === "toggle1"
-                        ? () => owner.toggle(action === "toggle1" ? 2 : 1)
-                        : undefined
+        action === "newsletter"
+          ? owner.registration!.toggle
+          : action === "role"
+            ? () => owner.registration!.picker.open?.()
+            : action === "close"
+              ? owner.dismiss
+              : action === "trigger0" || action === "trigger1"
+                ? () => owner.menu.insert?.(action === "trigger0" ? 0 : 1)
+                : action === "submit"
+                  ? () => owner.submit("")
+                  : action === "send"
+                    ? owner.send
+                    : action === "attach"
+                      ? owner.attach
+                      : action === "copy"
+                        ? owner.copy
+                        : action === "clear"
+                          ? clear
+                          : action === "reveal" ||
+                              action === "toggle0" ||
+                              action === "toggle1"
+                            ? () => owner.toggle(action === "toggle1" ? 2 : 1)
+                            : undefined
       }
     >
       {children}

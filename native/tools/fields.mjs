@@ -1,3 +1,5 @@
+import { captureCodeField } from "./code-field.mjs";
+import { captureProfileFields } from "./profile-fields.mjs";
 import { emailMessages } from "./email-validity.mjs";
 import { textLayouts } from "./wrapping.mjs";
 import { suggestions } from "./composer.mjs";
@@ -164,8 +166,15 @@ export async function captureFields(
   inspect,
   attachIcons,
 ) {
-  const names = Object.keys(inventory.examples).filter(
+  const adapters = {
+    code: captureCodeField,
+    registration: captureProfileFields,
+  };
+  const all = Object.keys(inventory.examples).filter(
     (n) => inventory.examples[n].editorPlan,
+  );
+  const names = all.filter(
+    (n) => !(inventory.examples[n].editorPlan in adapters),
   );
   const { code, css } = await browserBundle(
     names,
@@ -645,6 +654,20 @@ export async function captureFields(
   await Promise.all(
     ["light", "dark"].flatMap((t) => [390, 1024].map((w) => mode(t, w))),
   );
+  for (const id of all) {
+    const adapter = adapters[inventory.examples[id].editorPlan];
+    if (!adapter) continue;
+    const groups = await adapter(
+      browser,
+      faces,
+      inventory,
+      inspect,
+      attachIcons,
+    );
+    for (const key of Object.keys(result)) result[key][id] = groups[key];
+  }
+  for (const key of Object.keys(result))
+    result[key] = Object.fromEntries(all.map((id) => [id, result[key][id]]));
   writeFileSync("dist/fields.json", JSON.stringify(result));
   return result;
 }

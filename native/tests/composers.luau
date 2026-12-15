@@ -230,7 +230,11 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		editor.Text ..= "World"
 		task.wait(0.15)
 		assert(editor:IsFocused() and editor.Text == "Hello\nWorld", id .. " multiline")
-		local stacked = id == "p-composer-12" or id == "p-composer-1" or id == "p-composer-4" or silent
+		local stacked = id == "p-composer-6"
+			or id == "p-composer-12"
+			or id == "p-composer-1"
+			or id == "p-composer-4"
+			or silent
 		local delta = if stacked then (if compact then 24 else 0) else (if compact then 56 else 48)
 		assert(actions(host).AbsolutePosition.Y == y + delta, id .. " expand")
 		editor.Text = "keyboard"
@@ -248,5 +252,5 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 end
 root:unmount()
 gui:Destroy()
-assert(count == 20)
+assert(count == 22)
 return { composers = count }

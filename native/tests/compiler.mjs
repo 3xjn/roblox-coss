@@ -2506,7 +2506,7 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 78);
+  assert.equal(names.length, 81);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -2599,6 +2599,46 @@ test("native field views follow the upstream editor plans and capture focus ring
         );
       }
     }
+    const flatten = (n) => [n, ...n.children.flatMap(flatten)];
+    const registration = mode["p-field-18"];
+    assert.deepEqual(registration.roles, [
+      "developer",
+      "designer",
+      "manager",
+      "other",
+    ]);
+    assert.deepEqual(registration.newsletters, ["null", "on"]);
+    assert.equal(registration.form.delay, 0.8);
+    for (const [i, view] of registration.views.entries()) {
+      const nodes = flatten(view);
+      assert.equal(
+        nodes.find((n) => n.embedded).embedded.rows.length,
+        registration.roles.length,
+      );
+      assert.ok(
+        nodes.some((n) => n.checkedView && n.fieldAction === "newsletter"),
+      );
+      const mask = Math.floor(i / 3);
+      assert.equal(
+        nodes.filter((n) => n.slot === "field-error").length,
+        (mask & 1) + ((mask >> 1) & 1),
+      );
+    }
+    const code = mode["p-input-group-27"];
+    assert.equal(code.delay, 2);
+    for (const [i, view] of code.views.entries()) {
+      const nodes = flatten(view);
+      assert.equal(nodes.find((n) => n.embedded).embedded.rows.length, 5);
+      const button = nodes.find((n) => n.fieldAction);
+      assert.equal(button.fieldAction, i >= 2 && i < 6 ? "copy" : "disabled");
+      if (button.fieldAction === "copy")
+        assert.equal(button.tip.text, i >= 4 ? "Copied!" : "Copy to clipboard");
+    }
+    for (const menu of mode["p-composer-6"].menus)
+      for (const row of menu.rows) {
+        assert.equal(row.chip.label.text, row.label);
+        assert.ok(row.chip.icon.bounds[2] > 0);
+      }
     const asyncComposer = mode["p-composer-2"];
     for (const view of asyncComposer.views) {
       const copy = view.children.find((n) => n.fieldCopy);
@@ -2641,6 +2681,7 @@ test("native field views follow the upstream editor plans and capture focus ring
       [1, [4, 2]],
       [2, [3]],
       [5, [8]],
+      [6, [4, 2]],
       [10, [2, 2]],
     ]) {
       const group = mode["p-composer-" + id];
@@ -2660,12 +2701,11 @@ test("native field views follow the upstream editor plans and capture focus ring
     for (const { views, plan, count, limit, strength, prefix } of Object.values(
       mode,
     )) {
-      const flatten = (n) => [n, ...n.children.flatMap(flatten)];
       const inputs = flatten(views[0]).filter((n) => n.style.editor);
       assert.equal(inputs.length, count);
       assert.equal(
         count,
-        plan === "fieldset" || plan === "profileForm" ? 2 : 1,
+        ["fieldset", "profileForm", "registration"].includes(plan) ? 2 : 1,
       );
       assert.equal(
         views.length,
@@ -2673,21 +2713,27 @@ test("native field views follow the upstream editor plans and capture focus ring
           ? 10
           : plan === "emailForm" || plan === "messageForm"
             ? 6
-            : plan === "profileForm"
-              ? 21
-              : plan === "counter"
-                ? limit === 280
-                  ? 6
-                  : 4
-                : plan === "composer"
-                  ? 6
-                  : plan === "format"
-                    ? 8
-                    : ["clear", "email", "search", "copy", "password"].includes(
-                          plan,
-                        )
-                      ? 4
-                      : count + 1,
+            : plan === "registration"
+              ? 15
+              : plan === "profileForm"
+                ? 21
+                : plan === "counter"
+                  ? limit === 280
+                    ? 6
+                    : 4
+                  : plan === "composer"
+                    ? 6
+                    : plan === "format" || plan === "code"
+                      ? 8
+                      : [
+                            "clear",
+                            "email",
+                            "search",
+                            "copy",
+                            "password",
+                          ].includes(plan)
+                        ? 4
+                        : count + 1,
       );
       for (const view of views) {
         const nodes = flatten(view);

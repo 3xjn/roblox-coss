@@ -2,6 +2,7 @@ import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
 import { Rule, Region, Decor, Spinner, colors } from "./Selection";
 import { ComposerDocument } from "./ComposerDocument";
+import { Chip, chipLayer, chipText } from "./ComposerChips";
 import { PageActive, NestedDismiss } from "./shared";
 
 interface Row {
@@ -9,6 +10,7 @@ interface Row {
   search: string;
   insert?: string;
   description?: string;
+  chip?: Chip;
   layers: Rule[];
 }
 export interface Suggestions {
@@ -42,6 +44,7 @@ interface Query {
   after: string;
 }
 export interface MenuHandle {
+  plain?: (draft: string) => string;
   insert?: (index: number) => void;
   choose?: () => boolean;
 }
@@ -112,6 +115,8 @@ export function ComposerMenu({
 }) {
   const active = React.useContext(PageActive);
   const draft = React.useContext(Draft);
+  const [localDocument] = React.useState(() => new ComposerDocument());
+  const [layer, render] = React.useState<React.Element>();
   const nested = React.useContext(NestedDismiss);
   const [query, show] = React.useState<Query>();
   const [selected, setSelected] = React.useState(0);
@@ -123,6 +128,7 @@ export function ComposerMenu({
     const box = boxes.get(0);
     if (!active || !box) {
       show(undefined);
+      render(undefined);
       return;
     }
     if (draft && box.Text !== draft.text()) box.Text = draft.text();
@@ -130,8 +136,17 @@ export function ComposerMenu({
       selection = -1;
     let current: Query | undefined,
       index = 0;
-    const document = draft ?? new ComposerDocument();
+    const document = draft ?? localDocument;
     document.edit(box.Text);
+    let paint: (() => void) | undefined;
+    if (menus.some((menu) => menu.rows[0]?.chip !== undefined)) {
+      const chips = new Map<string, Chip>();
+      for (const menu of menus)
+        for (const row of menu.rows)
+          if (row.chip) chips.set(menu.trigger + row.label, row.chip);
+      paint = chipLayer(box, document, chips, render);
+      handle.plain = (value) => document.plain(value);
+    }
     let writing = false;
     let timer: thread | undefined;
     function cancel() {
@@ -153,11 +168,13 @@ export function ComposerMenu({
       box!.CursorPosition = caret;
       cursor = caret;
       writing = false;
+      paint?.();
     }
     function refresh() {
       if (writing) return;
       if (!box!.IsFocused() || box!.CursorPosition < 1) {
         document.edit(box!.Text);
+        paint?.();
         return;
       }
       if (
@@ -168,6 +185,7 @@ export function ComposerMenu({
         return;
       const text = box!.Text;
       const corrected = document.edit(text);
+      paint?.();
       if (corrected) {
         write(corrected.text, corrected.caret);
         return;
@@ -241,10 +259,17 @@ export function ComposerMenu({
     function choose(i: number) {
       if (!current || current.pending) return false;
       const { menu, before, after, rows } = current;
-      const token = rows[i].insert ?? menu.trigger + rows[i].label;
+      const row = rows[i];
+      const plain = menu.trigger + row.label;
+      const token = row.chip ? chipText(box!, row.chip) : (row.insert ?? plain);
       const space = after.find("^%s")[0] ? "" : " ";
-      if (rows[i].insert === undefined)
-        document.commit(before, token, space + after);
+      if (row.insert === undefined)
+        document.commit(
+          before,
+          token,
+          space + after,
+          row.chip ? plain : undefined,
+        );
       const prefix = before + token + space;
       write(prefix + after, prefix.size() + 1);
       return true;
@@ -301,15 +326,20 @@ export function ComposerMenu({
           );
       }),
     ];
+    if (paint)
+      connections.push(
+        box.GetPropertyChangedSignal("AbsoluteSize").Connect(paint),
+      );
     refresh();
     return () => {
       cancel();
       for (const c of connections) c.Disconnect();
       if (nested) nested.close = undefined;
       handle.choose = undefined;
+      handle.plain = undefined;
       handle.insert = undefined;
     };
-  }, [active, boxes, handle, menus, draft, nested]);
+  }, [active, boxes, handle, menus, draft, nested, localDocument]);
   React.useLayoutEffect(() => {
     const host = boxes.get(0)?.FindFirstAncestor("composer");
     if (!query || !host?.IsA("GuiObject")) return;
@@ -347,12 +377,12 @@ export function ComposerMenu({
       resize.Disconnect();
     };
   }, [query, boxes]);
-  if (!query) return <></>;
+  if (!query) return layer ?? <></>;
   const { menu, rows } = query;
   const pad = menu.inset;
   const loading = query.pending ? menu.loading : undefined;
   const panel = loading?.panel ?? menu.surface;
-  return createPortal(
+  const popup = createPortal(
     <screengui
       key="CossSuggestions"
       DisplayOrder={115}
@@ -431,5 +461,11 @@ export function ComposerMenu({
       </frame>
     </screengui>,
     game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),
+  );
+  return (
+    <>
+      {layer}
+      {popup}
+    </>
   );
 }

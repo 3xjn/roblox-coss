@@ -3,6 +3,7 @@
 interface Token {
   start: number;
   finish: number;
+  plain?: string;
 }
 
 export class ComposerDocument {
@@ -11,6 +12,20 @@ export class ComposerDocument {
 
   text() {
     return this.previous;
+  }
+
+  tokens(): readonly Readonly<Token>[] {
+    return this.spans;
+  }
+
+  // A chip hides its trigger and reserves space for its icon. Replace
+  // committed spans only, from right to left so byte offsets stay valid.
+  plain(value: string) {
+    const chips = this.spans.filter((s) => s.plain !== undefined);
+    chips.sort((a, b) => a.start > b.start);
+    for (const { start, finish, plain } of chips)
+      value = value.sub(1, start - 1) + plain! + value.sub(finish);
+    return value;
   }
 
   contains(position: number) {
@@ -32,11 +47,11 @@ export class ComposerDocument {
 
   // A suggestion replaces only its query. Preserve all earlier and later
   // choices, including two selections of the same person.
-  commit(before: string, token: string, after: string) {
+  commit(before: string, token: string, after: string, plain?: string) {
     const value = before + token + after;
     const start = before.size() + 1;
     this.edit(value);
-    this.spans.push({ start, finish: start + token.size() });
+    this.spans.push({ start, finish: start + token.size(), plain });
   }
 
   // Reconcile a native edit, expanding partial removal to whole tokens.

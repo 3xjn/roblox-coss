@@ -259,6 +259,9 @@ pub(super) fn form_panel<'a>(
         .as_array()?
         .iter()
         .find(|n| n["tag"] == "form")?;
+    if form["slot"] == "composer" {
+        return None;
+    }
     let (family, num) = id.rsplit_once('-').unwrap();
     let kind = match family {
         "p-sheet" => "Sheet",
@@ -276,7 +279,7 @@ pub(super) fn form_panel<'a>(
 
 pub fn compile(examples: &Value, styles: &mut String) -> String {
     styles.push_str("particles:[\n");
-    let mut t=Template{styles,id:0,breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph,Block} from '../Compiled';\n")};
+    let mut t=Template{styles,id:0,breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ComposerDraft} from '../ComposerMenu';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph,Block} from '../Compiled';\n")};
     let mut rows = String::new();
     for (name, example) in examples.as_object().expect("missing reference theme") {
         if let Some(node) = example.get("control") {
@@ -336,6 +339,15 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             let surface = t.emit_style(&popup["style"], 0, false);
             let mut extras = String::new();
             let panel = form_panel(name, index, example);
+            let embedded = popup["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c.get("composerPlan").is_some());
+            let wrapper = if embedded { "<ComposerDraft>" } else { "" };
+            if embedded {
+                writeln!(t.jsx, "import {{{component}Editor}} from './fields';").unwrap();
+            }
             if let Some((panel, _)) = &panel {
                 writeln!(t.jsx, "import {{{panel}}} from './fields';").unwrap();
             }
@@ -363,12 +375,18 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                 let rule = t.emit_style(&bar["style"], 0, false);
                 write!(extras, " handle={{p[{rule}]}}").unwrap();
             }
-            writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn <Modal{extras} name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
+            writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn {wrapper}<Modal{extras} name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
             for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
+                // The composer's offscreen live region is outside CSS flow.
+                if embedded && ch["tag"] == "span" && ch["text"] == "" && ch["children"] == json!([]) {
+                    continue;
+                }
                 if ch["slot"] == "drawer-bar" {
                     continue;
                 }
-                if ch["tag"] == "form" {
+                if ch.get("composerPlan").is_some() {
+                    writeln!(t.jsx, "<{component}Editor order={{{i}}}/>").unwrap();
+                } else if ch["tag"] == "form" {
                     let (panel, _) = panel.as_ref().unwrap();
                     if popup["style"]["fillHeight"] == true {
                         writeln!(
@@ -398,7 +416,9 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                     t.node(ch, i, true);
                 }
             }
-            t.jsx.push_str("</>} />;\n}\n");
+            t.jsx.push_str("</>} />");
+            if embedded { t.jsx.push_str("</ComposerDraft>"); }
+            t.jsx.push_str(";\n}\n");
         }
     }
     writeln!(t.jsx,"export function registryExamples(p: React.ContextType<typeof Context>['particles']): [string,React.ReactElement][] {{return [\n{rows}];}}").unwrap();

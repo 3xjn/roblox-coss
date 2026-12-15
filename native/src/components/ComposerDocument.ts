@@ -9,6 +9,10 @@ export class ComposerDocument {
   private spans: Token[] = [];
   private previous = "";
 
+  text() {
+    return this.previous;
+  }
+
   contains(position: number) {
     for (const span of this.spans)
       if (position >= span.start && position < span.finish) return true;

@@ -1389,13 +1389,24 @@ pub fn compile(particles: &Value) {
             sheet.cards(&cards[mode]);
             let mut fields_list = vec![];
             let mut entries = fields[mode].as_object().unwrap().iter().collect::<Vec<_>>();
+            for (id, example) in particles[mode].as_object().unwrap() {
+                if let Some(children) = example["viewport"]["children"][0]["children"].as_array() {
+                    for embedded in children.iter().filter_map(|c| c.get("composerPlan")) {
+                        entries.push((id, embedded));
+                    }
+                }
+            }
             entries.sort_by_key(|(id, _)| {
                 let (family, num) = id.rsplit_once('-').unwrap();
                 (family, num.parse::<usize>().unwrap())
             });
             for (id, group) in entries {
                 let (family, num) = id.rsplit_once('-').unwrap();
-                let label = format!(
+                let embedded = fields[mode].get(id).is_none();
+                let label = if embedded {
+                    let component = id.split('-').map(|s| s[..1].to_uppercase() + &s[1..]).collect::<String>();
+                    format!("{component}Editor")
+                } else {format!(
                     "{}{num}",
                     match family {
                         "p-composer" => "Composer",
@@ -1408,7 +1419,7 @@ pub fn compile(particles: &Value) {
                         "p-fieldset" => "Fieldset",
                         _ => panic!("unknown family {family}"),
                     }
-                );
+                )};
                 let mut props = format!("plan={}", group["plan"]);
                 if let Some(strength) = group.get("strength") {
                     props.push_str(&sheet.strength_props(strength));
@@ -1565,7 +1576,7 @@ pub fn compile(particles: &Value) {
                     sheet.node(chunk.iter().collect(), vec![], &[], false);
                 }
                 sheet.jsx.push_str("}/>;}\n");
-                fields_list.push(format!("[{id:?},{label}]"));
+                if !embedded { fields_list.push(format!("[{id:?},{label}]")); }
             }
             for (id, example) in particles[mode].as_object().unwrap() {
                 if let Some(surface) = example.get("popover") {

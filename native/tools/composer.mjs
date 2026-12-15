@@ -106,8 +106,11 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
     await settle(page);
     const surface = await popup.evaluate(inspect);
     const composer = await page.locator("[data-slot=composer]").boundingBox();
-    const gap = surface.bounds[1] - composer.y - composer.height;
-    if (gap < 0) throw Error("Expected popup below top fixture");
+    const gap =
+      surface.bounds[1] >= composer.y
+        ? surface.bounds[1] - composer.y - composer.height
+        : composer.y - surface.bounds[1] - surface.bounds[3];
+    if (gap < 0) throw Error("Suggestions overlap the composer");
     const hot = await items.first().evaluate(inspect);
     await box.press("ArrowDown");
     await settle(page);

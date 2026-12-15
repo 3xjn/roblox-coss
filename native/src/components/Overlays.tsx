@@ -26,6 +26,8 @@ import {
   PDrawer9,
   PDrawer10,
   PDrawer11,
+  PDrawer15,
+  PComposer3,
   PDialog5,
   PDialog1,
   PDialog6,
@@ -332,6 +334,8 @@ const drawers = {
   snap: PDrawer9,
   profile: PDrawer10,
   menu: PDrawer11,
+  chat: PDrawer15,
+  composer: PComposer3,
 };
 export function Drawer(
   props: DialogProps | { variant?: keyof typeof drawers },

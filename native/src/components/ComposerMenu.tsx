@@ -2,7 +2,7 @@ import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
 import { Rule, Region, Decor, Spinner, colors } from "./Selection";
 import { ComposerDocument } from "./ComposerDocument";
-import { PageActive } from "./shared";
+import { PageActive, NestedDismiss } from "./shared";
 
 interface Row {
   label: string;
@@ -93,6 +93,14 @@ function queryAt(
   };
 }
 
+// The upstream drawer owns its draft above the popup. Retain both the
+// plain text and mention boundaries while the editor is unmounted.
+const Draft = React.createContext<ComposerDocument | undefined>(undefined);
+export function ComposerDraft({ children }: React.PropsWithChildren<{}>) {
+  const [document] = React.useState(() => new ComposerDocument());
+  return <Draft.Provider value={document}>{children}</Draft.Provider>;
+}
+
 export function ComposerMenu({
   boxes,
   menus,
@@ -103,6 +111,8 @@ export function ComposerMenu({
   handle: MenuHandle;
 }) {
   const active = React.useContext(PageActive);
+  const draft = React.useContext(Draft);
+  const nested = React.useContext(NestedDismiss);
   const [query, show] = React.useState<Query>();
   const [selected, setSelected] = React.useState(0);
   const viewport = React.useRef<ScrollingFrame>();
@@ -115,11 +125,12 @@ export function ComposerMenu({
       show(undefined);
       return;
     }
+    if (draft && box.Text !== draft.text()) box.Text = draft.text();
     let cursor = box.Text.size() + 1,
       selection = -1;
     let current: Query | undefined,
       index = 0;
-    const document = new ComposerDocument();
+    const document = draft ?? new ComposerDocument();
     document.edit(box.Text);
     let writing = false;
     let timer: thread | undefined;
@@ -255,6 +266,12 @@ export function ComposerMenu({
       );
       refresh();
     };
+    if (nested)
+      nested.close = () => {
+        if (!current) return false;
+        close();
+        return true;
+      };
     const connections = [
       box.GetPropertyChangedSignal("Text").Connect(() => {
         if (!box.Text.find("\n$")[0] || !input.IsKeyDown(Enum.KeyCode.Return))
@@ -269,7 +286,11 @@ export function ComposerMenu({
       input.InputBegan.Connect((key) => {
         if (!current || !box.IsFocused()) return;
         const code = key.KeyCode;
-        if (code === Enum.KeyCode.Escape) return close();
+        if (
+          !nested &&
+          (code === Enum.KeyCode.Escape || code === Enum.KeyCode.ButtonB)
+        )
+          return close();
         if (current.pending) return;
         if (code === Enum.KeyCode.Down || code === Enum.KeyCode.Up)
           highlight(
@@ -284,10 +305,11 @@ export function ComposerMenu({
     return () => {
       cancel();
       for (const c of connections) c.Disconnect();
+      if (nested) nested.close = undefined;
       handle.choose = undefined;
       handle.insert = undefined;
     };
-  }, [active, boxes, handle, menus]);
+  }, [active, boxes, handle, menus, draft, nested]);
   React.useLayoutEffect(() => {
     const host = boxes.get(0)?.FindFirstAncestor("composer");
     if (!query || !host?.IsA("GuiObject")) return;

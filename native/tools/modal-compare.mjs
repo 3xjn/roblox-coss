@@ -17,6 +17,8 @@ const samples = {
     scroll: 6,
     snap: 9,
     menu: 11,
+    chat: 15,
+    composer: 3,
     "profile-Default footer": 10,
     "profile-Bare footer": 10,
     ...Object.fromEntries(
@@ -34,19 +36,26 @@ if (
   !Object.hasOwn(samples[family], variant)
 )
   throw Error("Expected mode, family and variant, e.g. darkwide sheet inset");
-const id = "p-" + family + "-" + samples[family][variant];
+const chat = family === "drawer" && ["chat", "composer"].includes(variant);
+const id =
+  "p-" +
+  (chat && variant === "composer" ? "composer" : family) +
+  "-" +
+  samples[family][variant];
 const out = "dist/modal/" + mode + "/" + family + "-" + variant;
 mkdirSync(out, { recursive: true });
 const schedule = family === "switch";
 const grouped = ["forks", "booking", "shared"].includes(variant);
 const input = readFileSync(
-  grouped
-    ? "tests/joined.luau"
-    : schedule
-      ? "tests/schedule-views.luau"
-      : variant === "terms" || variant === "menu"
-        ? "tests/panel-overlays.luau"
-        : "tests/" + family + "s.luau",
+  chat
+    ? "tests/chat-drawers.luau"
+    : grouped
+      ? "tests/joined.luau"
+      : schedule
+        ? "tests/schedule-views.luau"
+        : variant === "terms" || variant === "menu"
+          ? "tests/panel-overlays.luau"
+          : "tests/" + family + "s.luau",
   "utf8",
 ).replace("local snapshot = nil", `local snapshot = "${mode}/${variant}"`);
 const output = execFileSync(

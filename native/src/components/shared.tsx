@@ -4,6 +4,13 @@ import { themes } from "./styles";
 // Hosts can suspend animation loops and keyboard shortcuts on retained, hidden pages.
 export const BelowMd = React.createContext(false);
 export const PageActive = React.createContext(true);
+// A portal child can consume the modal's back action before the parent closes.
+export interface DismissLayer {
+  close?: () => boolean;
+}
+export const NestedDismiss = React.createContext<DismissLayer | undefined>(
+  undefined,
+);
 export type Theme = (typeof themes)[keyof typeof themes];
 export const Context = React.createContext<Theme>(themes.darkwide);
 export type Style = typeof themes.darkwide.body;

@@ -1,3 +1,5 @@
+import { suggestions } from "./composer.mjs";
+import { boxes } from "./fields.mjs";
 import { mkdirSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -17,7 +19,10 @@ const drivers = {
     trigger: "[data-slot=drawer-trigger]",
     root: "[data-slot=drawer-popup]",
     open: "click",
-    examples: [1, 2, 3, 4, 5, 6, 9, 10, 11].map((i) => "p-drawer-" + i),
+    examples: [
+      ...[1, 2, 3, 4, 5, 6, 9, 10, 11, 15].map((i) => "p-drawer-" + i),
+      "p-composer-3",
+    ],
   },
   sheet: {
     trigger: "[data-slot=sheet-trigger]",
@@ -191,10 +196,81 @@ async function captureSnap(page, popup, backdrop) {
   return { peek, opacity };
 }
 
+async function captureDrawerComposer(page, id, popup, tree, form) {
+  const surface = tree.children[0];
+  const area = surface.children.find(
+    (n) => n.children[0]?.children[0]?.slot === "scroll-area-viewport",
+  );
+  if (!area) throw Error("Drawer composer needs a scrollable history");
+  // The flex-1 wrapper delegates its full box to the scroll viewport.
+  area.children = area.children[0].children;
+  surface.style.fillHeight = true;
+  tree.style.y = surface.bounds[1] - tree.bounds[1];
+  const left = form.bounds[0] - surface.bounds[0];
+  const bottom =
+    surface.bounds[1] + surface.bounds[3] - form.bounds[1] - form.bounds[3];
+  surface.style.pb += bottom;
+  const host = popup.locator("[data-slot=composer]");
+  const box = host.locator("[data-slot=composer-input]");
+  const send = host.locator("[data-slot=composer-submit]");
+  const views = [];
+  const all = (n) => [n, ...n.children.flatMap(all)];
+  async function read(width) {
+    await host.evaluate((n, width) => (n.style.width = width + "px"), width);
+    await settle(page);
+    const view = boxes(await host.evaluate(inspect));
+    const nodes = all(view);
+    const area = nodes.find((n) => n.slot === "composer-scroll-area");
+    area.children = area.children.filter(
+      (n) => n.slot === "scroll-area-viewport",
+    );
+    const input = nodes.find((n) => n.slot === "composer-input");
+    input.text = "";
+    input.style.editor.value = "";
+    input.editorIndex = 0;
+    input.children = [];
+    return view;
+  }
+  for (const value of ["", "hi", "hi\nthere"]) {
+    await box.fill(value);
+    for (const focused of [false, true]) {
+      if (focused) await box.focus();
+      else await box.blur();
+      const view = await read(form.bounds[2]);
+      await attachIcons(host, view);
+      const other = await read(320);
+      geometry(view, other, view.bounds, other.bounds);
+      view.x = [0, left];
+      view.w = [1, form.bounds[2] - surface.bounds[2]];
+      view.y = 0;
+      const button = all(view).find((n) => n.slot === "composer-submit");
+      button.fieldAction = button.disabled ? "disabled" : "send";
+      if (button.disabled !== !value) throw Error("Unexpected submit state");
+      if (value) {
+        await send.hover();
+        await settle(page);
+        button.hover = await send.evaluate(inspect);
+        await page.mouse.down();
+        await settle(page);
+        button.press = await send.evaluate(inspect);
+        await page.mouse.move(1, 1);
+        await page.mouse.up();
+      }
+      views.push(view);
+    }
+  }
+  await host.evaluate((n) => n.style.removeProperty("width"));
+  const menus = await suggestions(page, id, box, inspect, attachIcons);
+  form.composerPlan = { views, menus, plan: "composer", count: 1, prefix: "" };
+  form.unsupported.push(
+    "drawer composer / native text metrics, token styling and long drafts",
+  );
+}
+
 async function captureDock(popup, tree, docked) {
   const v = tree.style,
     s = tree.children[0].style;
-  const viewport = popup.locator("[data-slot=scroll-area-viewport]");
+  const viewport = popup.locator("[data-slot=scroll-area-viewport]").first();
   if (await viewport.count()) {
     s.scrollFade = await viewport.evaluate((el) => {
       const style = getComputedStyle(el);
@@ -339,7 +415,11 @@ export async function captureParticles(browser, faces, inventory) {
       for (const name of [...examples, "literals"]) {
         const driver =
           drivers[
-            Object.keys(drivers).find((d) => name.startsWith("p-" + d + "-"))
+            Object.keys(drivers).find(
+              (d) =>
+                drivers[d].examples?.includes(name) ??
+                name.startsWith("p-" + d + "-"),
+            )
           ];
         const page = await browser.newPage({
           viewport: { width, height: 800 },
@@ -555,10 +635,15 @@ export async function captureParticles(browser, faces, inventory) {
               n.children.forEach(collect);
             }
             collect(tree);
-            const hasForm = tree.children[0].children.some(
-              (n) => n.tag === "form",
+            const composer = tree.children[0].children.find(
+              (n) => n.slot === "composer",
             );
-            if (hasForm) {
+            const hasForm =
+              !composer &&
+              tree.children[0].children.some((n) => n.tag === "form");
+            if (composer) {
+              actions.length = 0;
+            } else if (hasForm) {
               await captureDialogForm(
                 page,
                 popup,
@@ -637,6 +722,8 @@ export async function captureParticles(browser, faces, inventory) {
               viewport: tree,
               backdrop: await capture(backdrop),
             };
+            if (composer)
+              await captureDrawerComposer(page, name, popup, tree, composer);
             if (hasForm) await checkDialogSubmit(popup, buttons, actions, page);
             if (grouped) {
               result[key][name].branches.push(branch);

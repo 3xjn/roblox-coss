@@ -2757,6 +2757,42 @@ test("pinned registry accounts for each example and distinguishes generation fro
   for (const [mode, entries] of Object.entries(captures)) {
     const compact = mode.endsWith("compact");
     const flat = (n) => [n, ...n.children.flatMap(flat)];
+    for (const [id, trigger] of [
+      ["p-drawer-15", "Open chat drawer"],
+      ["p-composer-3", "Open composer drawer"],
+    ]) {
+      const drawer = entries[id];
+      assert.ok(coverage.examples[id].modes.includes(mode));
+      assert.equal(drawer.trigger.text, trigger);
+      const popup = drawer.viewport.children[0];
+      assert.equal(popup.style.fillHeight, true);
+      assert.equal(drawer.viewport.style.y, 48);
+      const history = flat(popup).find((n) => n.slot === "drawer-panel");
+      assert.equal(history.children[0].children.length, 32);
+      const { views, menus } = popup.children.find(
+        (n) => n.composerPlan,
+      ).composerPlan;
+      assert.equal(views.length, 6);
+      assert.equal(views[4].bounds[3] - views[0].bounds[3], compact ? 24 : 0);
+      for (const [i, view] of views.entries()) {
+        const nodes = flat(view);
+        assert.equal(
+          nodes.find((n) => n.slot === "composer-input").editorIndex,
+          0,
+        );
+        assert.equal(
+          nodes.find((n) => n.slot === "composer-submit").fieldAction,
+          i < 2 ? "disabled" : "send",
+        );
+      }
+      assert.deepEqual(
+        menus.map((m) => [m.trigger, m.gap, ...m.rows.map((r) => r.label)]),
+        [
+          ["@", 4, "Alex Morgan", "Sam Rivera"],
+          ["/", 4, "Summarize", "Rewrite"],
+        ],
+      );
+    }
     for (const number of [1, 2]) {
       const id = "p-popover-" + number;
       const { trigger, popover, focusedPanel } = entries[id];
@@ -2810,6 +2846,8 @@ test("pinned registry accounts for each example and distinguishes generation fro
     "p-dialog-1",
     "p-dialog-5",
     "p-drawer-11",
+    "p-drawer-15",
+    "p-composer-3",
     "p-dialog-6",
     "p-preview-card-1",
   ]) {

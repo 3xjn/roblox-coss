@@ -3,12 +3,13 @@ import { createPortal } from "@rbxts/react-roblox";
 import {
   Edges,
   PageActive,
+  NestedDismiss,
   fill,
   full,
   useButtonPaint,
   useTextWidth,
 } from "./shared";
-import type { Theme } from "./shared";
+import type { Theme, DismissLayer } from "./shared";
 import { useOverlayMotion } from "./DrawerMotion";
 import type { Action as Command } from "./Parts";
 
@@ -554,6 +555,7 @@ function Surface({
   const corners = popup.corners;
   const y = viewport.anchor;
   const x = viewport.anchorX;
+  const nested = React.useRef<DismissLayer>({}).current;
   React.useEffect(() => {
     const connection = game
       .GetService("UserInputService")
@@ -561,11 +563,12 @@ function Surface({
         if (
           input.KeyCode === Enum.KeyCode.Escape ||
           input.KeyCode === Enum.KeyCode.ButtonB
-        )
-          dismiss();
+        ) {
+          if (!nested.close?.()) dismiss();
+        }
       });
     return () => connection.Disconnect();
-  }, [dismiss]);
+  }, [dismiss, nested]);
   return createPortal(
     <screengui
       key="CossOverlay"
@@ -663,7 +666,9 @@ function Surface({
               }
             />
             <uilistlayout {...popup.layout} />
-            {render(dismiss)}
+            <NestedDismiss.Provider value={nested}>
+              {render(dismiss)}
+            </NestedDismiss.Provider>
           </frame>
           {handle && (
             <DrawerHandle s={handle} top={popup.edge?.size.Y.Offset ?? 0} />

@@ -462,7 +462,7 @@ needs review.
 
 ## Drawers
 
-Overlays includes Drawer particles 1 through 6 and 9 through 11. Default has a drag handle,
+Overlays includes Drawer particles 1 through 6, 9 through 11, and 15. Default has a drag handle,
 Plain omits it, Right includes a close icon, Inset and Straight each have
 four edge triggers, and Scroll contains the upstream 48 rows. The Snap points
 example uses the initial visible height measured at two viewport sizes and
@@ -473,6 +473,13 @@ and native bindings to fade only the edges with remaining scroll distance.
 Movement uses a native binding and follows the size of the popup
 during resizing. The legacy custom `label` / `title` API still uses the
 generic overlay.
+
+Chat (Drawer 15) and Composer (Composer 3) share a scrollable history with
+32 blocks and a pinned editor. Type `@` for people or `/` for actions.
+Run `stud exec -p dist/native.rbxlx --play --timeout 180s tests/chat-drawers.luau`
+to check both variants. Closing the drawer keeps the draft until submission.
+Compare rendered layouts with `node tools/modal-compare.mjs darkwide drawer chat`
+or `node tools/modal-compare.mjs lightcompact drawer composer`.
 
 Profile footers compiles both triggers and their separate forms from Drawer 10.
 Save leaves the current draft intact, as in the upstream example. Cancel closes

@@ -322,6 +322,12 @@ export async function particles(browser, faces, inventory) {
           gaps.add("select / viewport collision handling and scroll arrows");
       } else if (joined[key][name]) {
         const g = joined[key][name];
+        if (g.dialog) {
+          const { viewport, backdrop } = result[key][name];
+          visit(viewport);
+          visit(backdrop);
+          gaps.add("dialog / focus trap and exit transition");
+        }
         g.views.forEach(visit);
         if (g.popover) {
           g.popover.views.forEach(visit);

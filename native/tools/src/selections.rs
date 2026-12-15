@@ -927,6 +927,7 @@ impl Sheet {
         let mut list = vec![];
         for (id, g) in groups.as_object().unwrap() {
             let label = example_name(id);
+            let dialog = g["dialog"] == true;
             let mut views = g["views"].as_array().unwrap().clone();
             // Joined owns its own layout cell. Browser headroom for opening
             // popups belongs to the capture page, never to the cell's content.
@@ -936,7 +937,12 @@ impl Sheet {
             if g["fluid"] != true {
                 views[0]["capWidth"] = g["cap"].clone();
             }
-            write!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();").unwrap();
+            let props = if dialog {
+                "{order,onSelect}:{order?:number;onSelect:()=>void}"
+            } else {
+                "{order}:{order?:number}"
+            };
+            write!(self.jsx,"export function {label}({props}){{const p=tables[React.useContext(Context).mode]();").unwrap();
             if let Some(popover) = g.get("popover") {
                 writeln!(
                     self.jsx,
@@ -1024,10 +1030,14 @@ impl Sheet {
             if let Some(menu) = g.get("menu") {
                 let panel = &menu["panel"];
                 let slot = self.slot(&[panel], &[]);
+                let spec = if dialog {
+                    format!("{{...{},onSelect}}", menu["spec"])
+                } else {
+                    menu["spec"].to_string()
+                };
                 writeln!(
                     self.jsx,
-                    " spec={{{}}} panel={{p[{slot}][0]}} popup={{(i)=>",
-                    menu["spec"]
+                    " spec={{{spec}}} panel={{p[{slot}][0]}} popup={{(i)=>"
                 )
                 .unwrap();
                 assert_eq!(panel["children"].as_array().unwrap().len(), 1);
@@ -1053,7 +1063,11 @@ impl Sheet {
                 }
             }
             self.jsx.push_str("/>;}\n");
-            list.push(format!("[{id:?},{label}]"));
+            // The modal owns its menu trigger. Rendering it separately would
+            // leave the gallery with a second trigger lacking a destination.
+            if !dialog {
+                list.push(format!("[{id:?},{label}]"));
+            }
         }
         writeln!(self.jsx,"export const joinedExamples:[string,React.FunctionComponent<{{order?:number}} >][]=[{}];",list.join(",")).unwrap();
     }
@@ -1646,7 +1660,14 @@ pub fn compile(particles: &Value) {
                         continue;
                     };
                     let views = form["views"].as_array().unwrap();
-                    writeln!(sheet.jsx,"export function {panel}({{order}}:{{order:number}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope plan=\"plain\" initialFocus={{{}}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{i=>",form["initialFocus"].as_i64().unwrap(),sheet.slots.len()).unwrap();
+                    // A growing root stores its intrinsic height independently of
+                    // the relative UDim offset, which can be zero.
+                    let height_key = if views[0]["flow"]["stretch"] == true {
+                        "minHeight!"
+                    } else {
+                        "size.Y.Offset"
+                    };
+                    writeln!(sheet.jsx,"export function {panel}({{order}}:{{order:number}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope plan=\"plain\" initialFocus={{{}}} order={{order}} height={{p[{}][0].{height_key}}} render={{i=>",form["initialFocus"].as_i64().unwrap(),sheet.slots.len()).unwrap();
                     sheet.node(views.iter().collect(), vec![], &[], false);
                     sheet.jsx.push_str("}/>;}\n");
                 }

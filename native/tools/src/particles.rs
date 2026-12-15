@@ -243,11 +243,15 @@ impl Template<'_> {
             }
             "button" | "a" => {
                 assert!(
-                    (slot.ends_with("-close") || n["submit"] == true || n["passive"] == true)
+                    (slot.ends_with("-close") || n["submit"] == true || n["passive"] == true || n["finish"] == true)
                         && children.is_empty(),
                     "unsupported action {slot}"
                 );
                 let hot = self.emit_style(&n["hot"], order, stretch);
+                if n["finish"] == true {
+                    writeln!(self.jsx,"<Action name={slot:?} s={{p[{id}]}} hover={{p[{hot}]}} text={{{text}}} dismiss={{finish}}/>").unwrap();
+                    return;
+                }
                 if n["submit"] == true || n["passive"] == true {
                     writeln!(self.jsx,"<Action name={slot:?} s={{p[{id}]}} hover={{p[{hot}]}} text={{{text}}} dismiss={{()=>{{}}}}/>").unwrap();
                     return;
@@ -289,7 +293,7 @@ pub(super) fn form_panel<'a>(
 
 pub fn compile(examples: &Value, styles: &mut String) -> String {
     styles.push_str("particles:[\n");
-    let mut t=Template{styles,id:0,child:String::new(),breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context,MobileOverlay} from '../shared';\nimport {ComposerDraft} from '../ComposerMenu';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph,Block} from '../Compiled';\n")};
+    let mut t=Template{styles,id:0,child:String::new(),breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context,MobileOverlay} from '../shared';\nimport {ComposerDraft} from '../ComposerMenu';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,GrowingPanel,Paragraph,Block} from '../Compiled';\n")};
     let mut rows = String::new();
     for (name, example) in examples.as_object().expect("missing reference theme") {
         if let Some(node) = example.get("control") {
@@ -360,6 +364,21 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             if popup["style"].get("stack").is_some() {
                 write!(extras, " stack={{p[{surface}].stack}}").unwrap();
             }
+            let mut back_prop = "";
+            let mut finish_prop = "";
+            if popup["menuTrigger"] == true {
+                t.jsx.push_str("import {Dialog2} from './joined';\n");
+                extras.push_str(" trigger={open=><Dialog2 onSelect={open}/>}");
+            }
+            if popup["confirmDraft"] == true {
+                write!(extras," confirmDraft={{back=><{} onBack={{back}}/>}}", t.child).unwrap();
+                finish_prop = ",finish";
+            }
+            if popup["confirmation"] == true {
+                extras.push_str(" onBack={onBack}");
+                back_prop = ",onBack";
+                finish_prop = ",finish";
+            }
             let panel = form_panel(name, index, example);
             let embedded = popup["children"]
                 .as_array()
@@ -385,7 +404,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                 write!(extras," dismissOutside floating={{dismiss=><Action name=\"Close\" text=\"\" s={{p[{btn}]}} hover={{p[{hover}]}} dismiss={{dismiss}}>").unwrap();
                 t.inline_children(close, close, &mut extras);
                 extras.push_str("</Action>}");
-            } else if !name.starts_with("p-alert-dialog-") {
+            } else if !name.starts_with("p-alert-dialog-") && popup["confirmation"] != true {
                 extras.push_str(" dismissOutside");
             }
             if let Some(bar) = popup["children"]
@@ -397,7 +416,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                 let rule = t.emit_style(&bar["style"], 0, false);
                 write!(extras, " handle={{p[{rule}]}}").unwrap();
             }
-            writeln!(t.jsx,"export function {function}({{options,base={base},hot={hot}}}:{{options?:Options;base?:number;hot?:number}}){{\nconst p=React.useContext(Context).particles;\nreturn {wrapper}<Modal{extras} name={name:?} s={{p[base]}} hover={{p[hot]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
+            writeln!(t.jsx,"export function {function}({{options,base={base},hot={hot}{back_prop}}}:{{options?:Options;base?:number;hot?:number;onBack?:()=>void}}){{\nconst p=React.useContext(Context).particles;\nreturn {wrapper}<Modal{extras} name={name:?} s={{p[base]}} hover={{p[hot]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{(dismiss{finish_prop})=><>",trigger["text"]).unwrap();
             for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
                 // The composer's offscreen live region is outside CSS flow.
                 if embedded && ch["tag"] == "span" && ch["text"] == "" && ch["children"] == json!([]) {
@@ -409,8 +428,11 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                 if ch.get("composerPlan").is_some() {
                     writeln!(t.jsx, "<{component}Editor order={{{i}}}/>").unwrap();
                 } else if ch["tag"] == "form" {
-                    let (panel, _) = panel.as_ref().unwrap();
-                    if popup["style"]["fillHeight"] == true {
+                    let (panel, form) = panel.as_ref().unwrap();
+                    if form["views"][0]["flow"]["stretch"] == true {
+                        let panel_style = t.emit_style(&form["views"][0]["style"], 0, true);
+                        writeln!(t.jsx, "<GrowingPanel panel={{p[{panel_style}]}} popup={{p[{surface}]}} viewport={{p[{grid}]}} order={{{i}}}><{panel} order={{0}}/></GrowingPanel>").unwrap();
+                    } else if popup["style"]["fillHeight"] == true {
                         writeln!(
                             t.jsx,
                             "<ScrollPanel popup={{p[{surface}]}} order={{{i}}}><{panel} order={{0}}/></ScrollPanel>"

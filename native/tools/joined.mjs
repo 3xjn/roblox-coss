@@ -12,6 +12,7 @@ import { textLayouts } from "./wrapping.mjs";
 
 // Reject custom event handlers until their behavior can be lowered.
 function plan(id) {
+  if (id === "p-dialog-2") return { dialog: true };
   if (id === "p-input-10") return { inputMenu: true, popover: true };
   if (/^p-input-group-(17|18)$/.test(id)) return { inputMenu: true };
   if (id === "p-popover-3") return { shared: true };
@@ -801,6 +802,15 @@ export async function captureJoined(
                 if (initial) await page.keyboard.press("Escape");
                 else await nodes.last().click();
                 await menus.first().waitFor({ state: "detached" });
+                if (plans.get(id).dialog) {
+                  if (items.length !== 1 || initial || level)
+                    throw Error("Expected a single dialog action");
+                  const dialog = page.locator("[data-slot=dialog-popup]");
+                  await dialog.waitFor();
+                  g.dialog = true;
+                  await dialog.locator("[data-slot=dialog-close]").click();
+                  await dialog.waitFor({ state: "detached" });
+                }
                 break;
               }
               const child = nodes.nth(branch);

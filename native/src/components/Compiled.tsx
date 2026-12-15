@@ -415,7 +415,128 @@ export function TriggerList({
   );
 }
 
-// The CSS scroll area takes the space left between the header and footer.
+// The header and footer stay in flow. Only the textarea panel scrolls once
+// its measured content exceeds the room left by the CSS viewport insets.
+export function GrowingPanel({
+  panel,
+  popup,
+  viewport,
+  order,
+  children,
+}: React.PropsWithChildren<{
+  panel: Rule;
+  popup: Rule;
+  viewport: Rule;
+  order: number;
+}>) {
+  const ref = React.useRef<ScrollingFrame>();
+  const [height, resize] = React.useBinding(panel.height);
+  const fixed =
+    popup.height -
+    panel.height +
+    viewport.padding.PaddingTop.Offset +
+    viewport.padding.PaddingBottom.Offset;
+  const camera = game.GetService("Workspace").CurrentCamera!;
+  function fit(node: ScrollingFrame) {
+    const limit = math.max(0, camera.ViewportSize.Y - fixed);
+    // AbsoluteCanvasSize never falls below the window. Read the intrinsic
+    // field height instead so shortening a long draft also shrinks the panel.
+    const field = node.FindFirstChildWhichIsA("Frame");
+    const content = math.max(panel.height, field?.Size.Y.Offset ?? 0);
+    resize(math.min(content, limit));
+    const box = node.FindFirstChildWhichIsA("TextBox", true);
+    if (box?.IsFocused() && box.CursorPosition === box.Text.size() + 1)
+      node.CanvasPosition = new Vector2(0, math.max(0, content - limit));
+  }
+  React.useLayoutEffect(() => {
+    const update = () => {
+      if (ref.current) fit(ref.current);
+    };
+    update();
+    const connection = camera
+      .GetPropertyChangedSignal("ViewportSize")
+      .Connect(update);
+    // Cursor navigation need not change the canvas size. Measure only when
+    // scrolling is possible, coalescing pending moves and ignoring stale results.
+    const node = ref.current!;
+    const fieldSize = node
+      .FindFirstChildWhichIsA("Frame")
+      ?.GetPropertyChangedSignal("Size")
+      .Connect(update);
+    const box = node.FindFirstChildWhichIsA("TextBox", true);
+    let revision = 0;
+    function followCaret() {
+      const ticket = ++revision;
+      if (
+        !box ||
+        box.CursorPosition < 1 ||
+        node.AbsoluteCanvasSize.Y <= node.AbsoluteWindowSize.Y
+      )
+        return;
+      const cursor = box.CursorPosition;
+      if (cursor === 1 || cursor === box.Text.size() + 1) {
+        node.CanvasPosition = new Vector2(
+          0,
+          cursor === 1 ? 0 : node.AbsoluteCanvasSize.Y,
+        );
+        return;
+      }
+      task.defer(() => {
+        if (ticket !== revision) return;
+        const params = new Instance("GetTextBoundsParams");
+        params.Font = box!.FontFace;
+        params.Size = box!.TextSize;
+        params.Width = box!.AbsoluteSize.X;
+        params.Text = box!.Text.sub(1, cursor - 1) + utf8.char(0x200b);
+        const [ok, bounds] = pcall(() =>
+          game.GetService("TextService").GetTextBoundsAsync(params),
+        );
+        params.Destroy();
+        if (!ok || ticket !== revision || !box!.Parent) return;
+        const offset = node.CanvasPosition.Y;
+        const top =
+          box!.AbsolutePosition.Y -
+          node.AbsolutePosition.Y +
+          offset +
+          math.max(0, bounds.Y - box!.TextSize) * box!.LineHeight;
+        const bottom = top + box!.TextSize * box!.LineHeight;
+        if (top < offset) node.CanvasPosition = new Vector2(0, top);
+        else if (bottom > offset + node.AbsoluteWindowSize.Y)
+          node.CanvasPosition = new Vector2(
+            0,
+            bottom - node.AbsoluteWindowSize.Y,
+          );
+      });
+    }
+    const caret = box
+      ?.GetPropertyChangedSignal("CursorPosition")
+      .Connect(followCaret);
+    return () => {
+      ++revision;
+      caret?.Disconnect();
+      fieldSize?.Disconnect();
+      connection.Disconnect();
+    };
+  }, [camera, fixed, panel]);
+  return (
+    <scrollingframe
+      key="DraftPanel"
+      ref={ref}
+      LayoutOrder={order}
+      Size={height.map((h) => new UDim2(1, 0, 0, h))}
+      CanvasSize={new UDim2()}
+      AutomaticCanvasSize={Enum.AutomaticSize.Y}
+      ScrollingDirection={Enum.ScrollingDirection.Y}
+      ScrollBarThickness={4}
+      BackgroundTransparency={1}
+      BorderSizePixel={0}
+      Change={{ AbsoluteCanvasSize: fit }}
+    >
+      {children}
+    </scrollingframe>
+  );
+}
+
 export function ScrollPanel({
   order,
   children,
@@ -531,6 +652,7 @@ interface ModalLayer {
   depth: number;
   parent?: ModalLayer;
   child?: ModalLayer;
+  finish: () => void;
   back: () => void;
   enter: React.Binding<number>;
   size: React.Binding<Vector2>;
@@ -549,10 +671,14 @@ interface ModalProps extends ElementProps {
   backdrop: Rule;
   viewport: Rule;
   popup: Rule;
-  render: (dismiss: () => void) => React.ReactNode;
+  trigger?: (open: () => void) => React.ReactNode;
+  confirmDraft?: (back: () => void) => React.ReactNode;
+  onBack?: () => void;
+  render: (dismiss: () => void, finish: () => void) => React.ReactNode;
 }
 
 function Surface({
+  confirmDraft,
   stack,
   backdrop,
   viewport,
@@ -566,7 +692,7 @@ function Surface({
   const {
     progress: enter,
     opacity,
-    dismiss,
+    dismiss: finish,
     begin,
     resize,
   } = useOverlayMotion(popup, close);
@@ -577,12 +703,33 @@ function Surface({
   const nested = React.useRef<DismissLayer>({}).current;
   const parent = React.useContext(ParentModal);
   const surface = React.useRef<TextButton>();
+  const [confirming, setConfirming] = React.useState(false);
+  const returnToDraft = React.useCallback(() => {
+    setConfirming(false);
+    task.defer(() => {
+      const box = surface.current?.FindFirstChildWhichIsA("TextBox", true);
+      if (box?.Parent) box.CaptureFocus();
+    });
+  }, []);
+  // The native textbox owns the draft. Check its current value only on close.
+  const dismiss = React.useCallback(() => {
+    if (confirmDraft) {
+      const box = surface.current?.FindFirstChildWhichIsA("TextBox", true);
+      if (box && box.Text !== "") {
+        box.ReleaseFocus();
+        setConfirming(true);
+        return;
+      }
+    }
+    finish();
+  }, [confirmDraft, finish]);
   const [size, measure] = React.useBinding(Vector2.zero);
   const [front, cover] = React.useState<ModalLayer>();
   const layer = React.useMemo<ModalLayer>(
     () => ({
       parent,
       depth: parent ? parent.depth + 1 : 0,
+      finish,
       enter,
       size,
       cover,
@@ -590,7 +737,7 @@ function Surface({
         if (!nested.close?.()) dismiss();
       },
     }),
-    [parent, enter, size, cover, nested, dismiss],
+    [parent, enter, size, cover, nested, dismiss, finish],
   );
   React.useLayoutEffect(() => {
     if (surface.current && (stack || parent))
@@ -788,7 +935,8 @@ function Surface({
             <uilistlayout {...popup.layout} />
             <NestedDismiss.Provider value={nested}>
               <ParentModal.Provider value={layer}>
-                {render(dismiss)}
+                {render(dismiss, parent?.finish ?? finish)}
+                {confirming && confirmDraft?.(returnToDraft)}
               </ParentModal.Provider>
             </NestedDismiss.Provider>
           </frame>
@@ -810,16 +958,21 @@ export function Modal(props: ModalProps) {
     if (!active) set(false);
   }, [active]);
   const dismiss = React.useCallback(() => set(false), []);
+  if (props.onBack) return <Surface {...props} dismiss={props.onBack} />;
   return (
     <>
-      <Action
-        name={props.name}
-        s={props.s}
-        hover={props.hover}
-        text={props.label}
-        override={props.override}
-        dismiss={() => set(true)}
-      />
+      {props.trigger ? (
+        props.trigger(() => set(true))
+      ) : (
+        <Action
+          name={props.name}
+          s={props.s}
+          hover={props.hover}
+          text={props.label}
+          override={props.override}
+          dismiss={() => set(true)}
+        />
+      )}
       {active && open && <Surface {...props} dismiss={dismiss} />}
     </>
   );

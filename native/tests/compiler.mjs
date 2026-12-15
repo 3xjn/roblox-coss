@@ -1862,6 +1862,7 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");
   const ids = {
     input: [10],
+    dialog: [2],
     "input-group": [17, 18],
     popover: [3, 4],
     group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 22],
@@ -1880,7 +1881,11 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
       id,
       { views, cap, menu, pickers = [], initial },
     ] of Object.entries(mode)) {
-      assert.ok(source.includes(JSON.stringify(id)));
+      if (id === "p-dialog-2") {
+        assert.ok(mode[id].dialog);
+        assert.ok(source.includes("export function Dialog2("));
+        assert.deepEqual(menu.spec.labels, ["Open dialog"]);
+      } else assert.ok(source.includes(JSON.stringify(id)));
       assert.ok(cap > 0);
       const nodes = flat(views[0]);
       const buttons = nodes.filter((n) => n.joinButton !== undefined);
@@ -3014,6 +3019,35 @@ test("pinned registry accounts for each example and distinguishes generation fro
         assert.equal(form.children[1].children[1].submit, true);
       }
       const walk = (n) => [n, ...n.children.flatMap(walk)];
+      assert.ok(theme["p-dialog-2"].viewport.children[0].menuTrigger);
+      assert.ok(jsx.includes("<Dialog2 onSelect={open}/>"));
+      const compose = theme["p-dialog-4"];
+      assert.equal(compose.branches.length, 2);
+      const [dialog, alert] = compose.branches.map(
+        (b) => b.viewport.children[0],
+      );
+      assert.ok(dialog.confirmDraft && alert.confirmation);
+      assert.match(
+        readFileSync("src/components/generated/fields.tsx", "utf8"),
+        /function DialogPanel4\([^\n]+height=\{p\[\d+\]\[0\]\.minHeight!\}/,
+      );
+      const draft = dialog.children.find((n) => n.tag === "form");
+      assert.equal(draft.initialFocus, 0);
+      assert.equal(draft.views.length, 2);
+      for (const view of draft.views) {
+        const editor = walk(view).find((n) => n.style.editor);
+        assert.ok(editor.style.editor.multi && editor.flow.stretch);
+        assert.equal(editor.style.height, compact ? 82 : 70);
+      }
+      assert.deepEqual(
+        [dialog, alert].map(
+          (surface) => walk(surface).find((n) => n.finish).text,
+        ),
+        ["Send", "Discard"],
+      );
+      assert.ok(
+        jsx.includes("confirmDraft={back=><PDialog4Branch1 onBack={back}/>}"),
+      );
       const menu = walk(theme["p-drawer-11"].viewport);
       const links = menu.filter((n) => n.tag === "a");
       assert.deepEqual(

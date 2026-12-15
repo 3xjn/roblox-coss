@@ -27,6 +27,8 @@ import {
   PDrawer8,
   PDrawer12,
   PDialog3,
+  PDialog2,
+  PDialog4,
   PDrawer9,
   PDrawer10,
   PDrawer11,
@@ -316,10 +318,16 @@ function Modal({ kind, options }: { kind: Kind; options: DialogProps }) {
   );
 }
 export function Dialog(
-  props: DialogProps | { variant?: "default" | "bare" | "terms" | "nested" },
+  props:
+    | DialogProps
+    | {
+        variant?: "default" | "bare" | "terms" | "nested" | "compose" | "menu";
+      },
 ) {
   if ("label" in props) return <Modal kind="dialog" options={props} />;
   if (props.variant === "nested") return <PDialog3 />;
+  if (props.variant === "compose") return <PDialog4 />;
+  if (props.variant === "menu") return <PDialog2 />;
   if (props.variant === "terms") return <PDialog5 />;
   return props.variant === "bare" ? <PDialog6 /> : <PDialog1 />;
 }

@@ -7,7 +7,7 @@ import { browserBundle, documentHTML, fonts } from "./browser.mjs";
 const [mode, family, variant] = process.argv.slice(2);
 const samples = {
   switch: { time: 7, copy: 7 },
-  dialog: { default: 1, nested: 3, terms: 5, bare: 6 },
+  dialog: { default: 1, menu: 2, nested: 3, compose: 4, terms: 5, bare: 6 },
   group: { forks: 11 },
   popover: { feedback: 1, notifications: 2, shared: 3, booking: 4 },
   drawer: {
@@ -50,18 +50,23 @@ mkdirSync(out, { recursive: true });
 const schedule = family === "switch";
 const grouped = ["forks", "booking", "shared"].includes(variant);
 const layered = ["nested", "nestedInset", "responsive"].includes(variant);
+const fromMenu = family === "dialog" && variant === "menu";
 const input = readFileSync(
-  layered
-    ? "tests/nested-overlays.luau"
-    : chat
-      ? "tests/chat-drawers.luau"
-      : grouped
-        ? "tests/joined.luau"
-        : schedule
-          ? "tests/schedule-views.luau"
-          : variant === "terms" || variant === "menu"
-            ? "tests/panel-overlays.luau"
-            : "tests/" + family + "s.luau",
+  fromMenu
+    ? "tests/menu-dialog.luau"
+    : variant === "compose"
+      ? "tests/compose-dialog.luau"
+      : layered
+        ? "tests/nested-overlays.luau"
+        : chat
+          ? "tests/chat-drawers.luau"
+          : grouped
+            ? "tests/joined.luau"
+            : schedule
+              ? "tests/schedule-views.luau"
+              : variant === "terms" || variant === "menu"
+                ? "tests/panel-overlays.luau"
+                : "tests/" + family + "s.luau",
   "utf8",
 ).replace(
   "local snapshot = nil",
@@ -130,7 +135,10 @@ try {
             : "popover"
           : family;
   const trigger = page.locator("[data-slot=" + slot + "-trigger]");
-  if (family === "drawer" && variant.includes("-"))
+  if (fromMenu) {
+    await page.locator("[data-slot=menu-trigger]").click();
+    await page.getByRole("menuitem").click();
+  } else if (family === "drawer" && variant.includes("-"))
     await page
       .getByRole("button", { name: variant.split("-")[1], exact: true })
       .click();

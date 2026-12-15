@@ -1,6 +1,6 @@
 import { normalizeResponsiveForm } from "./responsive-form.mjs";
 import { suggestions } from "./composer.mjs";
-import { boxes } from "./fields.mjs";
+import { boxes, measureGrowth } from "./fields.mjs";
 import { mkdirSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
@@ -36,7 +36,14 @@ const drivers = {
     trigger: "[data-slot=dialog-trigger]",
     open: "click",
     root: "[data-slot=dialog-popup]",
-    examples: ["p-dialog-1", "p-dialog-3", "p-dialog-5", "p-dialog-6"],
+    examples: [
+      "p-dialog-1",
+      "p-dialog-2",
+      "p-dialog-3",
+      "p-dialog-4",
+      "p-dialog-5",
+      "p-dialog-6",
+    ],
   },
   "preview-card": {
     trigger: "main button",
@@ -89,7 +96,7 @@ async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
   if (form?.style.display !== "contents")
     throw Error("Expected transparent form");
   const panel = popup.locator("[data-slot$=-panel]");
-  const inputs = panel.locator("input");
+  const inputs = panel.locator("input,textarea");
   form.initialFocus = await inputs.evaluateAll((ns) =>
     ns.indexOf(document.activeElement),
   );
@@ -105,6 +112,19 @@ async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
     const narrow = await capture(panel);
     await popup.evaluate((el) => el.style.removeProperty("width"));
     geometry(view, narrow, view.bounds, narrow.bounds);
+    if (await panel.locator("textarea").count()) {
+      await measureGrowth(inputs.first(), view, async () => {
+        const tall = await capture(panel);
+        // Centered dialogs translate as they grow. Measure local flow only.
+        const shift = tall.bounds[1] - view.bounds[1];
+        function localize(node) {
+          node.bounds[1] -= shift;
+          node.children.forEach(localize);
+        }
+        localize(tall);
+        return tall;
+      });
+    }
     let index = 0;
     function prepare(n) {
       if (n.tag === "label") n.editorIndex = index;
@@ -424,7 +444,7 @@ export async function captureParticles(browser, faces, inventory) {
       result[key] = {};
       for (const name of [...examples, "literals"]) {
         if (size === "tablet" && name !== "p-drawer-12") continue;
-        const driver =
+        const entryDriver =
           name === "p-drawer-12" && size === "wide"
             ? drivers.dialog
             : drivers[
@@ -454,7 +474,10 @@ export async function captureParticles(browser, faces, inventory) {
               await captureLiterals(page, literals, result[key], key);
             continue;
           }
-          const triggers = page.locator(driver.trigger);
+          const menuDialog = name === "p-dialog-2";
+          const triggers = page.locator(
+            menuDialog ? "[data-slot=menu-trigger]" : entryDriver.trigger,
+          );
           await triggers.first().waitFor();
           await page.evaluate(() => document.fonts.ready);
           const capture = async (locator) => {
@@ -474,13 +497,16 @@ export async function captureParticles(browser, faces, inventory) {
               branches: [],
             };
           for (const [index, trigger] of entries.entries()) {
+            const confirmation = name === "p-dialog-4" && index === 1;
+            const driver = confirmation ? drivers["alert-dialog"] : entryDriver;
             const button = await capture(trigger);
             await trigger.hover();
             button.hot = (await capture(trigger)).style;
             if (driver.open === "click") await trigger.click();
+            if (menuDialog) await page.getByRole("menuitem").click();
             await page
               .locator(driver.root)
-              .nth(grouped ? 0 : index)
+              .nth(grouped || confirmation ? 0 : index)
               .waitFor();
             if (driver.open === "click") await page.mouse.move(width - 1, 1);
             await page.evaluate(async () => {
@@ -681,7 +707,18 @@ export async function captureParticles(browser, faces, inventory) {
             const hasForm =
               !composer &&
               tree.children[0].children.some((n) => n.tag === "form");
-            if (composer) {
+            if (menuDialog) {
+              await attachIcons(popup, surface);
+              const close = surface.children.find((n) => n.tag === "button");
+              close.style.closeOffset = [
+                surface.bounds[0] +
+                  surface.bounds[2] -
+                  close.bounds[0] -
+                  close.bounds[2],
+                close.bounds[1] - surface.bounds[1],
+              ];
+              surface.menuTrigger = true;
+            } else if (composer) {
               actions.length = 0;
             } else if (hasForm) {
               await captureDialogForm(
@@ -749,7 +786,10 @@ export async function captureParticles(browser, faces, inventory) {
                 (n) => n.tag === "form",
               );
               if (form.initialFocus >= 0)
-                await popup.locator("input").nth(form.initialFocus).focus();
+                await popup
+                  .locator("input,textarea")
+                  .nth(form.initialFocus)
+                  .focus();
               await settle(page);
             }
             await page.screenshot({
@@ -769,7 +809,7 @@ export async function captureParticles(browser, faces, inventory) {
             if (composer)
               await captureDrawerComposer(page, name, popup, tree, composer);
             const form = surface.children.find((n) => n.tag === "form");
-            if (hasForm && !form.embeddedPanel)
+            if (hasForm && !form.embeddedPanel && name !== "p-dialog-4")
               await checkDialogSubmit(popup, buttons, actions, page);
             if (
               form?.embeddedPanel &&
@@ -780,7 +820,7 @@ export async function captureParticles(browser, faces, inventory) {
             }
             if (!grouped) {
               for (const [i, parent] of levels.entries()) {
-                const target = page.locator(driver.root).nth(i);
+                const target = page.locator(entryDriver.root).nth(i);
                 const painted = await capture(target);
                 const [scale, dx, dy] = await target.evaluate((el) => {
                   const front = [
@@ -814,6 +854,36 @@ export async function captureParticles(browser, faces, inventory) {
                   dy,
                   ...painted.style.bg.slice(0, 3),
                 ]);
+              }
+              if (name === "p-dialog-4") {
+                const action = actions.find((n) => n.slot === "button");
+                if (!action) throw Error("Missing draft action");
+                action.finish = true;
+                if (!confirmation) {
+                  surface.confirmDraft = true;
+                  await popup.locator("textarea").fill("Unsaved draft");
+                  entries.push(popup.locator("[data-slot=dialog-close]"));
+                } else {
+                  surface.confirmation = true;
+                  const source = page.locator(entryDriver.root);
+                  const editor = source.locator("textarea");
+                  await popup.locator("[data-slot=alert-dialog-close]").click();
+                  await popup.waitFor({ state: "detached" });
+                  if ((await editor.inputValue()) !== "Unsaved draft")
+                    throw Error("Lost draft on return");
+                  await source.locator("[data-slot=dialog-close]").click();
+                  await popup.locator("[data-slot=button]").click();
+                  await source.waitFor({ state: "detached" });
+                  await page.locator(entryDriver.trigger).click();
+                  if ((await editor.inputValue()) !== "")
+                    throw Error("Discard kept draft");
+                  await editor.fill("Send draft");
+                  await source.locator("[data-slot=button]").click();
+                  await source.waitFor({ state: "detached" });
+                  await page.locator(entryDriver.trigger).click();
+                  if ((await editor.inputValue()) !== "")
+                    throw Error("Send kept draft");
+                }
               }
               levels.push(branch);
               const next = actions.find((n) => n.slot.endsWith("-trigger"));

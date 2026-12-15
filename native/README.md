@@ -424,6 +424,19 @@ to test all four modes. Compare a popup with
 `node tools/modal-compare.mjs darkwide dialog terms` or
 `node tools/modal-compare.mjs lightcompact drawer menu`.
 
+## Menu and Compose dialogs
+
+The Settings example opens through the captured Menu item. The Compose
+example keeps text in a native multiline editor. The panel grows until the
+dialog fills its viewport and then scrolls. Cancel with a nonempty draft opens
+the upstream alert. Go back preserves the editor. Send and Discard clear it
+locally. The upstream demo has no delivery service.
+
+Run `stud exec -p dist/native.rbxlx --play --timeout 180s tests/compose-dialog.luau`
+and repeat with `tests/menu-dialog.luau`. Compare screenshots using
+`node tools/modal-compare.mjs darkwide dialog compose` or
+`node tools/modal-compare.mjs lightcompact dialog menu`.
+
 ## Profile dialogs
 
 Overlays → Dialog and Dialog · Bare use the pinned `p-dialog-1` and

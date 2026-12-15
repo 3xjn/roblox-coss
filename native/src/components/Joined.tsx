@@ -7,6 +7,7 @@ import { Rule, Decor, colors, label, Hot, Glyph } from "./Selection";
 import { full, PageActive } from "./shared";
 const input = game.GetService("UserInputService");
 type MenuSpec = {
+  onSelect?: () => void;
   gap: number;
   align: string;
   offset?: number;
@@ -508,6 +509,7 @@ function Surface({
     const initial = spec.initial;
     if (!initial || !spec.selectable![index]) {
       close();
+      spec.onSelect?.();
       const href = spec.hrefs?.[index];
       if (href !== undefined && href !== "") follow(href);
       return;

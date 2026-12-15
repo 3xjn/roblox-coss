@@ -348,6 +348,8 @@ function examples(page: string, report: Report): Example[][] {
         [
           ["Dialog", <C.Dialog />],
           ["Dialog · Bare", <C.Dialog variant="bare" />],
+          ["Dialog · From menu", <C.Dialog variant="menu" />],
+          ["Dialog · Compose", <C.Dialog variant="compose" />],
           ["Dialog · Nested", <C.Dialog variant="nested" />],
           ["Dialog · Terms", <C.Dialog variant="terms" />],
           ["AlertDialog", <C.AlertDialog />],

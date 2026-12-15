@@ -18,6 +18,8 @@
     ],
     "rootDir": "src",
     "outDir": "dist/out",
+    "incremental": true,
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
     "jsx": "react",
     "jsxFactory": "React.createElement",
     "jsxFragmentFactory": "React.Fragment"

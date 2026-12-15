@@ -905,9 +905,19 @@ other breakpoints are outside this subset. Set text styles on the text node.
    and fill. Motion interpolates with the sampled CSS timing curves. Text
    sizing uses the native BuilderSans conversion measured against Cal Sans.
 
-Run `npm run build` to regenerate styles and compile, or `npm run compile`
-after changing only behavior. A new upstream Coss variant or state needs
-a browser fixture and a corresponding native property or layout binding.
+Run `npm run place` for the first build and after changing styles, class
+strings or the upstream examples. For renderer and interaction edits,
+`npm run place:fast` incrementally compiles TypeScript and rebuilds
+`dist/native.rbxlx` without launching Chromium. Use `npm run compile` for
+Luau output alone. Both commands need the generated style files.
+
+The first compile builds the incremental cache. Subsequent compiles check the
+Luau outputs, inline class map, transformer, lockfile and compiler settings.
+Deleting outputs or interrupting compilation triggers a full recompile on the
+next run. Run one build at a time in this directory.
+
+A new upstream Coss variant or state needs a browser fixture and a
+corresponding native property or layout binding.
 
 ## Verification
 

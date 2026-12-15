@@ -17,6 +17,7 @@ type Plan =
   | "copy"
   | "email"
   | "emailForm"
+  | "messageForm"
   | "profileForm"
   | "format";
 interface ControlledField {
@@ -36,6 +37,7 @@ const Owner = React.createContext<{
   boxes: Map<number, TextBox>;
   focus: (index: number, on: boolean) => void;
   change: (box: TextBox) => void;
+  grow: (extra: number) => void;
   counter: React.Binding<string>;
   toggle: (mask: number) => void;
   submit: (text: string) => void;
@@ -155,6 +157,7 @@ export function FieldScope({
   const boxes = React.useRef(new Map<number, TextBox>()).current;
   const menu = React.useRef<MenuHandle>({}).current;
   const [active, setActive] = React.useState(0);
+  const [extra, grow] = React.useState(0);
   React.useEffect(() => {
     if (initialFocus !== undefined && initialFocus >= 0)
       boxes.get(initialFocus)?.CaptureFocus();
@@ -218,8 +221,9 @@ export function FieldScope({
       return;
     }
     const [trimmed] = first.Text.gsub("^%s*(.-)%s*$", "%1");
-    const name = profile ? first.Text : trimmed;
-    if (!profile && (name === "" || !validEmail(name))) {
+    const email = plan === "emailForm";
+    const name = email ? trimmed : first.Text;
+    if (!profile && (name === "" || (email && !validEmail(name)))) {
       setVariant(1);
       first.CaptureFocus();
       return;
@@ -257,6 +261,8 @@ export function FieldScope({
       if (plan === "profileForm") {
         const nameError = variant % 2;
         setVariant(box === boxes.get(0) ? variant - nameError : nameError);
+      } else if (plan === "messageForm") {
+        if (box.Text !== "") setVariant(0);
       } else {
         const [value] = box.Text.gsub("^%s*(.-)%s*$", "%1");
         if (value !== "" && validEmail(value)) setVariant(0);
@@ -355,13 +361,14 @@ export function FieldScope({
           width ?? new UDim(1, 0),
           new UDim(
             0,
-            form
-              ? form.heights[variant]
-              : variant === 2 && expandedHeight !== undefined
-                ? expandedHeight
-                : variant === 1
-                  ? (invalidHeight ?? height)
-                  : height,
+            extra +
+              (form
+                ? form.heights[variant]
+                : variant === 2 && expandedHeight !== undefined
+                  ? expandedHeight
+                  : variant === 1
+                    ? (invalidHeight ?? height)
+                    : height),
           ),
         )
       }
@@ -382,6 +389,7 @@ export function FieldScope({
           boxes,
           focus,
           change,
+          grow,
           counter,
           toggle,
           submit,
@@ -510,7 +518,7 @@ export function FieldLabel({
 // compiled view. The hint has independent alpha, which PlaceholderColor3 lacks.
 export function Editor({ s, name, index }: Props) {
   const e = s.editor!;
-  const { boxes, focus, change, submit, controlled, password } =
+  const { boxes, focus, change, grow, submit, controlled, password } =
     React.useContext(Owner);
   const box = React.useCallback(
     (node: TextBox | undefined) => {
@@ -534,8 +542,54 @@ export function Editor({ s, name, index }: Props) {
     BackgroundTransparency: 1,
     Size: UDim2.fromScale(1, 1),
   };
+  const auto = e.multi && s.minHeight !== undefined;
+  const minimum = (s.minHeight ?? 0) - e.top - e.bottom;
   const shift =
     (e.multi ? math.round((e.line - s.px) / 2) : 0) + (s.textShift ?? -1);
+  // Roblox caps AutomaticSize at the parent's height. Give the measuring
+  // frame room for at most one line per byte. The actual textbox and its
+  // hit target size themselves to the wrapped text inside the clipped field.
+  const [length, updateLength] = React.useBinding(e.value.size());
+  const input = (
+    <textbox
+      key="Editor"
+      ref={box}
+      {...text}
+      AutomaticSize={auto ? Enum.AutomaticSize.Y : Enum.AutomaticSize.None}
+      Size={auto ? new UDim2(1, 0, 0, minimum) : text.Size}
+      LineHeight={auto ? e.line / s.px : 1}
+      Text={controlled?.text ?? e.value}
+      TextColor3={s.base.fg}
+      TextTransparency={e.masked ? 1 : s.base.ft}
+      MultiLine={e.multi}
+      ClearTextOnFocus={false}
+      Interactable={!e.disabled}
+      TextEditable={!e.readOnly && !e.disabled}
+      Event={{
+        Focused: () => focus(index, true),
+        FocusLost: (node, enter) => {
+          controlled?.blur(node);
+          focus(index, false);
+          if (enter && !e.multi) submit(node.Text);
+        },
+      }}
+      Change={{
+        // TextBounds omits the final line's leading. Use the CSS line box
+        // for the full draft, including an empty line after a trailing LF.
+        TextBounds: auto
+          ? (b) => grow(math.max(0, b.TextBounds.Y + e.line - s.px - minimum))
+          : undefined,
+        Text: (b) => {
+          if (controlled) controlled.change(b.Text);
+          else change(b);
+          if (auto) updateLength(b.Text.size());
+          setEmpty(b.Text === "");
+          if (e.masked || password)
+            setMask(string.rep(utf8.char(0x2022), utf8.len(b.Text)[0] || 0));
+        },
+      }}
+    />
+  );
   return (
     <frame
       key={name}
@@ -544,35 +598,19 @@ export function Editor({ s, name, index }: Props) {
       BackgroundTransparency={1}
       ClipsDescendants
     >
-      <textbox
-        key="Editor"
-        ref={box}
-        {...text}
-        Text={controlled?.text ?? e.value}
-        TextColor3={s.base.fg}
-        TextTransparency={e.masked ? 1 : s.base.ft}
-        MultiLine={e.multi}
-        ClearTextOnFocus={false}
-        Interactable={!e.disabled}
-        TextEditable={!e.readOnly && !e.disabled}
-        Event={{
-          Focused: () => focus(index, true),
-          FocusLost: (node, enter) => {
-            controlled?.blur(node);
-            focus(index, false);
-            if (enter) submit(node.Text);
-          },
-        }}
-        Change={{
-          Text: (b) => {
-            if (controlled) controlled.change(b.Text);
-            else change(b);
-            setEmpty(b.Text === "");
-            if (e.masked || password)
-              setMask(string.rep(utf8.char(0x2022), utf8.len(b.Text)[0] || 0));
-          },
-        }}
-      />
+      {auto ? (
+        <frame
+          key="Measure"
+          BackgroundTransparency={1}
+          Size={length.map(
+            (n) => new UDim2(1, 0, 0, math.max(minimum, (n + 1) * e.line)),
+          )}
+        >
+          {input}
+        </frame>
+      ) : (
+        input
+      )}
       {e.masked && (
         <textlabel
           key="Mask"

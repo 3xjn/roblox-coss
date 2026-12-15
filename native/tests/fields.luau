@@ -30,7 +30,7 @@ local popovers = {
 	["p-input-group-7"] = "Min. 8 characters",
 	["p-input-group-12"] = "We'll use this to send you notifications",
 }
-assert(#examples == 74)
+assert(#examples == 75)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -49,7 +49,8 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		host.Visible = true
 		frame:Wait()
 		local editor = assert(host:FindFirstChildWhichIsA("TextBox", true), id)
-		local hint = editor.Parent.Placeholder
+		local clip = if editor.Parent.Name == "Measure" then editor.Parent.Parent else editor.Parent
+		local hint = clip.Placeholder
 		assert(hint.Visible == (editor.Text == ""), id)
 		assert(
 			editor.MultiLine
@@ -128,6 +129,16 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 			if not disabled then
 				focused += 1
 				assert(host:FindFirstChild("FocusRing", true), "ring " .. id)
+				if editor.MultiLine and not id:find("^p%-composer%-") then
+					local initial = clip.AbsoluteSize.Y
+					local delta = if id == "p-textarea-13" then 0 elseif width == 390 then 48 else 40
+					editor.Text = "A\nB\nC\nD\n"
+					task.wait(0.1)
+					assert(clip.AbsoluteSize.Y == initial + delta, id .. " growth " .. tostring(clip.AbsoluteSize.Y - initial))
+					editor.Text = ""
+					task.wait(0.1)
+					assert(clip.AbsoluteSize.Y == initial, id .. " shrink")
+				end
 				if id == "p-input-18" or id == "p-input-group-24" or id == "p-textarea-11" then
 					local limit = if id == "p-textarea-11" then 280 else 14
 					editor.Text = string.rep("a", limit - 3) .. "😀abc"

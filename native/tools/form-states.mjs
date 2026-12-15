@@ -6,18 +6,21 @@ import { registry } from "./registry.mjs";
 // field-level error clearing. Only intercept the async delay and alert.
 export async function formStates(page, id, group, inputs, button) {
   const src = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
-  const email = group.plan === "emailForm";
+  const single = group.count === 1;
+  const multiline = group.plan === "messageForm";
   const delay = Number(src.match(/setTimeout\(r, (\d+)\)/)?.[1]);
   if (
     !delay ||
-    (email
-      ? !src.includes('required type="email"')
-      : !src.includes(".positive(") ||
-        !src.includes("z.coerce") ||
-        !src.includes("z.string().min(1,"))
+    (multiline
+      ? !/<Textarea\b[^>]*\brequired\b/.test(src)
+      : single
+        ? !src.includes('required type="email"')
+        : !src.includes(".positive(") ||
+          !src.includes("z.coerce") ||
+          !src.includes("z.string().min(1,"))
   )
     throw Error("Unsupported form validation");
-  const base = email ? 2 : 6;
+  const base = single ? 2 : 6;
   const spinner = button.locator("svg[role=status]");
   const errors = page.locator("[data-slot=field-error]");
   await page.evaluate((ms) => {
@@ -44,7 +47,11 @@ export async function formStates(page, id, group, inputs, button) {
     await spinner.waitFor({ state: "hidden" });
     await settle(page);
   }
-  const samples = email ? ["test@example.com"] : ["Ada", "37"];
+  const samples = multiline
+    ? ["First line\nSecond line"]
+    : single
+      ? ["test@example.com"]
+      : ["Ada", "37"];
   for (const [i, v] of samples.entries()) await inputs.nth(i).fill(v);
   await submit();
   await finish();
@@ -65,7 +72,7 @@ export async function formStates(page, id, group, inputs, button) {
       await settle(page);
       const mask = variant % base;
       if (mask) {
-        if (email) {
+        if (single) {
           await button.evaluate((n) => n.click());
         } else {
           if (!(mask & 1)) await inputs.first().fill(samples[0]);
@@ -80,14 +87,14 @@ export async function formStates(page, id, group, inputs, button) {
         if ((await errors.count()) !== count)
           throw Error("Unexpected form errors " + variant);
       }
-      if (mask && !email) {
+      if (mask && !single) {
         await button.evaluate((n) => n.click());
         await settle(page);
         if (await button.isDisabled())
           throw Error("Unexpected resubmission with pending errors");
       }
       if (variant >= base) {
-        if (email) await inputs.first().fill(samples[0]);
+        if (single) await inputs.first().fill(samples[0]);
         await submit();
       }
       await page.evaluate(() => document.activeElement.blur());

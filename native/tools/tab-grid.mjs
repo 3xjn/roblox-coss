@@ -180,7 +180,7 @@ const names = Object.keys(
                   breadcrumbs: /^p-breadcrumb-/,
                   "breadcrumb-wrap": /^p-breadcrumb-/,
                   menus: /^p-(context-)?menu-/,
-                  numbers: /^p-number-field-/,
+                  numbers: /^p-(number-field-\d+|input-group-6)$/,
                   inputs: /^p-input-\d/,
                   textareas: /^p-textarea-/,
                   "input-groups": /^p-input-group-(?!26$)/,

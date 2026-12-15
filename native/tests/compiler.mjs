@@ -2074,7 +2074,25 @@ test("Number Field measures all slots, steps, paints and form actions", () => {
   assert.equal(Object.keys(result).length, 4);
   const flat = (n) => [n, ...n.children.flatMap(flat)];
   for (const [mode, items] of Object.entries(result)) {
-    assert.deepEqual(Object.keys(items), ["p-field-17", ...ids]);
+    assert.deepEqual(Object.keys(items), [
+      "p-field-17",
+      "p-input-group-6",
+      ...ids,
+    ]);
+    const euro = items["p-input-group-6"];
+    assert.equal(euro.view.quantityGroup, 0);
+    assert.ok(euro.view.focused.style.ring);
+    assert.equal(euro.specs[0].initial, 10);
+    const parts = flat(euro.view);
+    assert.equal(parts.filter((n) => n.quantityLabel === 0).length, 2);
+    assert.equal(
+      parts.find((n) => n.quantityInput === 0).style.textAlign,
+      "left",
+    );
+    assert.deepEqual(
+      parts.filter((n) => n.text).map((n) => n.text),
+      ["€", "EUR"],
+    );
     for (const id of ids) {
       assert.ok(source.includes(JSON.stringify(id)));
       const { specs, view, timing } = items[id];
@@ -2341,25 +2359,41 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 74);
+  assert.equal(names.length, 75);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
     assert.deepEqual(Object.keys(mode), names);
     assert.ok(mode["p-input-group-26"].strength);
     const flat = (n) => [n, ...n.children.flatMap(flat)];
+    for (const [id, group] of Object.entries(mode)) {
+      for (const view of group.views) {
+        const area = flat(view).find((n) => n.slot === "textarea");
+        if (!area) continue;
+        const auto = id !== "p-textarea-13";
+        assert.equal(!!area.flow?.stretch, auto, id);
+        assert.equal(!!view.flow?.stretch, auto, id);
+        if (id === "p-textarea-6")
+          assert.ok(flat(view).find((n) => n.tag === "button").flow.move);
+      }
+    }
     for (const view of mode["p-field-2"].views) {
       assert.ok(flat(view).find((n) => n.style.editor).style.editor.masked);
       assert.ok(flat(view).some((n) => n.text === "*"));
     }
-    for (const id of ["p-form-1", "p-form-2"]) {
+    for (const id of ["p-form-1", "p-form-2", "p-textarea-6"]) {
       const { views, count, form, maxWidth } = mode[id];
-      const email = count === 1;
+      const message = id === "p-textarea-6";
+      const email = id === "p-form-1";
       assert.equal(maxWidth, 256);
       assert.equal(form.delay, 0.8);
       assert.deepEqual(
         form.parts,
-        email ? ["Email: ", ""] : ["Name: ", "\nAge: ", ""],
+        message
+          ? ["Message: ", ""]
+          : email
+            ? ["Email: ", ""]
+            : ["Name: ", "\nAge: ", ""],
       );
       const errors = (i) =>
         flat(views[i * (count + 1)])
@@ -2367,9 +2401,13 @@ test("native field views follow the upstream editor plans and capture focus ring
           .map((n) => n.text);
       assert.deepEqual(errors(0), []);
       assert.deepEqual(errors(1), [
-        email ? "Please enter a valid email." : "Please enter a name.",
+        message
+          ? "This field is required."
+          : email
+            ? "Please enter a valid email."
+            : "Please enter a name.",
       ]);
-      if (!email) {
+      if (count === 2) {
         assert.deepEqual(errors(3), [
           "Please enter a name.",
           "Number must be positive.",
@@ -2429,7 +2467,7 @@ test("native field views follow the upstream editor plans and capture focus ring
       );
       assert.equal(
         views.length,
-        plan === "emailForm"
+        plan === "emailForm" || plan === "messageForm"
           ? 6
           : plan === "profileForm"
             ? 21

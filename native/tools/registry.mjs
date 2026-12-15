@@ -47,6 +47,7 @@ function git(...args) {
 // Only accept uncontrolled, single-editor trees. The native adapter handles
 // label association, but cannot provide a browser file picker or JS callbacks.
 function editorPlan(ast, id) {
+  if (id === "p-textarea-6") return "messageForm";
   if (id === "p-form-1") return "emailForm";
   if (id === "p-form-2") return "profileForm";
   if (id === "p-field-2") return "plain";

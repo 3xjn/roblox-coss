@@ -112,6 +112,49 @@ async function strengthStates(id, root, box, read, attachIcons, large, small) {
   return { tests, states };
 }
 
+// Measure the vertical layout response separately from width. Write directly
+// to the DOM so counters, validation and submit handlers keep their state.
+async function measureGrowth(box, view, read) {
+  const editor = flatten(view).find((n) => n.slot === "textarea");
+  if (!editor?.unsupported.includes("content auto-growth")) return;
+  const value = await box.evaluate((n) => {
+    const old = n.value;
+    n.value = Array(8).fill("x").join("\n");
+    return old;
+  });
+  let tall;
+  try {
+    tall = await read();
+  } finally {
+    await box.evaluate((n, v) => {
+      n.value = v;
+    }, value);
+  }
+  const extra = tall.bounds[3] - view.bounds[3];
+  if (extra <= 0) throw Error("Expected textarea to expand");
+  function compare(n, t, parentHeight, parentShift) {
+    if (n.slot !== t.slot || n.children.length !== t.children.length)
+      throw Error("Textarea layout changed structure");
+    const shift = t.bounds[1] - n.bounds[1];
+    const dy = shift - parentShift;
+    const dh = t.bounds[3] - n.bounds[3];
+    if (dy || dh) {
+      if (![0, extra].includes(dh) || ![0, extra].includes(dy))
+        throw Error(
+          "Nonlinear textarea layout " + n.slot + " " + [dy, dh, extra],
+        );
+      n.flow = { parentHeight, move: dy !== 0, stretch: dh !== 0 };
+    }
+    n.children.forEach((c, i) => compare(c, t.children[i], n.bounds[3], shift));
+  }
+  compare(view, tall, view.bounds[3], 0);
+  if (!editor.flow?.stretch)
+    throw Error("Textarea height did not track its container");
+  editor.unsupported = editor.unsupported.map((gap) =>
+    gap === "content auto-growth" ? "native line wrapping" : gap,
+  );
+}
+
 export async function captureFields(
   browser,
   faces,
@@ -229,10 +272,11 @@ export async function captureFields(
             if (group.remaining) lengths.reverse();
             if (lengths[0] !== 0) throw Error("Missing initial counter state");
           }
-          const form =
-            plan === "emailForm" || plan === "profileForm"
-              ? await formStates(page, id, group, inputs, buttons)
-              : undefined;
+          const form = ["emailForm", "messageForm", "profileForm"].includes(
+            plan,
+          )
+            ? await formStates(page, id, group, inputs, buttons)
+            : undefined;
           if (form) lengths = form.variants;
           if (form || id.startsWith("p-group-"))
             group.maxWidth = (await read(512)).bounds[2];
@@ -383,6 +427,7 @@ export async function captureFields(
               }
               geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);
               await resize(large);
+              await measureGrowth(box, view, () => read(large));
               await attachIcons(root, view);
               if (group.strength) view.children.splice(1);
               let editor = 0,

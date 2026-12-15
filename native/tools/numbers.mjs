@@ -40,6 +40,7 @@ export async function captureNumbers(
 ) {
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
+      id === "p-input-group-6" ||
       wrapsField(inventory, id, "number-field") ||
       /^p-number-field-\d+$/.test(id),
   );
@@ -87,6 +88,7 @@ export async function captureNumbers(
           await attachIcons(root, view);
           const nodes = flat(view),
             groups = nodes.filter((n) => n.slot === "number-field-group");
+          if (!groups.length && view.slot === "input-group") groups.push(view);
           const specs = await main
             .locator("input[type=number]")
             .evaluateAll((ns) =>
@@ -118,7 +120,7 @@ export async function captureNumbers(
             const spec = specs[index],
               field = main.locator("[data-slot=number-field]").nth(index);
             const input = field.locator("input"),
-              inner = group.children.find((n) => n.tag === "input");
+              inner = flat(group).find((n) => n.slot === "number-field-input");
             const area = nodes
               .filter((n) => n.slot === "number-field")
               [
@@ -127,6 +129,21 @@ export async function captureNumbers(
             if (area) {
               area.quantityScrub = index;
               delete area.children[0].quantityLabel;
+            }
+            if (group.slot === "input-group") {
+              const addons = group.children.filter(
+                (n) => n.slot === "input-group-addon",
+              );
+              const targets = root.locator("[data-slot=input-group-addon]");
+              for (const [i, addon] of addons.entries()) {
+                await targets.nth(i).click();
+                if (
+                  !(await input.evaluate((n) => document.activeElement === n))
+                )
+                  throw Error("Number addon did not focus the input");
+                addon.quantityLabel = index;
+                await input.blur();
+              }
             }
             group.quantityGroup = index;
             inner.quantityInput = index;
@@ -143,9 +160,11 @@ export async function captureNumbers(
             if (!spec.disabled) {
               await input.focus();
               await settle(page);
-              group.focused = await field
-                .locator("[data-slot=number-field-group]")
-                .evaluate(inspect);
+              const focusTarget =
+                group === view && view.slot === "input-group"
+                  ? root
+                  : field.locator("[data-slot=number-field-group]");
+              group.focused = await focusTarget.evaluate(inspect);
               if (!group.focused.style.ring) throw Error("Missing focus ring");
               // Probe the real formatter and modifier steps away from the bounds.
               const base = spec.min ?? 0;

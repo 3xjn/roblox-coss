@@ -214,12 +214,13 @@ pointer travel into the popup and viewport collision padding remain open.
 Studio virtual input reserves Escape, so verify that key manually.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. The field compiler covers 74 examples across Fields and related groups.
+focus. The field compiler covers 75 examples across Fields and related groups.
 Field 2 uses the same visual password mask as the input groups.
-Forms 1 and 2 capture the upstream idle, validation and loading layouts.
+Forms 1 and 2 and Textarea 6 capture the upstream idle, validation and loading layouts.
 The compiler submits the browser examples to extract their delay and result
-templates. Native handlers check the email immediately and validate name
-and age after the simulated request. The host receives successful messages
+templates. Native handlers check required messages and email immediately. Form 2 validates
+name and age after the simulated request. Textarea 6 preserves whitespace
+and line breaks on submission. The host receives successful messages
 through FormResult. JavaScript numeric coercion and Roblox's tonumber can
 differ for unusual input.
 Run `stud exec -p dist/native.rbxlx --play --timeout 180s tests/forms.luau`
@@ -248,8 +249,11 @@ Run `stud exec -p dist/native.rbxlx --play
 --timeout 120s tests/fields.luau` to check the four theme and viewport modes.
 Run `node tools/tab-grid.mjs darkwide fields` for a Studio/browser pixel report.
 Use `inputs`, `textareas` or `input-groups` in place of `fields` for the other grids.
-Native text rendering, read-only selection, shadows, multiline auto-growth
-and manual resizing remain fidelity gaps.
+The field compiler measures which elements resize or move when a textarea
+grows. It compiles those changes into parent-relative offsets. Roblox supplies
+the wrapped line count through TextBounds. Textarea 13 keeps its fixed size.
+Native text wrapping, read-only selection, shadows and manual resizing
+remain fidelity gaps.
 
 Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11)
 and three with suggestions (1, 5, 10). Type `@` for mentions or `/` for actions
@@ -288,6 +292,8 @@ occupied slots. These are local demo inputs. They do not submit codes or impleme
 Browser autofill, screen reader announcements and native text selection differ.
 
 All 11 Number Field examples run in Fields, including the quantity form.
+Input Group 6 uses the number field with a left-aligned decimal value.
+Its euro symbol and EUR suffix focus the editor when clicked.
 The browser capture uses the en-US locale. The native adapter implements
 decimal and USD editing, bounds, step modifiers, press-and-hold and scrubbing.
 It uses the gallery notification for submit results. Scrubbing ends at screen

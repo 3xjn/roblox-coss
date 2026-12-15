@@ -90,8 +90,18 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
         .as_f64()
         .unwrap_or_else(|| s["width"].as_f64().unwrap())
         .round();
-    let mut out=format!("{{pos:new UDim2({},{},0,{}),size:new UDim2({},{width},0,{}),z:{},radius:{},base:{},hot:{},",
-      x[0].as_f64().unwrap_or(0.),left,px(&n["y"]),w[0].as_f64().unwrap_or(0.),px(&s["height"]),s["z"],s["radius"],paint(s),paint(hot));
+    // Encode the browser's response to extra lines as native parent-relative
+    // offsets. Only the outer field needs to track TextBounds at runtime.
+    let parent = px(&n["flow"]["parentHeight"]);
+    let move_y = u8::from(n["flow"]["move"] == true);
+    let grow = u8::from(n["flow"]["stretch"] == true);
+    let y = px(&n["y"]) - f64::from(move_y) * parent;
+    let height = px(&s["height"]) - f64::from(grow) * parent;
+    let mut out=format!("{{pos:new UDim2({},{},{move_y},{y}),size:new UDim2({},{width},{grow},{height}),z:{},radius:{},base:{},hot:{},",
+      x[0].as_f64().unwrap_or(0.),left,w[0].as_f64().unwrap_or(0.),s["z"],s["radius"],paint(s),paint(hot));
+    if grow == 1 {
+        write!(out, "minHeight:{},", px(&s["height"])).unwrap();
+    }
     let family = if s["monospace"] == true {
         "RobotoMono"
     } else {
@@ -205,7 +215,7 @@ fn rule(n: &Value, h: &Value, mask: Option<usize>) -> String {
     if let Some(scale) = s.get("dragScale") {
         write!(out, "dragScale:{scale},").unwrap();
     }
-    if n.get("number").is_some() && s["textAlign"] == "left" {
+    if (n.get("number").is_some() || n.get("quantityInput").is_some()) && s["textAlign"] == "left" {
         out.push_str("alignLeft:true,");
     }
     if let Some(rail) = s.get("rail") {
@@ -1387,6 +1397,11 @@ pub fn compile(particles: &Value) {
                         }
                     }
                 }
+                let height_key = if group["views"][0]["flow"]["stretch"] == true {
+                    "minHeight!"
+                } else {
+                    "size.Y.Offset"
+                };
                 if let Some(form) = group.get("form") {
                     let states = group["count"].as_u64().unwrap() as usize + 1;
                     let heights = group["views"]
@@ -1396,7 +1411,7 @@ pub fn compile(particles: &Value) {
                         .step_by(states)
                         .map(|view| {
                             let slot = sheet.slot(&[view], &[]);
-                            format!("p[{slot}][0].size.Y.Offset")
+                            format!("p[{slot}][0].{height_key}")
                         })
                         .collect::<Vec<_>>()
                         .join(",");
@@ -1412,7 +1427,7 @@ pub fn compile(particles: &Value) {
                     let error = sheet.slot(&[&group["views"][2]], &[]);
                     write!(props, " invalidHeight={{p[{error}][0].size.Y.Offset}}").unwrap();
                 }
-                writeln!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope {props} width={{width}} order={{order}} height={{p[{}][0].size.Y.Offset}} render={{(i,variant)=>",sheet.slots.len()).unwrap();
+                writeln!(sheet.jsx,"export function {label}({{order,width}}:{{order?:number,width?:UDim}}){{const p=tables[React.useContext(Context).mode]();return <FieldScope {props} width={{width}} order={{order}} height={{p[{}][0].{height_key}}} render={{(i,variant)=>",sheet.slots.len()).unwrap();
                 let views = group["views"].as_array().unwrap();
                 let states = group["count"].as_u64().unwrap() as usize + 1;
                 assert_eq!(views.len() % states, 0);

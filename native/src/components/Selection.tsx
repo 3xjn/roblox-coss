@@ -49,6 +49,7 @@ export interface Rule {
   };
   pos: UDim2;
   size: UDim2;
+  minHeight?: number;
   z: number;
   radius: number;
   caret?: { height: number; color: Color3; fade: number };

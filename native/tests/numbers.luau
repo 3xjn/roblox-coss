@@ -34,7 +34,10 @@ end
 local form = require(r.Coss.Selection).FormResult
 local count = 0
 local function drag(node, dx, delay)
-	local pos = node.AbsolutePosition + node.AbsoluteSize / 2 + inset
+	-- Send integer screen coordinates so the initial press and movement
+	-- use the same pixel center even when the scrub label has odd width.
+	local center = node.AbsolutePosition + node.AbsoluteSize / 2 + inset
+	local pos = Vector2.new(math.round(center.X), math.round(center.Y))
 	mouse:SendMousePosition(pos)
 	frame:Wait()
 	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, true, 0)
@@ -45,7 +48,7 @@ local function drag(node, dx, delay)
 	mouse:SendMouseButton(pos, Enum.UserInputType.MouseButton1, false, 0)
 	task.wait(0.09)
 end
-assert(#examples == 12)
+assert(#examples == 13)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local compact = mode:find("compact") ~= nil
 	local result
@@ -94,6 +97,33 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		assert(#boxes == (if key == 9 then 2 else 1), id)
 		local box = boxes[1]
 		local expectedHeight = (if compact then 36 else 32) + (if key == 2 then -4 elseif key == 3 then 4 else 0)
+		if id == "p-input-group-6" then
+			assert(box.Text == "10" and box.TextXAlignment == Enum.TextXAlignment.Left, id)
+			assert(find("number-field-group").AbsoluteSize == Vector2.new(320, expectedHeight), id .. " bounds")
+			local labels = {}
+			for _, n in host:GetDescendants() do
+				if n:IsA("TextLabel") then labels[n.Text] = true end
+			end
+			assert(labels["€"] and labels["EUR"], id .. " addons")
+			local addons = all("Focus")
+			assert(#addons == 2, id .. " focus targets")
+			for _, addon in addons do
+				click(addon)
+				assert(box:IsFocused() and find("FocusRing"), id .. " focus")
+				box:ReleaseFocus()
+				task.wait(0.1)
+			end
+			click(box)
+			press(Enum.KeyCode.Up)
+			assert(box.Text == "11", id .. " step")
+			box.Text = "1234.56789"
+			box:ReleaseFocus()
+			task.wait(0.1)
+			assert(box.Text == "1,234.568", id .. " format " .. box.Text)
+			host.Visible = false
+			count += 1
+			continue
+		end
 		assert(box.Parent.AbsoluteSize.Y == expectedHeight, id .. " height " .. box.Parent.AbsoluteSize.Y)
 		if key == 10 then
 			assert(box.Parent.AbsoluteSize.X == 256, id)

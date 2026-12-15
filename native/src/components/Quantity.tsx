@@ -133,6 +133,7 @@ export function QuantityInput({
   index,
   fieldFocus,
 }: Props & { fieldFocus?: (index: number, on: boolean) => void }) {
+  const left = fieldFocus !== undefined || s.alignLeft;
   const model = React.useContext(Owner)[index];
   const focus = React.useContext(Focus);
   const [active, setActive] = React.useState(false);
@@ -168,7 +169,7 @@ export function QuantityInput({
       Size={s.size}
       Position={s.pos}
       TextXAlignment={
-        fieldFocus ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
+        left ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
       }
       Change={fieldFocus ? { Text: (n) => setEmpty(n.Text === "") } : undefined}
       TextTransparency={
@@ -198,8 +199,8 @@ export function QuantityInput({
     >
       {/* Match the native BuilderSans baseline used by Editor and Decor. */}
       <uipadding
-        PaddingLeft={new UDim(0, fieldFocus ? s.editor!.left : 0)}
-        PaddingRight={new UDim(0, fieldFocus ? s.editor!.right : 0)}
+        PaddingLeft={new UDim(0, left ? s.editor!.left : 0)}
+        PaddingRight={new UDim(0, left ? s.editor!.right : 0)}
         PaddingTop={new UDim(0, -1)}
         PaddingBottom={new UDim(0, 1)}
       />

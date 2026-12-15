@@ -93,6 +93,28 @@ for _, width in { 1024, 390 } do
 	task.wait(0.9)
 	assert(button().Interactable and #messages == 1 and messages[1] == "Email: name@example.org", "email submit")
 	table.clear(messages)
+	boxes, button, shows = mount("p-textarea-6", width == 1024, width)
+	local message = boxes[1]
+	local required = "This field is required."
+	assert(message.MultiLine, "required textarea")
+	top = button().AbsolutePosition.Y
+	click(button())
+	assert(shows(required) and message:IsFocused() and button().AbsolutePosition.Y > top, "required message")
+	fill(message, "A\nB\nC\nD\nE")
+	assert(button().AbsolutePosition.Y == top + (if width == 390 then 48 else 40), "submit follows growth")
+	fill(message, string.rep("word ", 70))
+	assert(button().AbsolutePosition.Y > top + 48, "submit follows wrapped lines")
+	local draft = "  First line\nSecond line  "
+	fill(message, draft)
+	assert(not shows(required) and button().AbsolutePosition.Y == top, "correct message")
+	message:ReleaseFocus(true)
+	task.wait(0.12)
+	assert(button().Interactable, "newline must not submit")
+	click(button())
+	assert(not button().Interactable, "message loading")
+	task.wait(0.9)
+	assert(button().Interactable and #messages == 1 and messages[1] == "Message: " .. draft, "message submit")
+	table.clear(messages)
 	boxes, button, shows = mount("p-form-2", width ~= 1024, width)
 	local name, age = boxes[1], boxes[2]
 	local missing, positive, numeric = "Please enter a name.", "Number must be positive.", "Please enter a number."

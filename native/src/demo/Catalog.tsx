@@ -340,6 +340,7 @@ function examples(page: string, report: Report): Example[][] {
         [
           ["Dialog", <C.Dialog />],
           ["Dialog · Bare", <C.Dialog variant="bare" />],
+          ["Dialog · Terms", <C.Dialog variant="terms" />],
           ["AlertDialog", <C.AlertDialog />],
           ["AlertDialog · Bare", <C.AlertDialog variant="bare" />],
           ["Drawer", <C.Drawer />],
@@ -350,6 +351,7 @@ function examples(page: string, report: Report): Example[][] {
           ["Drawer · Scroll", <C.Drawer variant="scroll" />],
           ["Drawer · Snap points", <C.Drawer variant="snap" />],
           ["Drawer · Profile footers", <C.Drawer variant="profile" />],
+          ["Drawer · Menu", <C.Drawer variant="menu" />],
           ["Sheet", <C.Sheet />],
           ["Sheet · Inset", <C.Sheet variant="inset" />],
           ["Sheet · Sides", <C.Sheet variant="sides" />],

@@ -7,13 +7,14 @@ import { browserBundle, documentHTML, fonts } from "./browser.mjs";
 const [mode, family, variant] = process.argv.slice(2);
 const samples = {
   switch: { time: 7, copy: 7 },
-  dialog: { default: 1, bare: 6 },
+  dialog: { default: 1, terms: 5, bare: 6 },
   drawer: {
     default: 1,
     plain: 2,
     right: 3,
     scroll: 6,
     snap: 9,
+    menu: 11,
     "profile-Default footer": 10,
     "profile-Bare footer": 10,
     ...Object.fromEntries(
@@ -36,7 +37,11 @@ const out = "dist/modal/" + mode + "/" + family + "-" + variant;
 mkdirSync(out, { recursive: true });
 const schedule = family === "switch";
 const input = readFileSync(
-  schedule ? "tests/schedule-views.luau" : "tests/" + family + "s.luau",
+  schedule
+    ? "tests/schedule-views.luau"
+    : variant === "terms" || variant === "menu"
+      ? "tests/panel-overlays.luau"
+      : "tests/" + family + "s.luau",
   "utf8",
 ).replace("local snapshot = nil", `local snapshot = "${mode}/${variant}"`);
 const output = execFileSync(

@@ -25,6 +25,8 @@ import {
   PDrawer6,
   PDrawer9,
   PDrawer10,
+  PDrawer11,
+  PDialog5,
   PDialog1,
   PDialog6,
   PAlertDialog1,
@@ -304,8 +306,11 @@ function Modal({ kind, options }: { kind: Kind; options: DialogProps }) {
     />
   );
 }
-export function Dialog(props: DialogProps | { variant?: "default" | "bare" }) {
+export function Dialog(
+  props: DialogProps | { variant?: "default" | "bare" | "terms" },
+) {
   if ("label" in props) return <Modal kind="dialog" options={props} />;
+  if (props.variant === "terms") return <PDialog5 />;
   return props.variant === "bare" ? <PDialog6 /> : <PDialog1 />;
 }
 export function AlertDialog(
@@ -323,6 +328,7 @@ const drawers = {
   scroll: PDrawer6,
   snap: PDrawer9,
   profile: PDrawer10,
+  menu: PDrawer11,
 };
 export function Drawer(
   props: DialogProps | { variant?: keyof typeof drawers },

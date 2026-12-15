@@ -34,7 +34,7 @@ const drivers = {
     trigger: "[data-slot=drawer-trigger]",
     root: "[data-slot=drawer-popup]",
     open: "click",
-    examples: [1, 2, 3, 4, 5, 6, 9, 10].map((i) => "p-drawer-" + i),
+    examples: [1, 2, 3, 4, 5, 6, 9, 10, 11].map((i) => "p-drawer-" + i),
   },
   sheet: {
     trigger: "[data-slot=sheet-trigger]",
@@ -45,7 +45,7 @@ const drivers = {
     trigger: "[data-slot=dialog-trigger]",
     open: "click",
     root: "[data-slot=dialog-popup]",
-    examples: ["p-dialog-1", "p-dialog-6"],
+    examples: ["p-dialog-1", "p-dialog-5", "p-dialog-6"],
   },
   "preview-card": {
     trigger: "main button",
@@ -563,7 +563,7 @@ async function captureSnap(page, popup, backdrop) {
   return { peek, opacity };
 }
 
-async function captureDock(popup, tree) {
+async function captureDock(popup, tree, docked) {
   const v = tree.style,
     s = tree.children[0].style;
   const viewport = popup.locator("[data-slot=scroll-area-viewport]");
@@ -578,6 +578,11 @@ async function captureDock(popup, tree) {
         parseFloat(getComputedStyle(document.documentElement).fontSize)
       );
     });
+  }
+  if (!docked) {
+    s.fillHeight = s.height === v.height - v.y - v.pb;
+    if (!s.fillHeight) throw Error("Unsupported dialog scroll height");
+    return;
   }
   if (v.display === "flex") {
     if (
@@ -737,49 +742,66 @@ export async function captureParticles(browser, faces, inventory) {
                 "Unexpected viewport: " +
                   JSON.stringify(tree.children.map((n) => n.slot)),
               );
-            if (docked) {
-              await captureDock(popup, tree);
+            const scrollDialog =
+              !docked &&
+              (await popup.locator("[data-slot=dialog-panel]").count()) &&
+              !(await popup.locator("form").count());
+            if (docked || scrollDialog) {
+              await captureDock(popup, tree, docked);
               if (snap) tree.children[0].style.snap = snap;
               else if (name === "p-drawer-9")
                 throw Error("Missing initial drawer snap point");
               const paragraphs = popup.locator(
-                "[data-slot$=-description], [data-slot$=-panel] > p",
+                "[data-slot$=-description], [data-slot$=-panel] p:not(:has(strong)), [data-slot$=-panel] p > strong, [data-slot$=-panel] li",
               );
               const tables = await paragraphs.evaluateAll(textLayouts);
               function layout(n) {
                 if (
-                  n.slot.endsWith("-description") ||
-                  n.slot.endsWith("-panel")
+                  n.slot.endsWith("-panel") &&
+                  n.children.length === 1 &&
+                  n.children[0].tag === "nav"
                 ) {
-                  const leaves = n.slot.endsWith("-panel")
-                    ? n.children.filter((c) => c.tag === "p")
-                    : [n];
-                  for (const p of leaves) {
-                    if (p.tag !== "p") throw Error("Unsupported sheet copy");
-                    // Use UTF-8 byte offsets for Luau string.sub.
-                    p.style.breaks = tables
-                      .shift()
-                      .map(([min, height, text]) => {
-                        let start = 0;
-                        const offsets = [];
-                        for (const line of text.split("\n")) {
-                          if (!p.text.startsWith(line, start))
-                            throw Error("Unmatched paragraph break");
-                          start += line.length;
-                          if (start === p.text.length) break;
-                          const boundary =
-                            Buffer.byteLength(p.text.slice(0, start)) + 1;
-                          // Positive replaces a space. Negative inserts a break without consuming a byte.
-                          if (p.text[start] === " ") {
-                            offsets.push(boundary);
-                            start++;
-                          } else offsets.push(-boundary);
-                        }
-                        if (start !== p.text.length)
-                          throw Error("Truncated paragraph");
-                        return [min, height, ...offsets];
-                      });
-                  }
+                  const [x, , w] = n.children[0].bounds;
+                  n.style.x = x - n.bounds[0];
+                  n.style.pr = n.bounds[2] - n.style.x - w;
+                }
+                if (
+                  n.tag === "p" &&
+                  n.children.length === 1 &&
+                  n.children[0].tag === "strong"
+                ) {
+                  const strong = n.children[0];
+                  n.text = strong.text;
+                  n.children = [];
+                  n.style = {
+                    ...strong.style,
+                    width: n.style.width,
+                    height: n.style.height,
+                  };
+                }
+                if (n.tag === "p" || n.tag === "li") {
+                  const p = n;
+                  // Use UTF-8 byte offsets for Luau string.sub.
+                  p.style.breaks = tables.shift().map(([min, height, text]) => {
+                    let start = 0;
+                    const offsets = [];
+                    for (const line of text.split("\n")) {
+                      if (!p.text.startsWith(line, start))
+                        throw Error("Unmatched paragraph break");
+                      start += line.length;
+                      if (start === p.text.length) break;
+                      const boundary =
+                        Buffer.byteLength(p.text.slice(0, start)) + 1;
+                      // Positive replaces a space. Negative inserts a break without consuming a byte.
+                      if (p.text[start] === " ") {
+                        offsets.push(boundary);
+                        start++;
+                      } else offsets.push(-boundary);
+                    }
+                    if (start !== p.text.length)
+                      throw Error("Truncated paragraph");
+                    return [min, height, ...offsets];
+                  });
                 } else n.children.forEach(layout);
               }
               layout(tree);
@@ -814,10 +836,14 @@ export async function captureParticles(browser, faces, inventory) {
               for (const a of el.getAnimations()) a.finish();
               return res;
             });
-            const buttons = viewport.locator("button");
+            const buttons = viewport.locator("button, a[data-slot$=-close]");
             const actions = [];
             function collect(n) {
-              if (n.tag === "button") actions.push(n);
+              if (
+                n.tag === "button" ||
+                (n.tag === "a" && n.slot.endsWith("-close"))
+              )
+                actions.push(n);
               n.children.forEach(collect);
             }
             collect(tree);
@@ -862,6 +888,14 @@ export async function captureParticles(browser, faces, inventory) {
                   action.bounds[1] - surface.bounds[1],
                 ];
               }
+            } else if (scrollDialog) {
+              if (
+                actions.length !== 2 ||
+                actions[0].slot !== "dialog-close" ||
+                actions[1].slot !== "button"
+              )
+                throw Error("Unexpected terms actions");
+              actions[1].passive = true;
             } else if (driver === drivers.sheet) {
               if (actions.length) throw Error("Unhandled Sheet action");
             } else if (actions.length !== 2)

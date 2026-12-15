@@ -2572,6 +2572,8 @@ test("pinned registry accounts for each example and distinguishes generation fro
     "p-alert-dialog-1",
     "p-alert-dialog-2",
     "p-dialog-1",
+    "p-dialog-5",
+    "p-drawer-11",
     "p-dialog-6",
     "p-preview-card-1",
   ]) {
@@ -2677,6 +2679,32 @@ test("pinned registry accounts for each example and distinguishes generation fro
         assert.equal(form.views.length, 3);
         assert.equal(form.children[1].children[1].submit, true);
       }
+      const walk = (n) => [n, ...n.children.flatMap(walk)];
+      const menu = walk(theme["p-drawer-11"].viewport);
+      const links = menu.filter((n) => n.tag === "a");
+      assert.deepEqual(
+        links.map((n) => n.text),
+        ["Home", "Profile", "Settings", "Sign out"],
+      );
+      assert.ok(
+        links.every(
+          (n) =>
+            n.slot === "drawer-close" &&
+            n.hot &&
+            n.style.justify === "flow-start",
+        ),
+      );
+      const terms = walk(theme["p-dialog-5"].viewport);
+      assert.ok(terms.find((n) => n.slot === "dialog-popup").style.fillHeight);
+      assert.equal(
+        terms.filter((n) => n.tag === "li" && n.style.breaks.length).length,
+        4,
+      );
+      assert.equal(
+        terms.filter((n) => n.tag === "p" && n.style.breaks.length).length,
+        15,
+      );
+      assert.ok(terms.find((n) => n.text === "I agree").passive);
       const profile = theme["p-drawer-10"].branches;
       assert.equal(coverage.examples["p-drawer-10"].modes.length, 4);
       assert.ok(jsx.includes("export function PDrawer10("));

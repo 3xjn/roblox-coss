@@ -245,6 +245,16 @@ export function Paragraph({ s, name, text }: ElementProps & { text: string }) {
       Change={{ AbsoluteSize: reflow }}
       Size={layout.map((row) => new UDim2(1, 0, 0, row[1]))}
     >
+      {name === "li" && (
+        <textlabel
+          key="Marker"
+          {...s.label}
+          BackgroundTransparency={1}
+          Size={UDim2.fromOffset(s.line, s.line)}
+          AnchorPoint={new Vector2(1, 0)}
+          Text={utf8.char(0x2022)}
+        />
+      )}
       <textlabel
         key="Text"
         {...s.label}
@@ -345,6 +355,7 @@ export function Action({
     confirm?.label ??
     (options && !options.confirm ? "Close" : text);
   const width = useTextWidth(content, s, content !== text);
+  const left = s.layout.HorizontalAlignment === Enum.HorizontalAlignment.Left;
   if (primary && options && !confirm) return <></>;
   return (
     <textbutton
@@ -368,6 +379,9 @@ export function Action({
       }
       AutoButtonColor={false}
       Text={content}
+      TextXAlignment={
+        left ? Enum.TextXAlignment.Left : Enum.TextXAlignment.Center
+      }
       Interactable={!confirm?.disabled}
       Event={{
         Activated: () => {
@@ -376,6 +390,7 @@ export function Action({
         },
       }}
     >
+      {left && <uipadding {...s.padding} />}
       <Edges style={s} hot={hot} />
       {children}
     </textbutton>

@@ -347,6 +347,18 @@ Use `node tools/tab-grid.mjs darkwide routes` or
 Narrow containers can overflow below the controls' intrinsic width. Native
 font rendering, focus, shadows and keyboard behavior still need comparison.
 
+## Scrollable terms and drawer navigation
+
+Overlays includes the Terms dialog (Dialog 5) and Menu drawer (Drawer 11).
+The terms panel uses the browser's width thresholds for paragraphs, headings
+and list items. Its footer stays fixed while the content scrolls. Cancel
+dismisses it. The upstream I agree button has no handler. The menu's four
+links target `#` and close the drawer in Roblox.
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/panel-overlays.luau`
+to test all four modes. Compare a popup with
+`node tools/modal-compare.mjs darkwide dialog terms` or
+`node tools/modal-compare.mjs lightcompact drawer menu`.
+
 ## Profile dialogs
 
 Overlays → Dialog and Dialog · Bare use the pinned `p-dialog-1` and
@@ -393,7 +405,7 @@ needs review.
 
 ## Drawers
 
-Overlays includes Drawer particles 1 through 6, 9 and 10. Default has a drag handle,
+Overlays includes Drawer particles 1 through 6 and 9 through 11. Default has a drag handle,
 Plain omits it, Right includes a close icon, Inset and Straight each have
 four edge triggers, and Scroll contains the upstream 48 rows. The Snap points
 example uses the initial visible height measured at two viewport sizes and

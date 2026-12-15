@@ -235,6 +235,18 @@ for _, name in { "Dialog", "Dialog · Bare", "AlertDialog", "AlertDialog · Bare
 		assert(not root:FindFirstChild("CossOverlay"))
 	end
 end
+click(button("Dialog · Terms"))
+local terms = overlay()
+task.wait(0.5)
+assert(find(terms, "Panel").ScrollingEnabled)
+click(find(terms, "Cancel"))
+assert(not root:FindFirstChild("CossOverlay"))
+click(button("Drawer · Menu"))
+local menu = overlay()
+task.wait(0.5)
+click(find(menu, "Profile"))
+task.wait(0.5)
+assert(not root:FindFirstChild("CossOverlay"))
 for _, footer in {"Default footer","Bare footer"} do
     click(text(sample("Drawer · Profile footers"), footer))
     local profile = overlay()

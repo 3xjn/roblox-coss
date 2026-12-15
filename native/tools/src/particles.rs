@@ -171,10 +171,10 @@ impl Template<'_> {
             "div" if children.is_empty() && st["display"] == "block" => {
                 writeln!(self.jsx, "<Block name={slot:?} s={{p[{id}]}}/>").unwrap();
             }
-            "div" => {
+            "div" | "nav" | "ul" => {
                 assert!(
                     st["display"] == "flex"
-                        || (matches!(slot, "sheet-panel" | "drawer-panel")
+                        || (matches!(slot, "sheet-panel" | "drawer-panel" | "dialog-panel" | "ul")
                             && st["display"] == "block"),
                     "unhandled {slot}"
                 );
@@ -204,7 +204,7 @@ impl Template<'_> {
                 )
                 .unwrap();
             }
-            "p" if st.get("breaks").is_some() => {
+            "p" | "li" if st.get("breaks").is_some() => {
                 writeln!(
                     self.jsx,
                     "<Paragraph name={slot:?} s={{p[{id}]}} text={{{text}}}/>"
@@ -231,7 +231,7 @@ impl Template<'_> {
                 )
                 .unwrap();
             }
-            "button" => {
+            "button" | "a" => {
                 assert!(
                     (slot.ends_with("-close") || n["submit"] == true || n["passive"] == true)
                         && children.is_empty(),
@@ -347,7 +347,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                 write!(extras," dismissOutside floating={{dismiss=><Action name=\"Close\" text=\"\" s={{p[{btn}]}} hover={{p[{hover}]}} dismiss={{dismiss}}>").unwrap();
                 t.inline_children(close, close, &mut extras);
                 extras.push_str("</Action>}");
-            } else if name.starts_with("p-sheet-") || name.starts_with("p-drawer-") {
+            } else if !name.starts_with("p-alert-dialog-") {
                 extras.push_str(" dismissOutside");
             }
             if let Some(bar) = popup["children"]
@@ -380,7 +380,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                     let body = &ch["children"][0]["children"][0]["children"][0];
                     assert!(matches!(
                         body["slot"].as_str(),
-                        Some("sheet-panel" | "drawer-panel")
+                        Some("sheet-panel" | "drawer-panel" | "dialog-panel")
                     ));
                     if popup["style"]["fillHeight"] == true {
                         writeln!(t.jsx, "<ScrollPanel popup={{p[{surface}]}} order={{{i}}}>")

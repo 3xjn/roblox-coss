@@ -261,8 +261,10 @@ The compiler measures empty, filled and two-line layouts at rest and in focus.
 The native editor shows the upstream attachment notice, sends with Enter or
 the submit button and inserts a line break with Shift+Enter. It supports the
 two captured line layouts. Narrow reflow below 320 px, automatic growth for
-longer drafts and scrolling the draft remain open. Suggestions insert visible
-text into TextBox. They still lack the browser's atomic rich token editing.
+longer drafts and scrolling the draft remain open. The editor tracks chosen mentions and actions as UTF-8 ranges so arrow keys
+and deletion treat them as units. Plain typed text stays editable. Inline token
+styling and browser undo history remain open. Run
+`lune run tests/composer-document.luau` after compiling to check range edits.
 Use `node tools/tab-grid.mjs darkwide composers` for pixel comparisons and
 `stud exec -p dist/native.rbxlx --play --timeout 120s tests/composers.luau`
 for the interaction checks.

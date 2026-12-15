@@ -1,6 +1,7 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
 import { Rule, Region, Decor, colors } from "./Selection";
+import { ComposerDocument } from "./ComposerDocument";
 import { PageActive } from "./shared";
 
 interface Row {
@@ -98,7 +99,8 @@ export function ComposerMenu({
       selection = -1;
     let current: Query | undefined,
       index = 0;
-    let committed = "";
+    const document = new ComposerDocument();
+    document.edit(box.Text);
     let writing = false;
     function close() {
       current = undefined;
@@ -116,23 +118,37 @@ export function ComposerMenu({
       writing = false;
     }
     function refresh() {
-      if (writing || !box!.IsFocused() || box!.CursorPosition < 1) return;
+      if (writing) return;
+      if (!box!.IsFocused() || box!.CursorPosition < 1) {
+        document.edit(box!.Text);
+        return;
+      }
       if (
         (input.IsKeyDown(Enum.KeyCode.Return) ||
           input.IsKeyDown(Enum.KeyCode.KeypadEnter)) &&
         box!.Text.sub(box!.CursorPosition - 1, box!.CursorPosition - 1) === "\n"
       )
         return;
-      cursor = box!.CursorPosition;
-      selection = box!.SelectionStart;
       const text = box!.Text;
-      if (committed !== "" && text.sub(1, committed.size()) !== committed)
-        committed = "";
+      const corrected = document.edit(text);
+      if (corrected) {
+        write(corrected.text, corrected.caret);
+        return;
+      }
+      const direction = input.IsKeyDown(Enum.KeyCode.Left)
+        ? -1
+        : input.IsKeyDown(Enum.KeyCode.Right)
+          ? 1
+          : 0;
+      cursor = document.boundary(box!.CursorPosition, direction);
+      selection = document.boundary(box!.SelectionStart);
+      if (cursor !== box!.CursorPosition) box!.CursorPosition = cursor;
+      if (selection !== box!.SelectionStart) box!.SelectionStart = selection;
       const q =
         selection > 0 && selection !== cursor
           ? undefined
           : queryAt(menus, text, cursor);
-      if (!q || q.before.size() < committed.size()) {
+      if (!q || document.contains(q.before.size() + 1)) {
         if (current) close();
         return;
       }
@@ -175,8 +191,10 @@ export function ComposerMenu({
     function choose(i: number) {
       if (!current) return false;
       const { menu, before, after, rows } = current;
-      committed = before + menu.trigger + rows[i].label;
-      const prefix = committed + (after.find("^%s")[0] ? "" : " ");
+      const token = menu.trigger + rows[i].label;
+      const space = after.find("^%s")[0] ? "" : " ";
+      document.commit(before, token, space + after);
+      const prefix = before + token + space;
       write(prefix + after, prefix.size() + 1);
       return true;
     }

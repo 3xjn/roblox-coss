@@ -96,6 +96,26 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 			click(sam)
 			assert(editor.Text == "Hi @Sam Rivera " and editor:IsFocused(), id .. " selection [" .. editor.Text .. "]")
 			assert(not gui.Parent:FindFirstChild("CossSuggestions"), "popup remains")
+			key(Enum.KeyCode.Left)
+			assert(editor.CursorPosition == #"Hi @Sam Rivera" + 1, id .. " space")
+			key(Enum.KeyCode.Left)
+			assert(editor.CursorPosition == 4, id .. " left across mention " .. editor.CursorPosition)
+			key(Enum.KeyCode.Right)
+			assert(
+				editor.CursorPosition == #"Hi @Sam Rivera" + 1,
+				id .. " right across mention " .. editor.CursorPosition
+			)
+			key(Enum.KeyCode.Delete)
+			assert(editor.Text == "Hi @Sam Rivera", id .. " separator [" .. editor.Text .. "]")
+			key(Enum.KeyCode.Backspace)
+			assert(editor.Text == "Hi ", id .. " backspace [" .. editor.Text .. "]")
+			assert(not gui.Parent:FindFirstChild("CossSuggestions"), "deleted token reopened popup")
+			click(suggestions(editor, "Hi @sam"):WaitForChild("Sam Rivera", 1))
+			editor.CursorPosition = 4
+			task.wait(0.1)
+			key(Enum.KeyCode.Delete)
+			assert(editor.Text == "Hi  " and editor.CursorPosition == 4, id .. " delete [" .. editor.Text .. "]")
+			click(suggestions(editor, "Hi @sam"):WaitForChild("Sam Rivera", 1))
 			click(actions(host))
 			assert(editor.Text == "", id .. " " .. tostring(compact) .. " submit: " .. editor.Text)
 			if not silent then

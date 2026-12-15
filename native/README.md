@@ -302,7 +302,7 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/numbers.luau`
 for the interaction suite and `node tools/tab-grid.mjs darkwide numbers`
 for the browser comparison.
 
-The Groups section contains 19 Group examples, nine standalone Menu examples
+The Groups section contains 21 Group examples, nine standalone Menu examples
 and eight Context Menu examples. The compiler measures each button's effect
 on the adjacent separators and each editor's focus state. It opens action
 menus in Chromium to record their placement, row styles and icons. For selection menus, it
@@ -363,20 +363,30 @@ font rendering, focus, shadows and keyboard behavior still need comparison.
 
 ## Popovers
 
-Overlays uses the upstream feedback and notification examples. Feedback
+Overlays uses all four upstream popover examples. Feedback
 focuses the textarea on open and keeps the draft when submitted, matching
 the demo's preventDefault handler. Reopening resets the draft. Notifications
 can be dismissed with the icon or the Close button. The custom Popover
 with a label and children still uses the original generic trigger.
 The native editor keeps the captured minimum height for long drafts.
 Popup transitions, keyboard focus restoration, shadows and fit on screens
-narrower than the 320 px panel plus margins still need comparison.
+narrower than the active panel plus margins still need comparison.
+
+The shared variant uses the two upstream icon triggers. Clicking the other
+trigger changes the panel and anchor together. Profile uses the pinned avatar
+and falls back to MA when EditableImage is unavailable. The Log out button
+has no handler upstream. Booking compiles all eight checkbox combinations
+into native rules, including the count and disabled footer when none are
+selected. Both footer actions close the example and preserve the selection.
+Group 11 uses the same placement code for the Existing forks panel.
 
 Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/popovers.luau`
 to exercise placement, focus and dismissal. Use
 `node tools/modal-compare.mjs darkwide popover feedback` or
 `node tools/modal-compare.mjs lightcompact popover notifications`
-for browser and Studio screenshots.
+for browser and Studio screenshots. The same tool accepts `popover shared`,
+`popover booking` and `group forks`. The joined suite checks switching anchors,
+outside dismissal, all eight booking states and reopening after confirmation.
 
 ## Scrollable terms and drawer navigation
 

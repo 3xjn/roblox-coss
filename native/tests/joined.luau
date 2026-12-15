@@ -54,7 +54,8 @@ local function send(node, button)
 	mouse:SendMouseButton(p, button, false, 0)
 	task.wait(0.09)
 end
-assert(#examples == 42)
+local snapshot = nil
+assert(#examples == 45)
 local follow = require(r.Coss.Joined).LinkHandler
 local href
 local function hasText(root, label)
@@ -96,6 +97,9 @@ local function checked(panel, i, kind)
 end
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local compact = mode:find("compact") ~= nil
+	if snapshot and not snapshot:find(mode) then
+		continue
+	end
 	local hosts = {}
 	for _, pair in examples do
 		hosts[pair[1]] = e(
@@ -118,7 +122,15 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	task.wait(0.5)
 	for _, pair in examples do
 		local id = pair[1]
-		local host = gui[id]
+		local variant = if id == "p-popover-3"
+			then "shared"
+			elseif id == "p-popover-4" then "booking"
+			elseif id == "p-group-11" then "forks"
+			else ""
+		if snapshot and snapshot ~= mode .. "/" .. variant then
+			continue
+		end
+		local host = assert(gui:WaitForChild(id,5),id .. " failed to mount")
 		if id == "p-menu-1" then
 			host.Position = UDim2.fromOffset(370, 15)
 		end
@@ -130,7 +142,113 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 		local trigger = find("Trigger")
 		local box = host:FindFirstChildWhichIsA("TextBox", true)
 		href = nil
-		if id:match("^p%-breadcrumb") then
+		if variant == "shared" then
+			local bell, person = assert(find("Trigger1"), id), assert(find("Trigger2"), id)
+			click(bell)
+			local overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id)
+			local panel = overlay.Surface
+			assert(hasText(panel, "Notifications") and panel.AbsoluteSize == Vector2.new(307, 78), id .. " bell")
+			click(person)
+			assert(overlay.Parent and hasText(panel, "Mark Andersson"), id .. " switch to profile")
+			assert(panel.AbsoluteSize == Vector2.new(226, if compact then 114 else 110), id .. " profile size")
+			assert(panel:FindFirstChild("avatar-image", true) or hasText(panel, "MA"), id .. " photo")
+			assert(
+				math.abs(panel.AbsolutePosition.X + 113 - person.AbsolutePosition.X - person.AbsoluteSize.X / 2) < 1,
+				id .. " profile alignment"
+			)
+			click(hasText(panel, "Log out"))
+			assert(overlay.Parent, id .. " unexpected dismissal")
+			click(bell)
+			assert(overlay.Parent and hasText(panel, "Notifications"), id .. " switch back")
+			if snapshot then
+				local pos = panel.AbsolutePosition + inset
+				return {
+					screen = tostring(pos),
+					pos = tostring(pos),
+					size = tostring(panel.AbsoluteSize),
+					viewport = tostring(Vector2.new(if compact then 390 else 1024, overlay.AbsoluteSize.Y)),
+					trigger = tostring(host.AbsolutePosition + inset),
+				}
+			end
+			click(bell)
+			assert(not overlay.Parent, id .. " close with same trigger")
+			click(person)
+			overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id)
+			assert(hasText(overlay, "Product Designer"), id .. " open profile directly")
+			outside()
+			assert(not overlay.Parent, id .. " dismiss")
+		elseif variant ~= "" then
+			local booking = variant == "booking"
+			host.Position = UDim2.fromOffset(if compact then 188 else 420, 115)
+			task.wait(0.09)
+			click(trigger)
+			local overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id)
+			local panel = overlay.Surface
+			local size =
+				Vector2.new(if booking then 336 else 256, if booking then (if compact then 212 else 202) else 98)
+			assert(panel.AbsoluteSize == size, id .. " " .. tostring(panel.AbsoluteSize))
+			local expected = trigger.AbsolutePosition + trigger.AbsoluteSize + Vector2.new(-size.X, 4)
+			assert(
+				(panel.AbsolutePosition - expected).Magnitude < 1,
+				id .. " placement " .. tostring(panel.AbsolutePosition)
+			)
+			if snapshot then
+				local pos = panel.AbsolutePosition + inset
+				return {
+					screen = tostring(pos),
+					pos = tostring(pos),
+					size = tostring(size),
+					viewport = tostring(Vector2.new(if compact then 390 else 1024, overlay.AbsoluteSize.Y)),
+					trigger = tostring(host.AbsolutePosition + inset),
+				}
+			end
+			if booking then
+				local function verify(mask)
+					local count = 0
+					local labels = { "9:00 – 9:30am", "10:00 – 10:30am", "11:00 – 11:30am" }
+					for j, name in labels do
+						local row = assert(hasText(panel, name), id .. name).Parent
+						local checked = bit32.btest(mask, 2 ^ (j - 1))
+						assert((row:FindFirstChild("Check", true) ~= nil) == checked, id .. " mask " .. mask)
+						if checked then
+							count += 1
+						end
+					end
+					assert(hasText(panel, tostring(count)), id .. " count " .. count)
+					local reject = assert(hasText(panel, "Reject selected"), id)
+					local confirm = assert(hasText(panel, "Confirm selected"), id).Parent
+					assert(reject.Interactable == (count > 0) and confirm.Interactable == (count > 0), id .. " enabled")
+					return labels
+				end
+				local mask = 7
+				local labels = verify(mask)
+				for _, j in { 1, 2, 1, 3, 1, 2, 1 } do
+					click(hasText(panel, labels[j]))
+					mask = bit32.bxor(mask, 2 ^ (j - 1))
+					verify(mask)
+					if mask == 0 then
+						click(hasText(panel, "Confirm selected"))
+						assert(overlay.Parent, id .. " disabled action closed")
+					end
+				end
+				click(hasText(panel, "Confirm selected"))
+				assert(not overlay.Parent, id .. " confirm")
+				click(trigger)
+				overlay = assert(playerGui:WaitForChild("CossOverlay", 1), id)
+				panel = overlay.Surface
+				verify(mask)
+				click(hasText(panel, "Reject selected"))
+			else
+				assert(hasText(panel, "Existing forks"), id)
+				local desc = assert(panel:FindFirstChild("popover-description", true), id)
+				assert(desc.Text:find("\n") and desc.TextFits, id .. " wrapping " .. desc.Text)
+				host.Position = UDim2.fromOffset(10, 115)
+				task.wait(0.12)
+				assert(math.abs(panel.AbsolutePosition.X - trigger.AbsolutePosition.X) < 1, id .. " flip")
+				outside()
+			end
+			assert(not overlay.Parent, id .. " dismissal")
+		elseif id:match("^p%-breadcrumb") then
 			local trail = assert(find("Trail"), id)
 			local tall = trail.AbsoluteSize.Y
 			assert(tall > 0 and tall <= 32, id .. " height " .. tall)

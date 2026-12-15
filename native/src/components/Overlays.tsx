@@ -34,6 +34,7 @@ import {
   PPreviewCard1,
 } from "./generated/examples";
 
+import { Popover3, Popover4 } from "./generated/joined";
 import { PPopover1, PPopover2 } from "./generated/fields";
 
 type Kind = "dialog" | "alert" | "drawer" | "sheet" | "popup" | "tooltip";
@@ -392,10 +393,13 @@ export function ContextMenu(props: MenuProps) {
 export function Popover(
   props:
     | React.PropsWithChildren<{ label: string; height?: number }>
-    | { variant?: "feedback" | "notifications" },
+    | { variant?: "feedback" | "notifications" | "booking" | "shared" },
 ) {
-  if (!("label" in props))
+  if (!("label" in props)) {
+    if (props.variant === "shared") return <Popover3 />;
+    if (props.variant === "booking") return <Popover4 />;
     return props.variant === "notifications" ? <PPopover2 /> : <PPopover1 />;
+  }
   const { label, children, height = 144 } = props;
   return (
     <Trigger

@@ -7,6 +7,8 @@ export function AnchoredSurface({
   anchor,
   align,
   alignOffset = 0,
+  flipAlign = false,
+  outside,
   surface,
   gap,
   margin = gap,
@@ -22,6 +24,8 @@ export function AnchoredSurface({
   gap: number;
   margin?: number;
   alignOffset?: number;
+  flipAlign?: boolean;
+  outside?: (node: TextButton, event: InputObject) => void;
   height: number;
   dismiss: () => void;
   scroll?: boolean;
@@ -44,7 +48,11 @@ export function AnchoredSurface({
       const below = a.Y + anchor.AbsoluteSize.Y + gap;
       const x =
         align === "end"
-          ? right - width
+          ? flipAlign &&
+            right - width < margin &&
+            a.X + width <= screen.X - margin
+            ? a.X
+            : right - width
           : align === "center"
             ? a.X + (anchor.AbsoluteSize.X - width) / 2
             : a.X;
@@ -101,8 +109,27 @@ export function AnchoredSurface({
     dismiss,
     align,
     alignOffset,
+    flipAlign,
     scroll,
   ]);
+  function pressBackdrop(node: TextButton, event: InputObject) {
+    // Non-interactable controls and blank regions may pass activation to
+    // the backdrop. Only dismiss when the pointer is outside the panel.
+    if (
+      event.UserInputType === Enum.UserInputType.MouseButton1 ||
+      event.UserInputType === Enum.UserInputType.Touch
+    ) {
+      const [inset] = game.GetService("GuiService").GetGuiInset();
+      const origin = position.getValue();
+      const bounds = size.getValue();
+      const x = event.Position.X + inset.X - origin.X.Offset;
+      const y = event.Position.Y + inset.Y - origin.Y.Offset;
+      if (x >= 0 && y >= 0 && x < bounds.X.Offset && y < bounds.Y.Offset)
+        return;
+    }
+    if (outside) outside(node, event);
+    else dismiss();
+  }
   return createPortal(
     <screengui
       key={name}
@@ -116,7 +143,7 @@ export function AnchoredSurface({
         Text=""
         BackgroundTransparency={1}
         Size={full}
-        Event={{ Activated: dismiss }}
+        Event={{ Activated: pressBackdrop }}
       />
       <frame
         key="Surface"

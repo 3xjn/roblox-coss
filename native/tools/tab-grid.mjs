@@ -175,7 +175,7 @@ const names = Object.keys(
                   flights: /^p-table-4$/,
                   "flight-card": /^p-table-8$/,
                   routes: /^p-(navigation|pagination)-/,
-                  joined: /^p-group-(?!(14|15|18|19)$)/,
+                  joined: /^p-(group-(?!(14|15|18|19)$)|popover-[34]$)/,
                   "picker-groups": /^p-group-(14|15|18|19)$/,
                   breadcrumbs: /^p-breadcrumb-/,
                   "breadcrumb-wrap": /^p-breadcrumb-/,

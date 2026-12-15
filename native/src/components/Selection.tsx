@@ -743,7 +743,7 @@ export function Decor({ s, held }: { s: Rule; held?: React.Binding<boolean> }) {
         />
       )}
       <Corners s={s} />
-      {s.focusIndex !== undefined && <RadioFocus s={s} />}
+      {s.keyRing && s.focusIndex !== undefined && <RadioFocus s={s} />}
       {s.rim && (
         <RimStrip key="Rim" r={s.rim} visible={held?.map((down) => !down)} />
       )}

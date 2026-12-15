@@ -5,9 +5,13 @@ import { browserBundle, documentHTML } from "./browser.mjs";
 import { geometry, settle } from "./tabs.mjs";
 import { measureOptions, captureSelects } from "./selects.mjs";
 import { defaults } from "./numbers.mjs";
+import { embedAvatar } from "./avatars.mjs";
+import { textLayouts } from "./wrapping.mjs";
 
 // Reject custom event handlers until their behavior can be lowered.
 function plan(id) {
+  if (id === "p-popover-3") return { shared: true };
+  if (id === "p-group-11" || id === "p-popover-4") return { popover: true };
   if (!/^p-(group|menu|context-menu|breadcrumb)-\d+$/.test(id)) return;
   const source = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
   const ast = ts.createSourceFile(
@@ -103,6 +107,184 @@ function prepare(n, opacity = 1) {
   }
   return n;
 }
+// Follow the browser's checked masks, including the empty selection. These
+// groups retain their state after dismissal, unlike an unmounted menu.
+async function joinedPopover(page, main, inspect, attachIcons) {
+  const trigger = main.locator("[data-slot=popover-trigger]");
+  const panel = page.locator("[data-slot=popover-popup]");
+  const checks = panel.locator("[role=checkbox]");
+  const actions = panel.locator("[data-slot=popover-close]");
+  await main.evaluate((n) => (n.style.marginInline = "auto 0"));
+  await trigger.click();
+  await panel.waitFor();
+  await settle(page);
+  const anchor = await trigger.boundingBox();
+  const rect = await panel.boundingBox();
+  if (
+    await panel.evaluate(
+      (n) => n.dataset.align !== "end" || n.dataset.side !== "bottom",
+    )
+  )
+    throw Error("Expected end-aligned popover");
+  const gap = Math.round(rect.y - anchor.y - anchor.height);
+  const margin = Math.round(page.viewportSize().width - rect.x - rect.width);
+  const count = await checks.count();
+  if (
+    count > 3 ||
+    (await actions.count()) !== (count ? 2 : 0) ||
+    gap < 0 ||
+    margin < 0
+  )
+    throw Error("Unsupported grouped popover");
+  const selected = () =>
+    checks.evaluateAll((ns) =>
+      ns.reduce(
+        (mask, n, i) =>
+          mask | (Number(n.getAttribute("aria-checked") === "true") << i),
+        0,
+      ),
+    );
+  const initial = await selected();
+  const description = panel.locator("[data-slot=popover-description]");
+  const multiline = await description.evaluate(
+    (n) => n.offsetHeight > parseFloat(getComputedStyle(n).lineHeight),
+  );
+  const [layouts] = multiline ? await description.evaluateAll(textLayouts) : [];
+  const views = [];
+  const hover = [];
+  for (const button of await actions.all()) {
+    await button.hover();
+    await settle(page);
+    hover.push(prepare(await button.evaluate(inspect)));
+  }
+  for (let step = 0; step < 2 ** count; step++) {
+    const mask = initial ^ step ^ (step >> 1);
+    if (step) {
+      const bit = Math.log2(mask ^ (await selected()));
+      await panel.locator("label").nth(bit).click();
+    }
+    await page.mouse.move(1, 750);
+    await settle(page);
+    if ((await selected()) !== mask)
+      throw Error("Unexpected popover selection");
+    const view = prepare(await panel.evaluate(inspect));
+    geometry(view, view, view.bounds, view.bounds);
+    await attachIcons(panel, view);
+    let row = 0,
+      action = 0;
+    for (const n of flat(view)) {
+      if (n.slot === "popover-title" || n.slot === "popover-description")
+        n.style.inlineText = true;
+      if (layouts && n.slot === "popover-description") {
+        const [, height, text] = layouts.findLast(
+          ([min]) => min <= n.bounds[2],
+        );
+        if (height !== n.bounds[3]) throw Error("Unexpected popover wrapping");
+        n.text = text;
+      }
+      if (n.tag === "label") {
+        const box = flat(n).find((c) => c.slot === "checkbox");
+        box.focusIndex = row;
+        if (box.children.length !== ((mask >> row) & 1))
+          throw Error("Unexpected checkmark");
+        if (box.children.length) box.children[0].slot = "Check";
+        n.popupChoice = mask ^ (1 << row++);
+      }
+      if (n.slot === "popover-close") {
+        if (!!n.disabled !== (mask === 0))
+          throw Error("Unexpected disabled state");
+        n.popupClose = true;
+        if (!n.disabled) n.hover = hover[action];
+        action++;
+      }
+    }
+    if (row !== count || action !== hover.length)
+      throw Error("Unexpected popover layout");
+    views[mask] = view;
+  }
+  if (count) {
+    const mask = await selected();
+    await actions.last().click();
+    await panel.waitFor({ state: "detached" });
+    await trigger.click();
+    await checks.first().waitFor();
+    if ((await selected()) !== mask)
+      throw Error("Popover did not retain selection");
+  }
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  return { initial, gap, margin, views };
+}
+
+// Shared handles swap the panel payload while keeping one overlay open.
+// Capture the fallback DOM and embed the same pinned image as Avatar.
+async function sharedPopover(page, main, inspect, attachIcons) {
+  const trigger = main.locator("[data-slot=popover-trigger]");
+  const panel = page.locator("[data-slot=popover-popup]");
+  const views = [];
+  let url;
+  const pattern = "https://images.unsplash.com/**";
+  const intercept = (route) => {
+    url = route.request().url();
+    return route.abort();
+  };
+  await page.route(pattern, intercept);
+  await main.evaluate((n) => (n.style.marginInline = ""));
+  let gap, margin;
+  try {
+    for (const button of await trigger.all()) {
+      const title = await button.getAttribute("aria-label");
+      const anchor = await button.boundingBox();
+      await button.click();
+      await page.getByRole("dialog", { name: title, exact: true }).waitFor();
+      await page.mouse.move(1, 750);
+      await panel.evaluate(async (n) => {
+        await Promise.all(
+          n.getAnimations({ subtree: true }).map((a) => a.finished),
+        );
+      });
+      await settle(page);
+      if (
+        await panel.evaluate(
+          (n) => n.dataset.side !== "bottom" || n.dataset.align !== "center",
+        )
+      )
+        throw Error("Unexpected shared anchor");
+      const view = prepare(await panel.evaluate(inspect));
+      geometry(view, view, view.bounds, view.bounds);
+      await attachIcons(panel, view);
+      const offset = view.bounds[1] - anchor.y - anchor.height;
+      gap ??= offset;
+      margin ??= view.bounds[0];
+      if (gap !== offset || margin !== view.bounds[0])
+        throw Error("Inconsistent shared placement");
+      for (const n of flat(view)) {
+        if (n.slot === "avatar-fallback") {
+          if (!url) throw Error("Missing shared avatar");
+          await embedAvatar(page, n, { url, size: n.bounds[2] });
+        } else if (n.tag === "button") {
+          const action = panel.getByRole("button");
+          await action.hover();
+          await settle(page);
+          n.hover = prepare(await action.evaluate(inspect));
+          n.popupPassive = true;
+          await action.click();
+          if (!(await panel.isVisible()))
+            throw Error("Expected passive profile action");
+        } else if (n.text) n.style.inlineText = true;
+      }
+      views.push(view);
+    }
+    if (views.length !== 2 || !flat(views[1]).some((n) => n.photo))
+      throw Error("Missing profile payload");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached" });
+    return { initial: 0, shared: true, views, gap, margin };
+  } finally {
+    await page.unroute(pattern, intercept);
+  }
+}
+
 export async function captureJoined(
   browser,
   faces,
@@ -200,7 +382,13 @@ export async function captureJoined(
           const end = wide.children[0]?.children.at(-1)?.bounds;
           const cap = trail
             ? Math.ceil(end[0] + end[2] - wide.bounds[0])
-            : (row ?? wide).bounds[2];
+            : plans.get(id).shared
+              ? targets(wide).at(-1).bounds[0] +
+                targets(wide).at(-1).bounds[2] -
+                wide.bounds[0]
+              : plans.get(id).popover
+                ? row.bounds[0] + row.bounds[2] - wide.bounds[0]
+                : (row ?? wide).bounds[2];
           const g = (result[id] = { views: [], cap });
           const count = trail ? 0 : await inputs.count();
           const nums = await main
@@ -331,6 +519,14 @@ export async function captureJoined(
                 line.style.overlays.push(lines(hot)[j].style.before),
               );
             }
+          }
+          if (plans.get(id).shared) {
+            g.popover = await sharedPopover(page, main, inspect, attachIcons);
+            continue;
+          }
+          if (plans.get(id).popover) {
+            g.popover = await joinedPopover(page, main, inspect, attachIcons);
+            continue;
           }
           const trigger = main.locator(
             "[data-slot=menu-trigger],[data-slot=context-menu-trigger]",

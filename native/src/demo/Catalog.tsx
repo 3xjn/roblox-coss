@@ -124,7 +124,10 @@ const compiled: Record<string, typeof tabExamples | undefined> = {
   Tabs: tabExamples,
   Navigation: routeExamples,
   Groups: [
-    ...joinedExamples.filter(([name]) => !name.match("^p%-breadcrumb%-")[0]),
+    ...joinedExamples.filter(
+      ([name]) =>
+        !name.match("^p%-breadcrumb%-")[0] && !name.match("^p%-popover%-")[0],
+    ),
     ...fieldExamples.filter(([id]) => id.match("^p%-group%-")[0] !== undefined),
   ],
   Breadcrumbs: joinedExamples.filter(
@@ -361,6 +364,8 @@ function examples(page: string, report: Report): Example[][] {
           ["ContextMenu", <ContextMenu />],
           ["Popover", <C.Popover />],
           ["Popover · Notifications", <C.Popover variant="notifications" />],
+          ["Popover · Shared", <C.Popover variant="shared" />],
+          ["Popover · Booking", <C.Popover variant="booking" />],
           ["PreviewCard", <C.PreviewCard />],
           ["Tooltip", <Tooltip />],
         ],

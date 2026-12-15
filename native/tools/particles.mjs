@@ -323,6 +323,12 @@ export async function particles(browser, faces, inventory) {
       } else if (joined[key][name]) {
         const g = joined[key][name];
         g.views.forEach(visit);
+        if (g.popover) {
+          g.popover.views.forEach(visit);
+          gaps.add(
+            "popover / keyboard focus, collision padding and transitions",
+          );
+        }
         if (g.pickers) {
           for (const picker of g.pickers.flat())
             for (const part of Object.values(picker).flat())

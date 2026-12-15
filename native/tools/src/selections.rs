@@ -606,6 +606,46 @@ impl Sheet {
                 n["slot"]
             );
         }
+        if let Some(photo) = n.get("photo") {
+            let slot = self.slot(&nodes, &[]);
+            write!(
+                self.jsx,
+                "<AvatarPhoto s={{p[{slot}][i]}} pixels={}/>",
+                photo["pixels"]
+            )
+            .unwrap();
+            return;
+        }
+        if n.get("popupChoice").is_some() || n["popupClose"] == true || n["popupPassive"] == true {
+            let hot: Vec<_> = nodes.iter().map(|v| &v["hover"]).collect();
+            let slot = self.slot(&nodes, &hot);
+            write!(self.jsx, "<DisplayButton s={{p[{slot}][i]}} ").unwrap();
+            if n["popupClose"] == true {
+                let disabled: Vec<_> = nodes.iter().map(|v| v["disabled"] == true).collect();
+                write!(
+                    self.jsx,
+                    "disabled={{{disabled:?}[i]}} onActivate={{close}}"
+                )
+                .unwrap();
+            } else if n.get("popupChoice").is_some() {
+                let next: Vec<_> = nodes
+                    .iter()
+                    .map(|v| v["popupChoice"].as_u64().unwrap())
+                    .collect();
+                write!(self.jsx, "onActivate={{()=>choose({next:?}[i])}}").unwrap();
+            }
+            self.jsx.push('>');
+            for j in 0..children {
+                self.node(
+                    nodes.iter().map(|v| &v["children"][j]).collect(),
+                    vec![],
+                    &[],
+                    false,
+                );
+            }
+            self.jsx.push_str("</DisplayButton>\n");
+            return;
+        }
         if n.get("submit").is_some() {
             let submit = &n["submit"];
             let hover: Vec<_> = nodes.iter().map(|v| &v["hover"]).collect();
@@ -846,6 +886,14 @@ impl Sheet {
             }
             views[0]["capWidth"] = g["cap"].clone();
             write!(self.jsx,"export function {label}({{order}}:{{order?:number}}){{const p=tables[React.useContext(Context).mode]();").unwrap();
+            if let Some(popover) = g.get("popover") {
+                writeln!(
+                    self.jsx,
+                    "const [choice,choose]=React.useState({});",
+                    popover["initial"]
+                )
+                .unwrap();
+            }
             let mut index = "0";
             if let Some(pickers) = g["pickers"].as_array() {
                 self.jsx.push_str("const i=0;");
@@ -892,6 +940,33 @@ impl Sheet {
             write!(self.jsx, "render={{focus=>{{const i={index}+focus;return ").unwrap();
             self.node(views.iter().collect(), vec![], &[], false);
             self.jsx.push_str(";}}");
+            if let Some(popover) = g.get("popover") {
+                let panels = popover["views"].as_array().unwrap();
+                let slot = self.slot(&panels.iter().collect::<Vec<_>>(), &[]);
+                write!(
+                    self.jsx,
+                    " popover={{{{gap:{},margin:{},panel:p[{slot}][choice],",
+                    popover["gap"], popover["margin"]
+                )
+                .unwrap();
+                if popover["shared"] == true {
+                    assert_eq!(panels.len(), 2);
+                    self.jsx
+                        .push_str("choose,render:()=>{const i=0;return choice===0?");
+                    self.node(vec![&panels[0]["children"][0]], vec![], &[], false);
+                    self.jsx.push(':');
+                    self.node(vec![&panels[1]["children"][0]], vec![], &[], false);
+                } else {
+                    self.jsx.push_str("render:(close)=>{const i=choice;return ");
+                    self.node(
+                        panels.iter().map(|p| &p["children"][0]).collect(),
+                        vec![],
+                        &[],
+                        false,
+                    );
+                }
+                self.jsx.push_str(";}}}");
+            }
             if let Some(menu) = g.get("menu") {
                 let panel = &menu["panel"];
                 let slot = self.slot(&[panel], &[]);
@@ -1224,7 +1299,7 @@ pub fn compile(particles: &Value) {
         serde_json::from_str(&fs::read_to_string("dist/flights.json").unwrap()).unwrap();
     let mut joined_common = None;
     let mut layouts = [None, None];
-    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Selection,Target,Indicator} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {TableViewport,TableBand,TableCheck,FlightGrid,SortHeading,PageStep} from '../TableParts';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
+    let mut joined_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Selection,Target,Indicator} from '../Selection';\nimport {Editor,FieldLabel} from '../Editor';\nimport {NativeSelect} from '../NativeSelect';\nimport {TableViewport,TableBand,TableCheck,FlightGrid,SortHeading,PageStep} from '../TableParts';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {DisplayButton} from '../Responsive';\nimport {Crumb,Joined,JoinedButton,JoinedLine,MenuRow,MenuIndicator,JoinedNumber} from '../Joined';\n");
     let quantities: Value =
         serde_json::from_str(&fs::read_to_string("dist/numbers.json").unwrap()).unwrap();
     let codes: Value = serde_json::from_str(&fs::read_to_string("dist/otp.json").unwrap()).unwrap();

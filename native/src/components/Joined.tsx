@@ -1,5 +1,6 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
+import { AnchoredSurface } from "./AnchoredSurface";
 import { FieldScope, useFieldFocus } from "./Editor";
 import { QuantityScope, QuantityInput, Spec, Timing } from "./Quantity";
 import { Rule, Decor, colors, label, Hot } from "./Selection";
@@ -26,6 +27,13 @@ type Props = {
   root: Rule;
   editors?: boolean;
   render: (i: number) => React.ReactNode;
+  popover?: {
+    choose?: (index: number) => void;
+    gap: number;
+    margin: number;
+    panel: Rule;
+    render: (close: () => void) => React.ReactNode;
+  };
   spec?: MenuSpec;
   submenus?: ChildPanel[];
   panel?: Rule;
@@ -90,6 +98,7 @@ const Group = React.createContext<{
   hovered: React.Binding<number>;
   hover: (index: number) => void;
   open: (a: Anchor) => void;
+  triggers?: Map<TextButton, number>;
   delay?: number;
 }>(undefined!);
 const Menu = React.createContext<{
@@ -106,6 +115,7 @@ export function Joined({
   editors,
   numbers,
   timing,
+  popover,
   spec,
   submenus,
   panel,
@@ -114,6 +124,36 @@ export function Joined({
 }: Props) {
   const [hovered, hover] = React.useBinding(-1);
   const [anchor, show] = React.useState<Anchor>();
+  const dismiss = React.useCallback(() => show(undefined), []);
+  const triggers = React.useMemo(
+    () => (popover?.choose ? new Map<TextButton, number>() : undefined),
+    [popover?.choose],
+  );
+  function open(a: Anchor) {
+    const index = triggers?.get(a.node);
+    if (index !== undefined) popover?.choose?.(index);
+    show(a);
+  }
+  // A shared handle switches payloads in one click, even while the backdrop
+  // owns input. Other controls behind it must never receive that click.
+  function outside(_: TextButton, event: InputObject) {
+    if (triggers)
+      for (const [button] of triggers) {
+        if (button === anchor?.node || !button.Interactable) continue;
+        const pos = button.AbsolutePosition;
+        const delta = new Vector2(event.Position.X, event.Position.Y).sub(pos);
+        if (
+          delta.X >= 0 &&
+          delta.Y >= 0 &&
+          delta.X < button.AbsoluteSize.X &&
+          delta.Y < button.AbsoluteSize.Y
+        ) {
+          open({ node: button });
+          return;
+        }
+      }
+    dismiss();
+  }
   const active = React.useContext(PageActive);
   React.useEffect(() => {
     if (!active) {
@@ -141,7 +181,7 @@ export function Joined({
         MaxSize={new Vector2(math.round(root.capWidth!), math.huge)}
       />
       <Group.Provider
-        value={{ hovered, hover, open: show, delay: spec?.hover }}
+        value={{ hovered, hover, open, triggers, delay: spec?.hover }}
       >
         {root.trail ? (
           <Trail layouts={root.trail}>{body}</Trail>
@@ -153,7 +193,27 @@ export function Joined({
           body
         )}
       </Group.Provider>
-      {anchor && active && (
+      {anchor && active && popover && (
+        <AnchoredSurface
+          name="CossOverlay"
+          anchor={anchor.node}
+          align={triggers ? "center" : "end"}
+          outside={triggers ? outside : undefined}
+          flipAlign={!triggers}
+          gap={popover.gap}
+          margin={popover.margin}
+          height={popover.panel.size.Y.Offset}
+          surface={popover.panel}
+          dismiss={dismiss}
+        >
+          {/* Shared payloads have different child structures. Remount only
+              the content when the anchor changes, retaining the portal. */}
+          <React.Fragment key={anchor.node.Name}>
+            {popover.render(dismiss)}
+          </React.Fragment>
+        </AnchoredSurface>
+      )}
+      {anchor && active && !popover && (
         <Popup
           spec={spec!}
           submenus={submenus}
@@ -201,7 +261,7 @@ export function JoinedButton({
   children,
 }: React.PropsWithChildren<Cell>) {
   const follow = React.useContext(LinkHandler);
-  const { hovered, hover, open, delay } = React.useContext(Group);
+  const { hovered, hover, open, delay, triggers } = React.useContext(Group);
   const active = React.useContext(PageActive);
   const timer = React.useRef<thread>();
   function cancel() {
@@ -211,12 +271,29 @@ export function JoinedButton({
     }
   }
   React.useEffect(() => cancel, [active]);
-  const trigger = name === "menu-trigger";
+  const ref = React.useCallback(
+    (button: TextButton | undefined) => {
+      if (!triggers) return;
+      if (button) triggers.set(button, index);
+      else
+        for (const [old, id] of triggers)
+          if (id === index) triggers.delete(old);
+    },
+    [index, triggers],
+  );
+  const trigger = name === "menu-trigger" || name === "popover-trigger";
   const context = name === "context-menu-trigger";
   const over = hovered.map((v) => v === index);
   return (
     <textbutton
-      key={trigger || context ? "Trigger" : "Button" + (index + 1)}
+      ref={triggers ? ref : undefined}
+      key={
+        triggers
+          ? "Trigger" + (index + 1)
+          : trigger || context
+            ? "Trigger"
+            : "Button" + (index + 1)
+      }
       {...colors(s, over)}
       {...label(s, over)}
       AutoButtonColor={false}

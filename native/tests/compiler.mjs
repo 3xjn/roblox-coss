@@ -1861,7 +1861,8 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
   const result = JSON.parse(readFileSync("dist/joined.json"));
   const source = readFileSync("src/components/generated/joined.tsx", "utf8");
   const ids = {
-    group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 17, 18, 19, 20, 22],
+    popover: [3, 4],
+    group: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 22],
     breadcrumb: [1, 2, 3, 4, 5, 6, 7],
     menu: [1, 2, 3, 4, 5, 6, 7, 8, 9],
     "context-menu": [1, 2, 3, 4, 5, 6, 7, 8],
@@ -1952,6 +1953,58 @@ test("Group and menu trees preserve joined edges, input focus and popup state", 
         ].includes(id)
       )
         assert.deepEqual(menu.spec.hrefs, ["/docs", "/particles"]);
+      const popover = mode[id].popover;
+      assert.equal(
+        !!popover,
+        buttons.some((n) => n.slot === "popover-trigger"),
+      );
+      if (popover) {
+        const booking = id === "p-popover-4";
+        assert.equal(popover.gap, 4);
+        assert.equal(popover.margin, 5);
+        assert.equal(popover.initial, booking ? 7 : 0);
+        if (id === "p-popover-3") {
+          assert.ok(popover.shared);
+          assert.equal(buttons.length, 2);
+          assert.equal(popover.views.length, 2);
+          assert.equal(Math.round(popover.views[0].bounds[2]), 307);
+          const profile = flat(popover.views[1]);
+          const avatar = profile.find((n) => n.photo);
+          assert.equal(avatar.text, "MA");
+          assert.equal(avatar.photo.size, 32);
+          assert.equal(
+            Buffer.from(avatar.photo.pixels, "base64").length,
+            32 * 32 * 4,
+          );
+          assert.ok(profile.find((n) => n.popupPassive).hover);
+          continue;
+        }
+        assert.equal(popover.views.length, booking ? 8 : 1);
+        for (const [mask, p] of popover.views.entries()) {
+          assert.equal(p.bounds[2], booking ? 336 : 256);
+          const all = flat(p);
+          if (!booking) {
+            assert.match(
+              all.find((n) => n.slot === "popover-description").text,
+              /\n/,
+            );
+            continue;
+          }
+          const choices = all.filter((n) => n.popupChoice !== undefined);
+          assert.deepEqual(
+            choices.map((n) => n.popupChoice),
+            [mask ^ 1, mask ^ 2, mask ^ 4],
+          );
+          const buttons = all.filter((n) => n.popupClose);
+          assert.deepEqual(
+            buttons.map((n) => n.disabled),
+            [!mask, !mask],
+          );
+          const checked = all.filter((n) => n.slot === "Check").length;
+          assert.equal(buttons[1].children.at(-1).text, String(checked));
+          assert.equal(checked, mask.toString(2).replaceAll("0", "").length);
+        }
+      }
       const trigger = buttons.find((n) => n.slot.endsWith("menu-trigger"));
       assert.equal(!!menu, !!trigger);
       if (!menu) continue;

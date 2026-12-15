@@ -8,7 +8,8 @@ const [mode, family, variant] = process.argv.slice(2);
 const samples = {
   switch: { time: 7, copy: 7 },
   dialog: { default: 1, terms: 5, bare: 6 },
-  popover: { feedback: 1, notifications: 2 },
+  group: { forks: 11 },
+  popover: { feedback: 1, notifications: 2, shared: 3, booking: 4 },
   drawer: {
     default: 1,
     plain: 2,
@@ -37,12 +38,15 @@ const id = "p-" + family + "-" + samples[family][variant];
 const out = "dist/modal/" + mode + "/" + family + "-" + variant;
 mkdirSync(out, { recursive: true });
 const schedule = family === "switch";
+const grouped = ["forks", "booking", "shared"].includes(variant);
 const input = readFileSync(
-  schedule
-    ? "tests/schedule-views.luau"
-    : variant === "terms" || variant === "menu"
-      ? "tests/panel-overlays.luau"
-      : "tests/" + family + "s.luau",
+  grouped
+    ? "tests/joined.luau"
+    : schedule
+      ? "tests/schedule-views.luau"
+      : variant === "terms" || variant === "menu"
+        ? "tests/panel-overlays.luau"
+        : "tests/" + family + "s.luau",
   "utf8",
 ).replace("local snapshot = nil", `local snapshot = "${mode}/${variant}"`);
 const output = execFileSync(
@@ -83,7 +87,7 @@ try {
     ),
   );
   await page.addScriptTag({ content: code });
-  if (family === "popover") {
+  if (family === "popover" || grouped) {
     const [x, y] = pair(info.trigger);
     await page.locator("main").evaluate(
       (node, [x, y]) => {
@@ -97,11 +101,13 @@ try {
       [x, y],
     );
   }
-  const slot = schedule
-    ? variant === "time"
-      ? "combobox"
-      : "popover"
-    : family;
+  const slot = grouped
+    ? "popover"
+    : schedule
+      ? variant === "time"
+        ? "combobox"
+        : "popover"
+      : family;
   const trigger = page.locator("[data-slot=" + slot + "-trigger]");
   if (family === "drawer" && variant.includes("-"))
     await page
@@ -111,7 +117,7 @@ try {
     await page
       .getByRole("button", { name: "Open " + variant, exact: true })
       .click();
-  else if (schedule) await trigger.first().click();
+  else if (schedule || variant === "shared") await trigger.first().click();
   else await trigger.click();
   const panel = page.locator("[data-slot=" + slot + "-popup]");
   const popup = schedule && variant === "time" ? panel.locator("..") : panel;

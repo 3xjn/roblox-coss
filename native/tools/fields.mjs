@@ -1,3 +1,4 @@
+import { formStates } from "./form-states.mjs";
 import { captureCopy } from "./copy.mjs";
 import { readTip } from "./tips.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -125,7 +126,7 @@ export async function captureFields(
     `
  import {flushSync} from 'react-dom';
  const root=createRoot(document.querySelector("main"));
- window.show=id=>{const Item=items[id];flushSync(()=>root.render(<Item key={id}/>))};
+ window.show=(id,key=id)=>{const Item=items[id];flushSync(()=>root.render(<Item key={key}/>))};
  `,
   );
   const result = {};
@@ -161,7 +162,7 @@ export async function captureFields(
           }, id);
           await settle(page);
           const count = await inputs.count();
-          if (count !== (plan === "fieldset" ? 2 : 1))
+          if (count !== (plan === "fieldset" || plan === "profileForm" ? 2 : 1))
             throw Error("Editor count " + count);
           const box = inputs.first(),
             buttons = main.locator("button");
@@ -227,7 +228,12 @@ export async function captureFields(
             if (group.remaining) lengths.reverse();
             if (lengths[0] !== 0) throw Error("Missing initial counter state");
           }
-          if (id.startsWith("p-group-"))
+          const form =
+            plan === "emailForm" || plan === "profileForm"
+              ? await formStates(page, id, group, inputs, buttons)
+              : undefined;
+          if (form) lengths = form.variants;
+          if (form || id.startsWith("p-group-"))
             group.maxWidth = (await read(512)).bounds[2];
           const large = group.maxWidth ?? 512,
             small = plan === "composer" ? 320 : group.maxWidth ? 180 : 256;
@@ -254,6 +260,7 @@ export async function captureFields(
             lengths = [0, 1, 2, 3];
           }
           for (const length of lengths) {
+            if (form) await form.show(length);
             if (plan === "password") {
               const type = length ? "text" : "password";
               if ((await box.getAttribute("type")) !== type)
@@ -412,7 +419,10 @@ export async function captureFields(
                     );
                   }
                   n.text = "";
-                  if (["search", "email", "counter", "clear"].includes(plan))
+                  if (
+                    form ||
+                    ["search", "email", "counter", "clear"].includes(plan)
+                  )
                     s.editor.value = initial;
                 }
                 if (
@@ -458,6 +468,7 @@ export async function captureFields(
                 if (plan === "composer" && !n.disabled)
                   n.fieldAction =
                     n.slot === "composer-submit" ? "send" : "attach";
+                if (form && !n.disabled) n.fieldAction = "submit";
                 if (plan === "password") n.fieldAction = "reveal";
                 if (plan === "copy") n.fieldAction = "copy";
                 if (plan === "format" && n.slot === "toggle")
@@ -491,6 +502,7 @@ export async function captureFields(
               }
               group.views.push(view);
             }
+            if (form) await form.done(length);
             if (plan === "search" && length) {
               await page.evaluate(() => window.finish());
               await main

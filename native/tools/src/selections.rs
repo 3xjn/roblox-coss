@@ -1298,6 +1298,7 @@ pub fn compile(particles: &Value) {
                         "p-input-group" => "InputGroup",
                         "p-group" => "Group",
                         "p-field" => "Field",
+                        "p-form" => "Form",
                         "p-fieldset" => "Fieldset",
                         _ => panic!("unknown family {family}"),
                     }
@@ -1325,6 +1326,27 @@ pub fn compile(particles: &Value) {
                             write!(props, " {attr}={}", text_literal(value)).unwrap();
                         }
                     }
+                }
+                if let Some(form) = group.get("form") {
+                    let states = group["count"].as_u64().unwrap() as usize + 1;
+                    let heights = group["views"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .step_by(states)
+                        .map(|view| {
+                            let slot = sheet.slot(&[view], &[]);
+                            format!("p[{slot}][0].size.Y.Offset")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    write!(
+                        props,
+                        " form={{{{delay:{},parts:{},heights:[{heights}]}}}}",
+                        form["delay"],
+                        text_literal(&form["parts"])
+                    )
+                    .unwrap();
                 }
                 if group["plan"] == "email" {
                     let error = sheet.slot(&[&group["views"][2]], &[]);

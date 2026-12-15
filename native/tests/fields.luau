@@ -30,7 +30,7 @@ local popovers = {
 	["p-input-group-7"] = "Min. 8 characters",
 	["p-input-group-12"] = "We'll use this to send you notifications",
 }
-assert(#examples == 68)
+assert(#examples == 71)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}
@@ -123,7 +123,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 						.. tostring(host:FindFirstChild("Button", true))
 				)
 			end
-			click(if id == "p-fieldset-1" then editor else host:FindFirstChild("Focus", true) or editor)
+			click(if id == "p-fieldset-1" or id == "p-form-2" then editor else host:FindFirstChild("Focus", true) or editor)
 			assert(editor:IsFocused() ~= disabled, "focus " .. id)
 			if not disabled then
 				focused += 1
@@ -139,7 +139,7 @@ for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 						id .. " " .. counter.Text
 					)
 				end
-				if id == "p-input-group-7" then
+				if id == "p-input-group-7" or id == "p-field-2" then
 					editor.Text = utf8.char(97, 0xe9, 0x1f642)
 					task.wait(0.1)
 					assert(

@@ -1,6 +1,6 @@
 import { CopyLink, selectValue } from "./Clipboard";
 import React from "@rbxts/react";
-import { HintGroup, Region, Rule, label } from "./Selection";
+import { FormResult, HintGroup, Region, Rule, label } from "./Selection";
 import { DisplayButton } from "./Responsive";
 
 type Plan =
@@ -14,6 +14,8 @@ type Plan =
   | "composer"
   | "copy"
   | "email"
+  | "emailForm"
+  | "profileForm"
   | "format";
 interface ControlledField {
   text: string;
@@ -76,7 +78,9 @@ export function FieldScope({
   prefix,
   attachment,
   controlled,
+  form,
 }: {
+  form?: { delay: number; parts: string[]; heights: number[] };
   controlled?: ControlledField;
   width?: UDim;
   order?: number;
@@ -149,12 +153,61 @@ export function FieldScope({
   function attach() {
     update(attachment!);
   }
+  const report = React.useContext(FormResult);
+  function submitForm() {
+    if (!form || timer.current) return;
+    const first = boxes.get(0)!;
+    const profile = plan === "profileForm";
+    // Base UI retains server errors until the corresponding field changes.
+    if (profile && variant !== 0) {
+      boxes.get(variant % 2 === 1 ? 0 : 1)?.CaptureFocus();
+      return;
+    }
+    const [trimmed] = first.Text.gsub("^%s*(.-)%s*$", "%1");
+    const name = profile ? first.Text : trimmed;
+    if (!profile && (name === "" || !validEmail(name))) {
+      setVariant(1);
+      first.CaptureFocus();
+      return;
+    }
+    const age = profile ? boxes.get(1)!.Text : "";
+    let errors = 0;
+    if (profile) {
+      if (name === "") errors += 1;
+      const n = age.find("%S")[0] === undefined ? 0 : tonumber(age);
+      if (n === undefined || n !== n || math.abs(n) === math.huge) errors += 4;
+      else if (n <= 0) errors += 2;
+    }
+    setVariant(form.heights.size() - 1);
+    timer.current = task.delay(form.delay, () => {
+      timer.current = undefined;
+      setVariant(errors);
+      if (errors > 0) boxes.get(errors % 2 === 1 ? 0 : 1)?.CaptureFocus();
+      else
+        report(
+          form.parts[0] +
+            name +
+            form.parts[1] +
+            (profile ? age + form.parts[2] : ""),
+        );
+    });
+  }
   function submit(text: string) {
+    if (form) submitForm();
     if (plan === "composer") send();
     if (plan === "email") setVariant(validEmail(text) ? 0 : 1);
   }
   const [bits, setBits] = React.useState(0);
   function change(box: TextBox) {
+    if (form && !timer.current && variant !== 0) {
+      if (plan === "profileForm") {
+        const nameError = variant % 2;
+        setVariant(box === boxes.get(0) ? variant - nameError : nameError);
+      } else {
+        const [value] = box.Text.gsub("^%s*(.-)%s*$", "%1");
+        if (value !== "" && validEmail(value)) setVariant(0);
+      }
+    }
     if (tests) {
       let length = 0;
       // JavaScript string length counts UTF-16 code units.
@@ -247,11 +300,13 @@ export function FieldScope({
           width ?? new UDim(1, 0),
           new UDim(
             0,
-            variant === 2 && expandedHeight !== undefined
-              ? expandedHeight
-              : variant === 1
-                ? (invalidHeight ?? height)
-                : height,
+            form
+              ? form.heights[variant]
+              : variant === 2 && expandedHeight !== undefined
+                ? expandedHeight
+                : variant === 1
+                  ? (invalidHeight ?? height)
+                  : height,
           ),
         )
       }
@@ -314,6 +369,7 @@ export function FieldAction({
   s: Rule;
   action:
     | "send"
+    | "submit"
     | "attach"
     | "copy"
     | "button"
@@ -336,19 +392,21 @@ export function FieldAction({
       s={s}
       disabled={action === "disabled"}
       onActivate={
-        action === "send"
-          ? owner.send
-          : action === "attach"
-            ? owner.attach
-            : action === "copy"
-              ? owner.copy
-              : action === "clear"
-                ? clear
-                : action === "reveal" ||
-                    action === "toggle0" ||
-                    action === "toggle1"
-                  ? () => owner.toggle(action === "toggle1" ? 2 : 1)
-                  : undefined
+        action === "submit"
+          ? () => owner.submit("")
+          : action === "send"
+            ? owner.send
+            : action === "attach"
+              ? owner.attach
+              : action === "copy"
+                ? owner.copy
+                : action === "clear"
+                  ? clear
+                  : action === "reveal" ||
+                      action === "toggle0" ||
+                      action === "toggle1"
+                    ? () => owner.toggle(action === "toggle1" ? 2 : 1)
+                    : undefined
       }
     >
       {children}

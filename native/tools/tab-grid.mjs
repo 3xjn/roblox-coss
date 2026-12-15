@@ -170,7 +170,7 @@ const names = Object.keys(
                   "card-panels": /^p-card-(9|10|11)$/,
                   "field-controls": /^p-field-(7|8|9|1[1-7])$/,
                   composers: /^p-composer-/,
-                  fields: /^p-field(set)?-/,
+                  fields: /^p-(field(set)?|form)-/,
                   otp: /^p-otp-field-/,
                   flights: /^p-table-4$/,
                   "flight-card": /^p-table-8$/,

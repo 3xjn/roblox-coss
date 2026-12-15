@@ -2341,30 +2341,90 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 68);
+  assert.equal(names.length, 71);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
     assert.deepEqual(Object.keys(mode), names);
     assert.ok(mode["p-input-group-26"].strength);
+    const flat = (n) => [n, ...n.children.flatMap(flat)];
+    for (const view of mode["p-field-2"].views) {
+      assert.ok(flat(view).find((n) => n.style.editor).style.editor.masked);
+      assert.ok(flat(view).some((n) => n.text === "*"));
+    }
+    for (const id of ["p-form-1", "p-form-2"]) {
+      const { views, count, form, maxWidth } = mode[id];
+      const email = count === 1;
+      assert.equal(maxWidth, 256);
+      assert.equal(form.delay, 0.8);
+      assert.deepEqual(
+        form.parts,
+        email ? ["Email: ", ""] : ["Name: ", "\nAge: ", ""],
+      );
+      const errors = (i) =>
+        flat(views[i * (count + 1)])
+          .filter((n) => n.slot === "field-error")
+          .map((n) => n.text);
+      assert.deepEqual(errors(0), []);
+      assert.deepEqual(errors(1), [
+        email ? "Please enter a valid email." : "Please enter a name.",
+      ]);
+      if (!email) {
+        assert.deepEqual(errors(3), [
+          "Please enter a name.",
+          "Number must be positive.",
+        ]);
+        assert.deepEqual(errors(4), ["Please enter a number."]);
+        assert.deepEqual(errors(5), [
+          "Please enter a name.",
+          "Please enter a number.",
+        ]);
+      }
+      for (const [i, view] of views.entries()) {
+        const nodes = flat(view),
+          busy = i >= views.length - count - 1;
+        assert.equal(
+          nodes.find((n) => n.tag === "button").fieldAction,
+          busy ? "disabled" : "submit",
+        );
+        assert.equal(
+          nodes.some((n) => n.period === 1 && n.runs.length > 0),
+          busy,
+        );
+        assert.ok(
+          nodes
+            .filter((n) => n.style.editor)
+            .every((n) => n.style.editor.value === ""),
+        );
+      }
+    }
     for (const { views, plan, count, limit, strength } of Object.values(mode)) {
       const flatten = (n) => [n, ...n.children.flatMap(flatten)];
       const inputs = flatten(views[0]).filter((n) => n.style.editor);
       assert.equal(inputs.length, count);
-      assert.equal(count, plan === "fieldset" ? 2 : 1);
+      assert.equal(
+        count,
+        plan === "fieldset" || plan === "profileForm" ? 2 : 1,
+      );
       assert.equal(
         views.length,
-        plan === "counter"
-          ? limit === 280
-            ? 6
-            : 4
-          : plan === "composer"
-            ? 6
-            : plan === "format"
-              ? 8
-              : ["clear", "email", "search", "copy", "password"].includes(plan)
-                ? 4
-                : count + 1,
+        plan === "emailForm"
+          ? 6
+          : plan === "profileForm"
+            ? 21
+            : plan === "counter"
+              ? limit === 280
+                ? 6
+                : 4
+              : plan === "composer"
+                ? 6
+                : plan === "format"
+                  ? 8
+                  : ["clear", "email", "search", "copy", "password"].includes(
+                        plan,
+                      )
+                    ? 4
+                    : count + 1,
       );
       for (const view of views) {
         const nodes = flatten(view);

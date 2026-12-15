@@ -214,7 +214,16 @@ pointer travel into the popup and viewport collision padding remain open.
 Studio virtual input reserves Escape, so verify that key manually.
 
 The Fields section under Examples uses browser measurements at rest and on
-focus. It includes 61 Input, Textarea, Field, Fieldset and Input Group examples.
+focus. The field compiler covers 71 examples across Fields and related groups.
+Field 2 uses the same visual password mask as the input groups.
+Forms 1 and 2 capture the upstream idle, validation and loading layouts.
+The compiler submits the browser examples to extract their delay and result
+templates. Native handlers check the email immediately and validate name
+and age after the simulated request. The host receives successful messages
+through FormResult. JavaScript numeric coercion and Roblox's tonumber can
+differ for unusual input.
+Run `stud exec -p dist/native.rbxlx --play --timeout 180s tests/forms.luau`
+to check focus, field errors, loading, correction and submission.
 Input 8 and Input Groups 7 and 12 compile informational popovers. Hover to
 preview, click to pin and click outside to dismiss. Compare their placement
 with `node tools/tip-compare.mjs darkwide 8` (cases 8, 9 and 10).

@@ -470,7 +470,7 @@ needs review.
 
 ## Drawers
 
-Overlays includes Drawer particles 1 through 6, 9 through 11, and 15. Default has a drag handle,
+Overlays includes Drawer particles 1 through 12 and 15. Default has a drag handle,
 Plain omits it, Right includes a close icon, Inset and Straight each have
 four edge triggers, and Scroll contains the upstream 48 rows. The Snap points
 example uses the initial visible height measured at two viewport sizes and
@@ -481,6 +481,16 @@ and native bindings to fade only the edges with remaining scroll distance.
 Movement uses a native binding and follows the size of the popup
 during resizing. The legacy custom `label` / `title` API still uses the
 generic overlay.
+
+Nested drawers (7 and 8) and the nested dialog (3) retain the parent while
+a child is open. Chromium supplies the parent scale, exposed edge and color.
+Back, Cancel and backdrop clicks close only the front layer. The nested
+profile editor has no enclosing form, so Save leaves the editor open.
+The responsive profile (Drawer 12) uses the upstream 800 px media query to
+choose between the two captured trees. Run
+`stud exec -p dist/native.rbxlx --play --timeout 180s tests/nested-overlays.luau`.
+Compare the front panel with `node tools/modal-compare.mjs darkwide drawer nested`,
+`drawer nestedInset`, `dialog nested` or `drawer responsive`.
 
 Chat (Drawer 15) and Composer (Composer 3) share a scrollable history with
 32 blocks and a pinned editor. Type `@` for people or `/` for actions.

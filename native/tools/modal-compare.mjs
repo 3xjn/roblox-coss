@@ -7,7 +7,7 @@ import { browserBundle, documentHTML, fonts } from "./browser.mjs";
 const [mode, family, variant] = process.argv.slice(2);
 const samples = {
   switch: { time: 7, copy: 7 },
-  dialog: { default: 1, terms: 5, bare: 6 },
+  dialog: { default: 1, nested: 3, terms: 5, bare: 6 },
   group: { forks: 11 },
   popover: { feedback: 1, notifications: 2, shared: 3, booking: 4 },
   drawer: {
@@ -15,6 +15,9 @@ const samples = {
     plain: 2,
     right: 3,
     scroll: 6,
+    nested: 7,
+    nestedInset: 8,
+    responsive: 12,
     snap: 9,
     menu: 11,
     chat: 15,
@@ -46,18 +49,24 @@ const out = "dist/modal/" + mode + "/" + family + "-" + variant;
 mkdirSync(out, { recursive: true });
 const schedule = family === "switch";
 const grouped = ["forks", "booking", "shared"].includes(variant);
+const layered = ["nested", "nestedInset", "responsive"].includes(variant);
 const input = readFileSync(
-  chat
-    ? "tests/chat-drawers.luau"
-    : grouped
-      ? "tests/joined.luau"
-      : schedule
-        ? "tests/schedule-views.luau"
-        : variant === "terms" || variant === "menu"
-          ? "tests/panel-overlays.luau"
-          : "tests/" + family + "s.luau",
+  layered
+    ? "tests/nested-overlays.luau"
+    : chat
+      ? "tests/chat-drawers.luau"
+      : grouped
+        ? "tests/joined.luau"
+        : schedule
+          ? "tests/schedule-views.luau"
+          : variant === "terms" || variant === "menu"
+            ? "tests/panel-overlays.luau"
+            : "tests/" + family + "s.luau",
   "utf8",
-).replace("local snapshot = nil", `local snapshot = "${mode}/${variant}"`);
+).replace(
+  "local snapshot = nil",
+  `local snapshot = "${mode}/${layered ? id : variant}"`,
+);
 const output = execFileSync(
   "stud",
   [
@@ -110,13 +119,16 @@ try {
       [x, y],
     );
   }
-  const slot = grouped
-    ? "popover"
-    : schedule
-      ? variant === "time"
-        ? "combobox"
-        : "popover"
-      : family;
+  const slot =
+    variant === "responsive" && width >= 800
+      ? "dialog"
+      : grouped
+        ? "popover"
+        : schedule
+          ? variant === "time"
+            ? "combobox"
+            : "popover"
+          : family;
   const trigger = page.locator("[data-slot=" + slot + "-trigger]");
   if (family === "drawer" && variant.includes("-"))
     await page
@@ -129,7 +141,18 @@ try {
   else if (schedule || variant === "shared") await trigger.first().click();
   else await trigger.click();
   const panel = page.locator("[data-slot=" + slot + "-popup]");
-  const popup = schedule && variant === "time" ? panel.locator("..") : panel;
+  if (layered && variant !== "responsive") {
+    const depth = id === "p-drawer-7" ? 3 : 2;
+    for (let i = 1; i < depth; i++) {
+      await panel
+        .nth(i - 1)
+        .locator("[data-slot=" + slot + "-trigger]")
+        .click();
+      await panel.nth(i).waitFor();
+    }
+  }
+  const popup =
+    schedule && variant === "time" ? panel.locator("..") : panel.last();
   await popup.waitFor();
   await page.mouse.move(width - 1, 1);
   await page.evaluate(() => document.fonts.ready);

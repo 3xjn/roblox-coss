@@ -1,3 +1,4 @@
+import { normalizeResponsiveForm } from "./responsive-form.mjs";
 import { suggestions } from "./composer.mjs";
 import { boxes } from "./fields.mjs";
 import { mkdirSync } from "node:fs";
@@ -20,7 +21,9 @@ const drivers = {
     root: "[data-slot=drawer-popup]",
     open: "click",
     examples: [
-      ...[1, 2, 3, 4, 5, 6, 9, 10, 11, 15].map((i) => "p-drawer-" + i),
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15].map(
+        (i) => "p-drawer-" + i,
+      ),
       "p-composer-3",
     ],
   },
@@ -33,7 +36,7 @@ const drivers = {
     trigger: "[data-slot=dialog-trigger]",
     open: "click",
     root: "[data-slot=dialog-popup]",
-    examples: ["p-dialog-1", "p-dialog-5", "p-dialog-6"],
+    examples: ["p-dialog-1", "p-dialog-3", "p-dialog-5", "p-dialog-6"],
   },
   "preview-card": {
     trigger: "main button",
@@ -117,6 +120,7 @@ async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
     views.push(view);
   }
   await page.evaluate(() => document.activeElement.blur());
+  normalizeResponsiveForm(form, views);
   const [scroll, footer] = form.children;
   if (
     scroll.children[0].children[0].style.height !== views[0].style.height ||
@@ -130,6 +134,11 @@ async function captureDialogForm(page, popup, tree, buttons, actions, capture) {
       surface.bounds[0] + surface.bounds[2] - close.bounds[0] - close.bounds[2],
       close.bounds[1] - surface.bounds[1],
     ];
+  }
+  if (form.embeddedPanel) {
+    for (const action of actions)
+      if (action.slot === "button") action.passive = true;
+    return;
   }
   if (actions.length !== (close ? 3 : 2))
     throw Error("Unexpected form actions");
@@ -408,19 +417,23 @@ export async function captureParticles(browser, faces, inventory) {
   for (const [size, width] of [
     ["wide", 1024],
     ["compact", 390],
+    ["tablet", 700],
   ])
     for (const mode of ["dark", "light"]) {
       const key = mode + size;
       result[key] = {};
       for (const name of [...examples, "literals"]) {
+        if (size === "tablet" && name !== "p-drawer-12") continue;
         const driver =
-          drivers[
-            Object.keys(drivers).find(
-              (d) =>
-                drivers[d].examples?.includes(name) ??
-                name.startsWith("p-" + d + "-"),
-            )
-          ];
+          name === "p-drawer-12" && size === "wide"
+            ? drivers.dialog
+            : drivers[
+                Object.keys(drivers).find(
+                  (d) =>
+                    drivers[d].examples?.includes(name) ??
+                    name.startsWith("p-" + d + "-"),
+                )
+              ];
         const page = await browser.newPage({
           viewport: { width, height: 800 },
         });
@@ -454,6 +467,7 @@ export async function captureParticles(browser, faces, inventory) {
           };
           const entries = await triggers.all();
           const grouped = entries.length > 1;
+          const levels = [];
           if (grouped)
             result[key][name] = {
               group: await capture(page.locator("main > *")),
@@ -464,14 +478,18 @@ export async function captureParticles(browser, faces, inventory) {
             await trigger.hover();
             button.hot = (await capture(trigger)).style;
             if (driver.open === "click") await trigger.click();
-            await page.locator(driver.root).waitFor();
+            await page
+              .locator(driver.root)
+              .nth(grouped ? 0 : index)
+              .waitFor();
             if (driver.open === "click") await page.mouse.move(width - 1, 1);
             await page.evaluate(async () => {
               await document.fonts.ready;
               await new Promise(requestAnimationFrame);
               await new Promise(requestAnimationFrame);
             });
-            const popup = page.locator(driver.root);
+            const popup = page.locator(driver.root).last();
+            await popup.waitFor();
             if (driver === drivers.popover) {
               geometry(button, button, button.bounds, button.bounds);
               result[key][name] = await capturePopover(
@@ -494,9 +512,9 @@ export async function captureParticles(browser, faces, inventory) {
               });
               continue;
             }
-            const viewport = page.locator(
-              driver.root.replace("-popup]", "-viewport]"),
-            );
+            const viewport = page
+              .locator(driver.root.replace("-popup]", "-viewport]"))
+              .last();
             const backdrop = page.locator("[data-slot$=-backdrop]");
             const snap =
               driver === drivers.drawer
@@ -530,7 +548,29 @@ export async function captureParticles(browser, faces, inventory) {
                 "Unexpected viewport: " +
                   JSON.stringify(tree.children.map((n) => n.slot)),
               );
+            const surface = tree.children[0];
+            // Reuse the form layout compiler for standalone field grids. These
+            // panels have no HTML form, so Save has no submit behavior.
+            const scrollIndex = surface.children.findIndex(
+              (n) =>
+                n.children[0]?.children[0]?.children[0]?.style.display ===
+                "grid",
+            );
+            if (scrollIndex >= 0) {
+              const pair = surface.children.splice(scrollIndex, 2);
+              if (!pair[1].slot.endsWith("-footer"))
+                throw Error("Missing grid footer");
+              surface.children.splice(scrollIndex, 0, {
+                tag: "form",
+                slot: "form",
+                style: { display: "contents" },
+                embeddedPanel: true,
+                children: pair,
+                unsupported: [],
+              });
+            }
             const scrollDialog =
+              scrollIndex < 0 &&
               !docked &&
               (await popup.locator("[data-slot=dialog-panel]").count()) &&
               !(await popup.locator("form").count());
@@ -669,7 +709,11 @@ export async function captureParticles(browser, faces, inventory) {
                 surface.style.fillHeight = true;
               }
               for (const action of actions) {
-                if (action.slot === "drawer-close") continue;
+                if (
+                  action.slot === "drawer-close" ||
+                  action.slot === "drawer-trigger"
+                )
+                  continue;
                 if (action.children[0]?.tag !== "svg")
                   throw Error("Unsupported Drawer action");
                 await attachIcons(popup, surface);
@@ -712,7 +756,7 @@ export async function captureParticles(browser, faces, inventory) {
               path:
                 "dist/particles/" +
                 name +
-                (grouped ? "-" + index : "") +
+                (grouped || index ? "-" + index : "") +
                 "-" +
                 key +
                 ".png",
@@ -724,17 +768,90 @@ export async function captureParticles(browser, faces, inventory) {
             };
             if (composer)
               await captureDrawerComposer(page, name, popup, tree, composer);
-            if (hasForm) await checkDialogSubmit(popup, buttons, actions, page);
+            const form = surface.children.find((n) => n.tag === "form");
+            if (hasForm && !form.embeddedPanel)
+              await checkDialogSubmit(popup, buttons, actions, page);
+            if (
+              form?.embeddedPanel &&
+              !(await popup.locator("input").count())
+            ) {
+              // Read-only grids expose labels as plain text.
+              form.initialFocus = -1;
+            }
+            if (!grouped) {
+              for (const [i, parent] of levels.entries()) {
+                const target = page.locator(driver.root).nth(i);
+                const painted = await capture(target);
+                const [scale, dx, dy] = await target.evaluate((el) => {
+                  const front = [
+                    ...document.querySelectorAll("[data-slot$=-popup]"),
+                  ]
+                    .at(-1)
+                    .getBoundingClientRect();
+                  const bounds = el.getBoundingClientRect(),
+                    s = getComputedStyle(el);
+                  const side =
+                    el.dataset.slot === "drawer-popup" &&
+                    el.dataset.position === "right";
+                  const matrix =
+                    s.transform === "none"
+                      ? new DOMMatrix()
+                      : new DOMMatrix(s.transform);
+                  const horizontal =
+                    side || Math.abs(matrix.m41) > Math.abs(matrix.m42);
+                  return [
+                    parseFloat(s.scale) || matrix.a,
+                    horizontal ? Math.round(bounds.left - front.left) : 0,
+                    !horizontal && el.dataset.slot === "drawer-popup"
+                      ? Math.round(bounds.top - front.top)
+                      : 0,
+                  ];
+                });
+                const style = parent.viewport.children[0].style;
+                (style.stack ??= []).push([
+                  scale,
+                  dx,
+                  dy,
+                  ...painted.style.bg.slice(0, 3),
+                ]);
+              }
+              levels.push(branch);
+              const next = actions.find((n) => n.slot.endsWith("-trigger"));
+              if (next) {
+                if (entries.length > 3) throw Error("Unexpected overlay depth");
+                next.nextLevel = index + 1;
+                entries.push(popup.locator(driver.trigger));
+              }
+            }
             if (grouped) {
               result[key][name].branches.push(branch);
               await page.keyboard.press("Escape");
               await popup.waitFor({ state: "detached" });
-            } else result[key][name] = branch;
+            } else
+              result[key][name] =
+                levels.length === 1
+                  ? branch
+                  : { nested: true, branches: levels };
           }
         } finally {
           await page.close();
         }
       }
     }
+  for (const theme of ["light", "dark"]) {
+    const wide = result[theme + "wide"],
+      compact = result[theme + "compact"];
+    const id = "p-drawer-12";
+    if (wide[id]) {
+      const dialog = wide[id];
+      // At 640–799 px the drawer is still active with sm styling.
+      wide[id] = {
+        responsive: true,
+        branches: [dialog, result[theme + "tablet"][id]],
+      };
+      compact[id] = { responsive: true, branches: [dialog, compact[id]] };
+    }
+    delete result[theme + "tablet"];
+  }
   return result;
 }

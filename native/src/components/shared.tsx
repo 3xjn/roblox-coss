@@ -2,6 +2,7 @@ import React from "@rbxts/react";
 import { themes } from "./styles";
 
 // Hosts can suspend animation loops and keyboard shortcuts on retained, hidden pages.
+export const MobileOverlay = React.createContext(false);
 export const BelowMd = React.createContext(false);
 export const PageActive = React.createContext(true);
 // A portal child can consume the modal's back action before the parent closes.
@@ -61,7 +62,7 @@ export function Provider({
   const camera = game.GetService("Workspace").CurrentCamera!;
   function breakpoint() {
     const width = viewport ?? camera.ViewportSize.X;
-    return width < 640 ? 0 : width < 768 ? 1 : 2;
+    return width < 640 ? 0 : width < 768 ? 1 : width < 800 ? 2 : 3;
   }
   const [size, setSize] = React.useState(breakpoint);
   const compact = size === 0;
@@ -84,7 +85,9 @@ export function Provider({
       : themes.lightwide;
   return (
     <BelowMd.Provider value={size < 2}>
-      <Context.Provider value={theme}>{children}</Context.Provider>
+      <MobileOverlay.Provider value={size < 3}>
+        <Context.Provider value={theme}>{children}</Context.Provider>
+      </MobileOverlay.Provider>
     </BelowMd.Provider>
   );
 }

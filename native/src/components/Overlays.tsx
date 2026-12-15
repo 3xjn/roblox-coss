@@ -23,6 +23,10 @@ import {
   PDrawer4,
   PDrawer5,
   PDrawer6,
+  PDrawer7,
+  PDrawer8,
+  PDrawer12,
+  PDialog3,
   PDrawer9,
   PDrawer10,
   PDrawer11,
@@ -312,9 +316,10 @@ function Modal({ kind, options }: { kind: Kind; options: DialogProps }) {
   );
 }
 export function Dialog(
-  props: DialogProps | { variant?: "default" | "bare" | "terms" },
+  props: DialogProps | { variant?: "default" | "bare" | "terms" | "nested" },
 ) {
   if ("label" in props) return <Modal kind="dialog" options={props} />;
+  if (props.variant === "nested") return <PDialog3 />;
   if (props.variant === "terms") return <PDialog5 />;
   return props.variant === "bare" ? <PDialog6 /> : <PDialog1 />;
 }
@@ -331,6 +336,9 @@ const drawers = {
   inset: PDrawer4,
   straight: PDrawer5,
   scroll: PDrawer6,
+  nested: PDrawer7,
+  nestedInset: PDrawer8,
+  responsive: PDrawer12,
   snap: PDrawer9,
   profile: PDrawer10,
   menu: PDrawer11,

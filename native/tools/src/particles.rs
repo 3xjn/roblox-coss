@@ -9,6 +9,7 @@ struct Template<'a> {
     id: usize,
     jsx: String,
     breaks: Vec<String>,
+    child: String,
 }
 impl Template<'_> {
     fn emit_style(&mut self, src: &Value, order: usize, stretch: bool) -> usize {
@@ -124,6 +125,11 @@ impl Template<'_> {
         } else {
             self.styles.push_str("floating:undefined,");
         }
+        if let Some(stack) = s.get("stack") {
+            write!(self.styles, "stack:{stack} as number[][],").unwrap();
+        } else {
+            self.styles.push_str("stack:undefined,");
+        }
         let enter = &s["enter"];
         writeln!(self.styles,"order:{order},stretch:{stretch},maxWidth:{},bottomRadius:new UDim(0,{}),anchor:{},startScale:{},startY:{} }},",
  s["maxWidth"],
@@ -231,6 +237,10 @@ impl Template<'_> {
                 )
                 .unwrap();
             }
+            "button" if n["nextLevel"].is_number() => {
+                let hot = self.emit_style(&n["hot"], order, stretch);
+                writeln!(self.jsx, "<{} base={{{id}}} hot={{{hot}}}/>", self.child).unwrap();
+            }
             "button" | "a" => {
                 assert!(
                     (slot.ends_with("-close") || n["submit"] == true || n["passive"] == true)
@@ -279,7 +289,7 @@ pub(super) fn form_panel<'a>(
 
 pub fn compile(examples: &Value, styles: &mut String) -> String {
     styles.push_str("particles:[\n");
-    let mut t=Template{styles,id:0,breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ComposerDraft} from '../ComposerMenu';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph,Block} from '../Compiled';\n")};
+    let mut t=Template{styles,id:0,child:String::new(),breaks:vec![],jsx:String::from("import React from '@rbxts/react';\nimport {Context,MobileOverlay} from '../shared';\nimport {ComposerDraft} from '../ComposerMenu';\nimport {Modal,Action,Label,Panel,Options,Graphic,Preview,Control,Inline,TriggerList,ScrollPanel,Paragraph,Block} from '../Compiled';\n")};
     let mut rows = String::new();
     for (name, example) in examples.as_object().expect("missing reference theme") {
         if let Some(node) = example.get("control") {
@@ -314,13 +324,22 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             }
             t.jsx.push_str("</TriggerList>;}\n");
         }
+        let nested = example["nested"] == true;
+        if nested || example["responsive"] == true {
+            branches = example["branches"].as_array().unwrap().iter().collect();
+            if !nested {
+                assert_eq!(branches.len(), 2);
+                writeln!(t.jsx,"export function {component}(){{return React.useContext(MobileOverlay)?<{component}Branch1/>:<{component}Branch0/>;}}").unwrap();
+            }
+        }
         for (index, example) in branches.iter().enumerate() {
+            t.child = format!("{component}Branch{}", index + 1);
             let trigger = &example["trigger"];
             let viewport = &example["viewport"];
             let popup = &viewport["children"][0];
             let base = t.emit_style(&trigger["style"], index, false);
             let hot = t.emit_style(&trigger["hot"], 0, false);
-            let function = if branches.len() > 1 {
+            let function = if branches.len() > 1 && !(nested && index == 0) {
                 format!("{component}Branch{index}")
             } else {
                 component.clone()
@@ -338,6 +357,9 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
             let grid = t.emit_style(&viewport["style"], 0, false);
             let surface = t.emit_style(&popup["style"], 0, false);
             let mut extras = String::new();
+            if popup["style"].get("stack").is_some() {
+                write!(extras, " stack={{p[{surface}].stack}}").unwrap();
+            }
             let panel = form_panel(name, index, example);
             let embedded = popup["children"]
                 .as_array()
@@ -375,7 +397,7 @@ pub fn compile(examples: &Value, styles: &mut String) -> String {
                 let rule = t.emit_style(&bar["style"], 0, false);
                 write!(extras, " handle={{p[{rule}]}}").unwrap();
             }
-            writeln!(t.jsx,"export function {function}({{options}}:{{options?:Options}}){{\nconst p=React.useContext(Context).particles;\nreturn {wrapper}<Modal{extras} name={name:?} s={{p[{base}]}} hover={{p[{hot}]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
+            writeln!(t.jsx,"export function {function}({{options,base={base},hot={hot}}}:{{options?:Options;base?:number;hot?:number}}){{\nconst p=React.useContext(Context).particles;\nreturn {wrapper}<Modal{extras} name={name:?} s={{p[base]}} hover={{p[hot]}} label={{{}}} override={{options?.label}} backdrop={{p[{bg}]}} viewport={{p[{grid}]}} popup={{p[{surface}]}} render={{dismiss=><>",trigger["text"]).unwrap();
             for (i, ch) in popup["children"].as_array().unwrap().iter().enumerate() {
                 // The composer's offscreen live region is outside CSS flow.
                 if embedded && ch["tag"] == "span" && ch["text"] == "" && ch["children"] == json!([]) {

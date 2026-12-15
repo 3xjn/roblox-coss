@@ -491,7 +491,11 @@ export function Block({ s, name }: ElementProps) {
       key={name}
       LayoutOrder={s.order}
       {...s.surface}
-      Size={new UDim2(1, 0, 0, s.height)}
+      Size={
+        s.stretch
+          ? new UDim2(1, 0, 0, s.height)
+          : UDim2.fromOffset(s.width, s.height)
+      }
     >
       <Edges style={s} />
     </frame>
@@ -521,7 +525,21 @@ function DrawerHandle({ s, top }: { s: Rule; top: number }) {
   );
 }
 
+// One listener per overlay tree. A child owns dismissal (including its exit
+// animation) until it unmounts, even if Escape is pressed repeatedly.
+interface ModalLayer {
+  depth: number;
+  parent?: ModalLayer;
+  child?: ModalLayer;
+  back: () => void;
+  enter: React.Binding<number>;
+  size: React.Binding<Vector2>;
+  cover: (front?: ModalLayer) => void;
+}
+const ParentModal = React.createContext<ModalLayer | undefined>(undefined);
+
 interface ModalProps extends ElementProps {
+  stack?: number[][];
   handle?: Rule;
   dismissOutside?: boolean;
   floating?: (dismiss: () => void) => React.ReactNode;
@@ -535,6 +553,7 @@ interface ModalProps extends ElementProps {
 }
 
 function Surface({
+  stack,
   backdrop,
   viewport,
   popup,
@@ -556,7 +575,39 @@ function Surface({
   const y = viewport.anchor;
   const x = viewport.anchorX;
   const nested = React.useRef<DismissLayer>({}).current;
+  const parent = React.useContext(ParentModal);
+  const surface = React.useRef<TextButton>();
+  const [size, measure] = React.useBinding(Vector2.zero);
+  const [front, cover] = React.useState<ModalLayer>();
+  const layer = React.useMemo<ModalLayer>(
+    () => ({
+      parent,
+      depth: parent ? parent.depth + 1 : 0,
+      enter,
+      size,
+      cover,
+      back: () => {
+        if (!nested.close?.()) dismiss();
+      },
+    }),
+    [parent, enter, size, cover, nested, dismiss],
+  );
+  React.useLayoutEffect(() => {
+    if (surface.current && (stack || parent))
+      measure(surface.current.AbsoluteSize);
+    if (!parent) return;
+    parent.child = layer;
+    for (let p: ModalLayer | undefined = parent; p; p = p.parent)
+      p.cover(layer);
+    return () => {
+      if (parent.child !== layer) return;
+      parent.child = undefined;
+      parent.cover(undefined);
+      for (let p = parent.parent; p; p = p.parent) p.cover(parent);
+    };
+  }, [layer, parent]);
   React.useEffect(() => {
+    if (parent) return;
     const connection = game
       .GetService("UserInputService")
       .InputBegan.Connect((input) => {
@@ -564,15 +615,58 @@ function Surface({
           input.KeyCode === Enum.KeyCode.Escape ||
           input.KeyCode === Enum.KeyCode.ButtonB
         ) {
-          if (!nested.close?.()) dismiss();
+          let top = layer;
+          while (top.child) top = top.child;
+          top.back();
         }
       });
     return () => connection.Disconnect();
-  }, [dismiss, nested]);
+  }, [layer, parent]);
+  // Each captured stack row describes the parent relative to the visible
+  // edge of the front drawer. Use native sizes as text wraps and the viewport
+  // changes, and follow the child's motion binding during drag and dismissal.
+  const level = front ? front.depth - layer.depth : 0;
+  const row = stack?.[level - 1];
+  const prior = stack?.[level - 2];
+  const baseColor = popup.surface.BackgroundColor3;
+  const projection =
+    front && row && slide
+      ? React.joinBindings({
+          t: front.enter,
+          size,
+          child: front.size,
+          previous: front.parent!.size,
+        }).map(({ t, size, child, previous }) => {
+          const from = prior?.[0] ?? 1;
+          const scale = from + (row[0] - from) * t;
+          const color = prior
+            ? Color3.fromRGB(prior[3], prior[4], prior[5])
+            : baseColor;
+          const offset = (
+            axis: number,
+            own: number,
+            last: number,
+            targetSize: number,
+          ) => {
+            const start = prior ? own - last + prior[axis] : 0;
+            return start + (own - targetSize + row[axis] - start) * t;
+          };
+          return {
+            scale,
+            color: color.Lerp(Color3.fromRGB(row[3], row[4], row[5]), t),
+            position: new UDim2(
+              x,
+              slide[0] !== 0 ? offset(1, size.X, previous.X, child.X) : 0,
+              y,
+              slide[1] !== 0 ? offset(2, size.Y, previous.Y, child.Y) : 0,
+            ),
+          };
+        })
+      : undefined;
   return createPortal(
     <screengui
       key="CossOverlay"
-      DisplayOrder={100}
+      DisplayOrder={100 + layer.depth}
       ScreenInsets={Enum.ScreenInsets.None}
       ZIndexBehavior={Enum.ZIndexBehavior.Sibling}
       ResetOnSpawn={false}
@@ -581,9 +675,13 @@ function Surface({
         key="Backdrop"
         Event={dismissOutside ? { Activated: dismiss } : undefined}
         {...backdrop.surface}
-        BackgroundTransparency={opacity.map(
-          (t) => 1 - (1 - backdrop.surface.BackgroundTransparency) * t,
-        )}
+        BackgroundTransparency={
+          parent
+            ? 1
+            : opacity.map(
+                (t) => 1 - (1 - backdrop.surface.BackgroundTransparency) * t,
+              )
+        }
         AutoButtonColor={false}
         Text=""
         Size={full}
@@ -594,13 +692,27 @@ function Surface({
         {/* Sink clicks on non-interactive content before the backdrop. */}
         <textbutton
           key="Surface"
+          ref={surface}
           AutoButtonColor={false}
           Text=""
           Selectable={false}
           {...popup.surface}
+          BackgroundColor3={
+            projection ? projection.map((p) => p.color) : baseColor
+          }
+          Visible={!front || slide !== undefined}
           Active
-          Event={slide ? { InputBegan: begin } : undefined}
-          Change={popup.peek ? { AbsoluteSize: resize } : undefined}
+          Event={slide && !front ? { InputBegan: begin } : undefined}
+          Change={
+            parent || stack || popup.peek
+              ? {
+                  AbsoluteSize: (node) => {
+                    measure(node.AbsoluteSize);
+                    if (popup.peek) resize(node);
+                  },
+                }
+              : undefined
+          }
           AnchorPoint={
             slide
               ? enter.map(
@@ -609,15 +721,19 @@ function Surface({
                 )
               : new Vector2(x, y)
           }
-          Position={enter.map(
-            (t) =>
-              new UDim2(
-                x,
-                (slide?.[2] ?? popup.startX) * (1 - t),
-                y,
-                (slide?.[3] ?? popup.startY) * (1 - t),
-              ),
-          )}
+          Position={
+            projection
+              ? projection.map((p) => p.position)
+              : enter.map(
+                  (t) =>
+                    new UDim2(
+                      x,
+                      (slide?.[2] ?? popup.startX) * (1 - t),
+                      y,
+                      (slide?.[3] ?? popup.startY) * (1 - t),
+                    ),
+                )
+          }
           Size={new UDim2(1, -popup.gutter, popup.fillHeight ? 1 : 0, 0)}
           AutomaticSize={
             popup.fillHeight ? Enum.AutomaticSize.None : Enum.AutomaticSize.Y
@@ -628,11 +744,15 @@ function Surface({
               MaxSize={new Vector2(popup.maxWidth, math.huge)}
             />
           )}
-          {popup.startScale !== 1 && (
+          {(projection !== undefined || popup.startScale !== 1) && (
             <uiscale
-              Scale={enter.map(
-                (t) => popup.startScale + (1 - popup.startScale) * t,
-              )}
+              Scale={
+                projection
+                  ? projection.map((p) => p.scale)
+                  : enter.map(
+                      (t) => popup.startScale + (1 - popup.startScale) * t,
+                    )
+              }
             />
           )}
           {corners && popup.edge ? (
@@ -667,7 +787,9 @@ function Surface({
             />
             <uilistlayout {...popup.layout} />
             <NestedDismiss.Provider value={nested}>
-              {render(dismiss)}
+              <ParentModal.Provider value={layer}>
+                {render(dismiss)}
+              </ParentModal.Provider>
             </NestedDismiss.Provider>
           </frame>
           {handle && (

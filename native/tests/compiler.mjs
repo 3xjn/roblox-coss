@@ -3079,6 +3079,56 @@ test("pinned registry accounts for each example and distinguishes generation fro
         );
         assert.ok(footer.children[1].passive && !footer.children[1].submit);
       }
+      for (const name of [
+        "p-drawer-7",
+        "p-drawer-8",
+        "p-dialog-3",
+        "p-drawer-12",
+      ]) {
+        assert.equal(coverage.examples[name].modes.length, 4);
+        const { branches, nested, responsive } = theme[name];
+        assert.equal(branches.length, name === "p-drawer-7" ? 3 : 2);
+        const surfaces = branches.map((b) => b.viewport.children[0]);
+        if (name === "p-drawer-12") {
+          assert.ok(responsive);
+          assert.deepEqual(
+            surfaces.map((n) => n.slot),
+            ["dialog-popup", "drawer-popup"],
+          );
+          const mobileForm = surfaces[1].children.find((n) => n.tag === "form");
+          assert.equal(mobileForm.views[0].style.height, compact ? 160 : 148);
+          assert.equal(mobileForm.children[1].style.height, compact ? 104 : 96);
+          for (const surface of surfaces) {
+            const form = surface.children.find((n) => n.tag === "form");
+            assert.equal(form.views.length, 3);
+            assert.deepEqual(
+              form.children[1].children.map((n) => n.text),
+              ["Cancel", "Save"],
+            );
+          }
+        } else {
+          assert.ok(nested);
+          for (const [i, surface] of surfaces.slice(0, -1).entries()) {
+            const trigger = walk(surface).find((n) => n.nextLevel);
+            assert.equal(trigger.nextLevel, i + 1);
+            assert.equal(trigger.text, branches[i + 1].trigger.text);
+            assert.equal(surface.style.stack.length, surfaces.length - i - 1);
+          }
+          if (name === "p-drawer-7") {
+            assert.deepEqual(
+              surfaces[0].style.stack.map((row) => row.slice(0, 3)),
+              [
+                [0.95, 0, -23],
+                [0.9, 0, -46],
+              ],
+            );
+          } else {
+            const form = surfaces[1].children.find((n) => n.tag === "form");
+            assert.equal(form.views.length, 3);
+            assert.equal(form.children[1].children[1].passive, true);
+          }
+        }
+      }
       for (const num of [1, 2, 3, 4, 5, 6, 9]) {
         const id = "p-drawer-" + num;
         const demo = theme[id];

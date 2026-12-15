@@ -71,7 +71,11 @@ Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/date-pickers.lua
 for selection, navigation, dismissal and reopening. Use `node tools/tab-grid.mjs all date-pickers`
 for closed trigger comparisons.
 
-The Calendars section compiles upstream examples 1–3, 5–18, 20–23 and 25.
+The Calendars section compiles upstream examples 1–3, 5–23 and 25.
+Calendar 19 captures appointment availability, scroll metrics and toggle states
+from the upstream example. The native list uses one column beside the calendar
+on wide screens and two columns below it on compact screens. Changing the day
+clears the selected time while preserving the scroll position.
 Calendars 5 and 14 share the standalone Select renderer and its virtualized list.
 The build measures both triggers, the selected row alignment, option styles and
 scroll arrows. Calendar 14 omits navigation arrows and ends in December of the

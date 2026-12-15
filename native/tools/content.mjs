@@ -1,3 +1,4 @@
+import { scrollMetrics, activeScroll } from "./scroll-metrics.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { browserBundle, documentHTML } from "./browser.mjs";
 import { tableLayouts } from "./tables.mjs";
@@ -112,59 +113,7 @@ async function scrollLayouts(page, root, resize, inspect) {
     const content = panel.children[0];
     if (content.slot !== "scroll-area-content")
       throw Error("Unexpected scroll content");
-    const spec = await viewport.evaluate((el) => {
-      const s = getComputedStyle(el),
-        root = getComputedStyle(document.documentElement);
-      const size = s.getPropertyValue("--fade-size").trim();
-      if (s.maskImage !== "none" && !size.endsWith("rem"))
-        throw Error("Unsupported scroll mask");
-      const ctx = document.createElement("canvas").getContext("2d");
-      ctx.fillStyle = root.backgroundColor;
-      ctx.fillRect(0, 0, 1, 1);
-      return {
-        width: el.scrollWidth > el.clientWidth ? el.scrollWidth : 0,
-        height: el.scrollHeight > el.clientHeight ? el.scrollHeight : 0,
-        fade:
-          s.maskImage === "none"
-            ? 0
-            : parseFloat(size) * parseFloat(root.fontSize),
-        background: [...ctx.getImageData(0, 0, 1, 1).data],
-      };
-    });
-    const bars = view.children.filter(
-      (n) => n.slot === "scroll-area-scrollbar",
-    );
-    if (
-      !bars.length ||
-      bars.length !== Number(!!spec.width) + Number(!!spec.height)
-    )
-      throw Error("Missing scrollbars");
-    const bar = bars[0],
-      thumb = bar.children[0];
-    const margin = Math.min(
-      bar.bounds[0] - panel.bounds[0],
-      bar.bounds[1] - panel.bounds[1],
-    );
-    const thickness = Math.min(bar.style.width, bar.style.height);
-    const timings = await root
-      .locator("[data-slot=scroll-area-scrollbar]")
-      .first()
-      .evaluate((el) => {
-        const s = getComputedStyle(el);
-        return [
-          parseFloat(s.transitionDuration),
-          parseFloat(s.transitionDelay),
-        ];
-      });
-    view.scroll = {
-      ...spec,
-      margin,
-      thickness,
-      color: thumb.style.bg,
-      radius: thumb.style.radius,
-      duration: timings[0],
-      delay: timings[1],
-    };
+    view.scroll = await scrollMetrics(root, view);
     view.children = [content];
     // geometry() will use the border box as parent; rebase its first child
     // to the ScrollingFrame's inner origin after deriving the scales.
@@ -173,17 +122,7 @@ async function scrollLayouts(page, root, resize, inspect) {
   const wide = await scroll(1536);
   await page.mouse.move(45, 45);
   await settle(page);
-  const active = await root
-    .locator("[data-slot=scroll-area-scrollbar]")
-    .first()
-    .evaluate((el) => {
-      const s = getComputedStyle(el);
-      if (Number(s.opacity) !== 1) throw Error("Expected visible scrollbar");
-      return {
-        show: parseFloat(s.transitionDuration),
-        curve: s.transitionTimingFunction,
-      };
-    });
+  const active = await activeScroll(root);
   await page.mouse.move(2, 750);
   await settle(page);
   const cap = wide.style.maxWidth || 1536;

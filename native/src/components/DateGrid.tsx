@@ -5,6 +5,7 @@ import {
   CalendarTimePlan,
 } from "./CalendarTime";
 import { CalendarCaption, CaptionRules, CaptionPlan } from "./CalendarCaption";
+import { ScrollBox } from "./ScrollBox";
 import { AnchoredSurface } from "./AnchoredSurface";
 import { FieldScope } from "./Editor";
 import { BelowMd } from "./shared";
@@ -27,6 +28,7 @@ type Marker = {
   bottom: number;
   color: number[];
   strike: boolean;
+  strikeWidths?: number[];
 };
 type DateExpr = {
   months: number;
@@ -60,6 +62,12 @@ type PickerRules = Record<"trigger" | "icon" | "open" | "surface", Rule> & {
   heading?: Rule;
 };
 export interface CalendarPlan {
+  appointments?: {
+    width: number;
+    height: number;
+    disabled: boolean[];
+    divider: { box: number[]; color: number[] };
+  };
   time?: CalendarTimePlan;
   caption?: CaptionPlan;
   picker?: PickerLayout;
@@ -79,8 +87,14 @@ export interface CalendarPlan {
   startOffset?: number;
   selectsToday?: boolean;
   excluded?:
-    | { afterToday: true }
-    | { afterToday?: false; weekdays: number[]; intervals: number[][] };
+    | { afterToday: true; beforeToday?: false }
+    | { beforeToday: true; afterToday?: false }
+    | {
+        beforeToday?: false;
+        afterToday?: false;
+        weekdays: number[];
+        intervals: number[][];
+      };
   decorations: Marker[];
 }
 type Arrow = { button: Rule; icon: Rule };
@@ -227,6 +241,7 @@ function weekNumber(day: number, year: number) {
 }
 function blocked(plan: CalendarPlan, today: number, day: number) {
   const rule = plan.excluded;
+  if (rule?.beforeToday) return day < today;
   if (rule?.afterToday) return day > today;
   return (
     rule !== undefined &&
@@ -322,10 +337,12 @@ function ArrowButton({
   );
 }
 function ResetButton({
+  disabled = false,
   s,
   go,
   name = "Reset",
 }: {
+  disabled?: boolean;
   s: Rule;
   go: () => void;
   name?: string;
@@ -334,6 +351,7 @@ function ResetButton({
   return (
     <textbutton
       key={name}
+      Interactable={!disabled}
       {...colors(s, over)}
       {...label(s, over)}
       TextXAlignment={
@@ -408,10 +426,7 @@ const Day = React.memo(function ({
           BorderSizePixel={0}
           AnchorPoint={new Vector2(0.5, 0.5)}
           Position={UDim2.fromScale(0.5, 0.5)}
-          Size={UDim2.fromOffset(
-            math.round(s.px * (value < 10 ? 0.56 : 1.12)),
-            1,
-          )}
+          Size={UDim2.fromOffset(marker.strikeWidths![value - 1], 1)}
         />
       )}
     </textbutton>
@@ -600,7 +615,84 @@ function PickerTrigger({
   );
 }
 
+type AppointmentRules = {
+  viewport: Rule;
+  heading: Rule;
+  slots: Rule[];
+  selected: Rule;
+};
+
+function AppointmentSlots({
+  rules,
+  disabled,
+}: {
+  rules: AppointmentRules;
+  disabled: boolean[];
+}) {
+  const [choice, setChoice] = React.useState<number>();
+  return (
+    <>
+      {rules.slots.map((s, i) => (
+        <ResetButton
+          key={s.text}
+          name={s.text}
+          disabled={disabled[i]}
+          s={
+            choice === i
+              ? { ...rules.selected, pos: s.pos, size: s.size, text: s.text }
+              : s
+          }
+          go={() => setChoice(choice === i ? undefined : i)}
+        />
+      ))}
+    </>
+  );
+}
+
+function Appointments({
+  day,
+  layout,
+  rules,
+}: {
+  day: number;
+  layout: NonNullable<CalendarPlan["appointments"]>;
+  rules: AppointmentRules;
+}) {
+  const date = DateTime.fromUnixTimestamp(day * seconds);
+  const heading = rules.heading;
+  const [x, y, w, h] = layout.divider.box;
+  return (
+    <>
+      <frame
+        key="AppointmentDivider"
+        {...rgba(layout.divider.color)}
+        Position={UDim2.fromOffset(x, y)}
+        Size={UDim2.fromOffset(w, h)}
+      />
+      <ScrollBox name="Appointments" s={rules.viewport}>
+        <textlabel
+          key="AppointmentHeading"
+          {...colors(heading)}
+          {...label(heading)}
+          Position={heading.pos}
+          Size={heading.size}
+          TextXAlignment={Enum.TextXAlignment.Left}
+          Text={
+            date.FormatUniversalTime("dddd", "en-us") +
+            ", " +
+            date.ToUniversalTime().Day
+          }
+        >
+          <Decor s={heading} />
+        </textlabel>
+        <AppointmentSlots key={day} rules={rules} disabled={layout.disabled} />
+      </ScrollBox>
+    </>
+  );
+}
+
 export function DateGrid({
+  appointments,
   timeRules,
   caption,
   picker,
@@ -616,6 +708,7 @@ export function DateGrid({
   renderField,
   week,
 }: {
+  appointments?: AppointmentRules;
   timeRules?: CalendarTimeRules;
   caption?: CaptionRules;
   picker?: PickerRules;
@@ -671,7 +764,10 @@ export function DateGrid({
       if (plan.field || plan.time) navigate(monthOf(day));
       update((old) => {
         const picked = choose(plan, today, old, day);
-        return panel && !plan.picker && picked.isEmpty() ? old : picked;
+        return (plan.appointments || (panel && !plan.picker)) &&
+          picked.isEmpty()
+          ? old
+          : picked;
       });
       if (plan.picker?.closeOnSelect) dismiss();
       onSelect?.(datetime(day));
@@ -703,8 +799,13 @@ export function DateGrid({
       Position={layout ? UDim2.fromOffset(layout.x, layout.y) : undefined}
       LayoutOrder={order}
       Size={UDim2.fromOffset(
-        plan.time?.width ?? field?.width ?? panel?.width ?? g.width,
-        plan.time?.height ??
+        plan.appointments?.width ??
+          plan.time?.width ??
+          field?.width ??
+          panel?.width ??
+          g.width,
+        plan.appointments?.height ??
+          plan.time?.height ??
           field?.height ??
           panel?.height ??
           (reset ? reset.pos.Y.Offset + reset.size.Y.Offset : g.height),
@@ -712,6 +813,13 @@ export function DateGrid({
       BackgroundTransparency={1}
     >
       {picker ? undefined : input}
+      {plan.appointments && appointments ? (
+        <Appointments
+          layout={plan.appointments}
+          day={selection[0]}
+          rules={appointments}
+        />
+      ) : undefined}
       {plan.time && timeRules ? (
         <CalendarTime
           plan={plan.time}

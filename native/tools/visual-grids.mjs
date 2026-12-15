@@ -3,7 +3,7 @@ export const visualGrids = (mode) => ({
   "date-pickers": [320, 70, 1, "date-picker-grid"],
   calendars: mode.endsWith("compact")
     ? [336, 620, 3, "calendar-grid"]
-    : [420, 376, 2, "calendar-grid"],
+    : [448, 376, 2, "calendar-grid"],
   "calendar-pages": mode.endsWith("compact")
     ? [328, 1080, 2, "calendar-pages-grid"]
     : [840, 318, 1, "calendar-pages-grid"],

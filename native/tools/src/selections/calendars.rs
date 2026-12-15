@@ -67,6 +67,30 @@ impl Sheet {
                 editor = format!("renderField={{(i)=>{tree}}}");
             }
             let mut picker_props = String::new();
+            if let Some(appointments) = group.get("appointments") {
+                plan.insert("appointments".into(), appointments["spec"].clone());
+                let viewport = self.slot(&[&appointments["viewport"]], &[]);
+                let heading = self.slot(&[&appointments["heading"]], &[]);
+                let selected = self.slot(
+                    &[&appointments["selected"]],
+                    &[&appointments["selectedHot"]],
+                );
+                let slots: Vec<_> = appointments["slots"].as_array().unwrap().iter().collect();
+                let buttons = slots
+                    .iter()
+                    .map(|slot| {
+                        let hot = if slot["disabled"] == true {
+                            *slot
+                        } else {
+                            &appointments["hot"]
+                        };
+                        let index = self.slot(&[slot], &[hot]);
+                        format!("p[{index}][0]")
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                write!(picker_props,"appointments={{{{viewport:p[{viewport}][0],heading:p[{heading}][0],selected:p[{selected}][0],slots:[{buttons}]}}}} ").unwrap();
+            }
             if let Some(time) = group.get("time") {
                 plan.insert("time".into(), time["spec"].clone());
                 picker_props.push_str("timeRules={{");

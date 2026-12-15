@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { validate } from "../tools/classes.mjs";
 import inline from "../tools/inline.cjs";
 import { tipSpec } from "../tools/tips.mjs";
+import { visualGrids } from "../tools/visual-grids.mjs";
 import { revision } from "../tools/registry.mjs";
 import { chromium } from "playwright-core";
 import { documentHTML, fonts } from "../tools/browser.mjs";
@@ -331,6 +332,7 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     16: [-28],
     17: [0],
     18: [0],
+    19: [0],
     20: [0],
     21: [-6, 0],
     22: [0, 25],
@@ -455,6 +457,30 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
     for (const [number, days] of Object.entries(expected)) {
       const calendar = entries["p-calendar-" + number];
       assert.deepEqual(calendar.initial, days);
+      if (+number === 19) {
+        const { spec, viewport, slots, selected, heading } =
+          calendar.appointments;
+        assert.deepEqual(calendar.excluded, { beforeToday: true });
+        const [width, height] = visualGrids(mode).calendars;
+        assert.ok(
+          spec.width <= width && spec.height <= height,
+          "appointment fixture clipped",
+        );
+        assert.equal(heading.text, "Monday, 14");
+        assert.equal(slots.length, 18);
+        assert.deepEqual(
+          slots.filter((n) => n.disabled).map((n) => n.text),
+          ["09:00", "09:30", "12:00", "14:30", "15:00"],
+        );
+        assert.equal(slots[0].y === slots[1].y, compact);
+        assert.equal(slots[0].x[1] === slots[1].x[1], !compact);
+        assert.equal(viewport.y > 0, compact);
+        assert.equal(viewport.scroll.width, 0);
+        assert.ok(viewport.scroll.height > viewport.style.height);
+        assert.ok(viewport.scroll.fade > 0);
+        assert.equal(spec.divider.box[compact ? 3 : 2], 1);
+        assert.notDeepEqual(selected.style.bg, slots[2].style.bg);
+      }
       if (+number === 25) {
         const { spec, parts } = calendar.time;
         assert.equal(spec.initial, "12:00");
@@ -549,6 +575,10 @@ test("calendar compiler captures day modifiers, initial values, geometry and nav
         calendar.arrows.every((n) => n.children[0].runs.length && n.hot),
       );
       assert.equal(calendar.samples[6].decoration.strike, true);
+      const widths = calendar.samples[6].decoration.strikeWidths;
+      assert.equal(widths.length, 31);
+      assert.ok(widths.every((w) => Number.isInteger(w) && w > 0));
+      assert.ok(widths[10] < widths[19], "day 11 should be narrower than 20");
       assert.ok(
         calendar.samples.every(({ decoration }) => decoration.size === 3),
       );

@@ -95,7 +95,7 @@ local function chooseSelect(parent, from, to, first, expected)
 	end
 	error("missing Select trigger " .. from)
 end
-assert(#demos == 22)
+assert(#demos == 23)
 for _, viewport in { 1024, 390, 700 } do
 	for _, dark in { true, false } do
 		for _, pair in demos do
@@ -132,6 +132,38 @@ for _, viewport in { 1024, 390, 700 } do
 			task.wait(0.19)
 			local host = gui:WaitForChild("Host", 3)
 			local month = find(host, "Month1")
+			if no == 19 then
+				local list = find(host, "Viewport")
+				local heading = find(list, "AppointmentHeading")
+				assert(heading.Text == "Monday, 14", heading.Text)
+				assert(not find(month, "Cell15").Interactable, "past day enabled")
+				assert(find(month, "Cell16").Interactable, "today disabled")
+				assert(not find(list, "09:00").Interactable, "unavailable time enabled")
+				local first = find(list, "10:00")
+				local second = find(list, "10:30")
+				assert((first.AbsolutePosition.Y == second.AbsolutePosition.Y) == (viewport == 390))
+				local idle = first.BackgroundTransparency
+				local bg = first.BackgroundColor3
+				local function marked(slot)
+					return slot.BackgroundTransparency ~= idle or slot.BackgroundColor3 ~= bg
+				end
+				tap(first)
+				assert(marked(first), "time not selected")
+				tap(second)
+				assert(not marked(first) and marked(second), "multiple times selected")
+				tap(second)
+				assert(not marked(second), "cannot clear time")
+				list.CanvasPosition = Vector2.new(0, list.AbsoluteCanvasSize.Y)
+				task.wait(0.12)
+				local last = find(list, "17:30")
+				tap(last)
+				assert(marked(last), "last time not selectable")
+				tap(find(month, "Cell17"))
+				assert(heading.Text == "Tuesday, 15", heading.Text)
+				assert(list.CanvasPosition.Y > 0 and not marked(find(list, "17:30")), "day reset")
+				checks += 1
+				continue
+			end
 			if no == 25 then
 				local editor = editorWithText(host, "12:00")
 				local function typeValue(text)

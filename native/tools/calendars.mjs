@@ -1,3 +1,4 @@
+import { scrollMetrics, activeScroll } from "./scroll-metrics.mjs";
 import { transformSync } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
 import { captureCaption } from "./calendar-caption.mjs";
@@ -121,6 +122,8 @@ async function capturePresets(
 }
 
 function disabledRules(source) {
+  if (source.includes("disabled={[{ before: today }]}"))
+    return { beforeToday: true };
   if (source.includes("disabled={[{ after: today }]}"))
     return { afterToday: true };
   if (!source.includes("disabled=")) return;
@@ -137,6 +140,98 @@ function disabledRules(source) {
   ].map(([, a, b]) => [Number(a), Number(b)]);
   return { weekdays, intervals };
 }
+async function captureAppointments(page, source, inspect) {
+  if (
+    !source.includes('format(date, "EEEE, d")') ||
+    !source.includes("setTime(null)") ||
+    !source.includes("if (newDate)")
+  )
+    throw Error("Unexpected appointment behavior");
+  const root = await page.locator("main > div").evaluate(inspect);
+  const area = page.locator("[data-slot=scroll-area-viewport]").locator("..");
+  const view = await area.evaluate(inspect);
+  const viewport = view.children.find((n) => n.slot === "scroll-area-viewport");
+  const scroll = await scrollMetrics(area, view);
+  const group = page.locator("[data-slot=toggle-group]");
+  const wrapper = await group.locator("..").evaluate(inspect);
+  const heading = relative(wrapper.children[0], viewport);
+  heading.x[1] += heading.style.x;
+  heading.w[1] -= heading.style.x;
+  const slots = wrapper.children[1].children.map((n) => relative(n, viewport));
+  const items = group.locator("button");
+  const disabled = await items.evaluateAll((nodes) =>
+    nodes.map((n) => n.disabled || n.getAttribute("aria-disabled") === "true"),
+  );
+  if (
+    slots.length !== disabled.length ||
+    !disabled.some(Boolean) ||
+    !slots.every((n) => /^\d\d:\d\d$/.test(n.text))
+  )
+    throw Error("Unexpected appointment list");
+  for (const [i, n] of slots.entries()) n.disabled = disabled[i];
+  const sample = items.nth(disabled.indexOf(false));
+  await sample.hover();
+  await settle(page);
+  Object.assign(scroll, await activeScroll(area));
+  const hot = await sample.evaluate(inspect);
+  await sample.click();
+  await settle(page);
+  const selectedHot = await sample.evaluate(inspect);
+  await page.mouse.move(1, 900);
+  await settle(page);
+  const selected = relative(await sample.evaluate(inspect), viewport);
+  const pressed = () =>
+    sample.evaluate(
+      (n) =>
+        n.hasAttribute("data-pressed") ||
+        n.getAttribute("aria-pressed") === "true" ||
+        n.getAttribute("aria-checked") === "true",
+    );
+  if (!(await pressed())) throw Error("Time selection did not persist");
+  await sample.click();
+  await settle(page);
+  if (await pressed()) throw Error("Time selection did not toggle off");
+  await sample.click();
+  const day = page.locator('td[data-day="2026-12-15"] button');
+  await day.click();
+  await settle(page);
+  if (
+    (await pressed()) ||
+    (await group.locator("..").evaluate((n) => n.children[0].innerText)) !==
+      "Tuesday, 15"
+  )
+    throw Error("Day change failed to reset time");
+  await page.locator("td[data-today] button").click();
+  await page.mouse.move(1, 900);
+  await settle(page);
+  const horizontal = viewport.bounds[0] === root.bounds[0];
+  const border = horizontal ? root.children[1].children[0] : view;
+  const side = horizontal ? 0 : 3;
+  if (border.style.sides[side] !== 1)
+    throw Error("Unexpected appointment divider");
+  const divider = {
+    box: [
+      border.bounds[0] - root.bounds[0],
+      border.bounds[1] - root.bounds[1],
+      horizontal ? border.bounds[2] : 1,
+      horizontal ? 1 : border.bounds[3],
+    ],
+    color: border.style.edge[side],
+  };
+  viewport.scroll = scroll;
+  viewport.children = [];
+  relative(viewport, root);
+  return {
+    spec: { width: root.bounds[2], height: root.bounds[3], disabled, divider },
+    viewport,
+    heading,
+    slots,
+    hot,
+    selected,
+    selectedHot,
+  };
+}
+
 // Compile the upstream time filter over the entire reachable input space.
 // Only non-empty matches are shipped. No per-frame option scanning in Luau.
 async function captureTime(page, source, inspect, attachIcons) {
@@ -365,11 +460,13 @@ async function defaults(page, source) {
       if (selected) dates.add(i);
       const blocked =
         !!excluded &&
-        (excluded.afterToday
-          ? i > 0
-          : i <= 0 ||
-            excluded.weekdays.includes(new Date(day).getUTCDay()) ||
-            excluded.intervals.some(([a, b]) => i >= a && i <= b));
+        (excluded.beforeToday
+          ? i < 0
+          : excluded.afterToday
+            ? i > 0
+            : i <= 0 ||
+              excluded.weekdays.includes(new Date(day).getUTCDay()) ||
+              excluded.intervals.some(([a, b]) => i >= a && i <= b));
       if (disabled !== blocked) throw Error("Unexpected disabled day " + day);
     }
   }
@@ -450,13 +547,37 @@ function decorations(button) {
   }
   const dot = getComputedStyle(button, "::after"),
     fill = getComputedStyle(button.parentElement, "::before");
+  const strike =
+    getComputedStyle(button).textDecorationLine.includes("line-through");
+  let strikeWidths;
+  if (strike) {
+    // Preserve the actual numeric font features and kerning of the day button.
+    const probe = document.createElement("span");
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;white-space:pre;width:max-content";
+    probe.textContent = Array.from({ length: 31 }, (_, i) =>
+      String(i + 1),
+    ).join(" ");
+    button.append(probe);
+    const range = document.createRange();
+    let offset = 0;
+    strikeWidths = probe.textContent.split(" ").map((day) => {
+      range.setStart(probe.firstChild, offset);
+      range.setEnd(probe.firstChild, offset + day.length);
+      offset += day.length + 1;
+      return Math.round(range.getBoundingClientRect().width);
+    });
+    probe.remove();
+    if (!strikeWidths.every((n) => n > 0))
+      throw Error("Missing calendar digit metrics");
+  }
   return {
+    strikeWidths,
     size: parseFloat(dot.width),
     bottom: parseFloat(dot.bottom),
     color: color(dot.backgroundColor),
     half: fill.backgroundImage.includes("gradient"),
-    strike:
-      getComputedStyle(button).textDecorationLine.includes("line-through"),
+    strike,
   };
 }
 async function measure(page, id, inspect, attachIcons, source) {
@@ -827,7 +948,7 @@ export async function captureCalendars(
 ) {
   const ids = Object.keys(inventory.examples).filter(
     (id) =>
-      /^p-calendar-(1|2|3|5|6|13|14|7|8|9|10|11|12|15|16|17|18|20|21|22|23|25)$/.test(
+      /^p-calendar-(1|2|3|5|6|13|14|7|8|9|10|11|12|15|16|17|18|19|20|21|22|23|25)$/.test(
         id,
       ) || /^p-date-picker-(1|2|3|4|5|6|7|8|9)$/.test(id),
   );
@@ -901,6 +1022,9 @@ export async function captureCalendars(
             (source.includes("<InputGroupInput")
               ? await calendarField(page, source, inspect, attachIcons)
               : undefined);
+          const appointments = source.includes("<ToggleGroup")
+            ? await captureAppointments(page, source, inspect)
+            : undefined;
           const time = source.includes("<AutocompleteInput")
             ? await captureTime(page, source, inspect, attachIcons)
             : undefined;
@@ -927,6 +1051,7 @@ export async function captureCalendars(
           const row = (rows[id] = {
             picker,
             time,
+            appointments,
             field,
             reset,
             startOffset,
@@ -935,6 +1060,19 @@ export async function captureCalendars(
             ...presets,
             ...(await measure(page, id, inspect, attachIcons, source)),
           });
+          if (appointments) {
+            row.title.unsupported.push(
+              "appointments / native text, scroll fade, keyboard focus and transitions",
+            );
+            for (const n of [
+              appointments.heading,
+              appointments.viewport,
+              appointments.selected,
+              appointments.hot,
+              ...appointments.slots,
+            ])
+              row.title.unsupported.push(...n.unsupported);
+          }
           if (time) {
             row.title.unsupported.push(
               "time / native input caret, popup focus and transitions",

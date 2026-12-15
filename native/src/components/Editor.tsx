@@ -410,6 +410,49 @@ export function FieldScope({
   );
 }
 
+// Static field help uses Chromium's width thresholds and line boxes. Only
+// cross a React state boundary when the actual line breaks change.
+export function FieldCopy({ s, name }: { s: Rule; name: string }) {
+  const { grow } = React.useContext(Owner);
+  const layouts = s.wraps!;
+  const ref = React.useRef<Frame>();
+  const [index, setIndex] = React.useState(layouts.size() - 1);
+  const lineHeight = s.size.Y.Offset;
+  function reflow(box: Frame) {
+    const width = box.AbsoluteSize.X;
+    if (width <= 0) return;
+    let i = layouts.size() - 1;
+    while (i > 0 && layouts[i][0] > width) i--;
+    if (i !== index) setIndex(i);
+    grow(layouts[i][1] - lineHeight);
+  }
+  React.useLayoutEffect(() => {
+    if (ref.current) reflow(ref.current);
+  }, [layouts]);
+  const [, height, copy] = layouts[index];
+  return (
+    <frame
+      key={name}
+      ref={ref}
+      BackgroundTransparency={1}
+      Position={s.pos}
+      Size={new UDim2(s.size.X, new UDim(0, height))}
+      Change={{ AbsoluteSize: reflow }}
+    >
+      {copy.split("\n").map((line, i) => (
+        <textlabel
+          key={i}
+          {...label(s)}
+          BackgroundTransparency={1}
+          TextXAlignment={Enum.TextXAlignment.Left}
+          Text={line}
+          Size={new UDim2(1, 0, 0, lineHeight)}
+          Position={UDim2.fromOffset(0, i * lineHeight)}
+        />
+      ))}
+    </frame>
+  );
+}
 export function FieldCounter({ s, name }: { s: Rule; name: string }) {
   const owner = React.useContext(Owner);
   return (

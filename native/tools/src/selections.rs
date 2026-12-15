@@ -717,6 +717,8 @@ impl Sheet {
             "Editor"
         } else if n["otpLabel"] == true {
             "OtpLabel"
+        } else if n["fieldCopy"] == true {
+            "FieldCopy"
         } else if n["counter"] == true {
             "FieldCounter"
         } else if n["editorIndex"].is_number() {
@@ -1342,7 +1344,7 @@ pub fn compile(particles: &Value) {
     let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {SkeletonStrip,Reveal} from '../Skeleton';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCounter,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCopy,FieldCounter,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
     field_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
@@ -1460,6 +1462,12 @@ pub fn compile(particles: &Value) {
                             if menu.get("lookup").is_some() {
                                 write!(props, "lookup:{label}Lookup{menu_index}(),").unwrap();
                             }
+                            if let Some(loading) = menu.get("loading") {
+                                let panel = rule(&loading["panel"]);
+                                let label = rule(&loading["label"]);
+                                let spinner = rule(&loading["spinner"]);
+                                write!(props, "loading:{{panel:{panel},label:{label},spinner:{spinner},delay:{},period:{}}},", loading["delay"], loading["period"]).unwrap();
+                            }
                             // Roblox string.lower is ASCII-only. Compile the accent folds
                             // actually used by this menu from the browser search labels.
                             let mut folds = std::collections::BTreeMap::new();
@@ -1489,10 +1497,15 @@ pub fn compile(particles: &Value) {
                                     .map(&mut rule)
                                     .collect::<Vec<_>>()
                                     .join(",");
-                                let insert = row.get("insert").map(|v| format!("insert:{},", text_literal(v))).unwrap_or_default();
+                                let mut extra = String::new();
+                                for key in ["insert", "description"] {
+                                    if let Some(value) = row.get(key) {
+                                        write!(extra, "{key}:{},", text_literal(value)).unwrap();
+                                    }
+                                }
                                 write!(
                                     props,
-                                    "{{{insert}label:{},search:{},layers:[{layers}]}},",
+                                    "{{{extra}label:{},search:{},layers:[{layers}]}},",
                                     text_literal(&row["label"]),
                                     text_literal(&row["search"])
                                 )

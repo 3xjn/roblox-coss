@@ -30,6 +30,38 @@ async function emojiIndex() {
   return dictionary;
 }
 
+// Hold the search callback until the loading state is measured. Releasing
+// it lets the same browser instance render the real result set.
+async function loadingState(page, popup, inspect, attachIcons) {
+  const svg = popup.locator("[data-slot=composer-status] svg");
+  const period = await svg.evaluate((n) => {
+    const seconds = parseFloat(getComputedStyle(n).animationDuration);
+    n.style.animation = "none";
+    return seconds;
+  });
+  await settle(page);
+  const panel = await popup.evaluate(inspect);
+  await attachIcons(popup, panel);
+  const children = panel.children[0].children[0].children;
+  const label = children.find((c) => c.text);
+  const spinner = children.find((c) => c.runs);
+  if (!label || !spinner || !period) throw Error("Missing search status");
+  for (const n of [label, spinner]) {
+    n.x =
+      n === spinner
+        ? [1, n.bounds[0] - panel.bounds[0] - panel.bounds[2]]
+        : [0, n.bounds[0] - panel.bounds[0]];
+    n.w = [0, n.bounds[2]];
+    n.y = n.bounds[1] - panel.bounds[1];
+  }
+  panel.children = [];
+  panel.x = [0, 0];
+  panel.w = [1, 0];
+  panel.y = 0;
+  const delay = await page.evaluate(() => window.resumeSearch());
+  return { panel, label, spinner, period, delay };
+}
+
 // Use the actual live list rather than interpreting arrays and JSX branches.
 export async function suggestions(page, id, box, inspect, attachIcons) {
   const src = readFileSync(registry + "/particles/" + id + ".tsx", "utf8");
@@ -50,9 +82,26 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
           (a, b) => emoji.lookup[b].length - emoji.lookup[a].length,
         )[0]
       : "";
+    const pending = src.includes("ComposerStatus");
+    if (pending)
+      await page.evaluate(() => {
+        const timer = window.setTimeout;
+        window.setTimeout = (callback, delay, ...args) => {
+          if (!delay) return timer(callback, delay, ...args);
+          window.setTimeout = timer;
+          window.resumeSearch = () => {
+            callback(...args);
+            return delay / 1000;
+          };
+          return 0;
+        };
+      });
     await page.keyboard.type(trigger + probe);
     const popup = page.locator("[data-slot=composer-popup]"),
       items = popup.locator("[data-slot=composer-item]");
+    const loading = pending
+      ? await loadingState(page, popup, inspect, attachIcons)
+      : undefined;
     await items.first().waitFor();
     await settle(page);
     const surface = await popup.evaluate(inspect);
@@ -111,6 +160,7 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
       rows.push({
         label,
         insert: entry?.emoji,
+        description: loading ? layers[1].text : undefined,
         search: label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(),
         layers,
       });
@@ -143,6 +193,7 @@ export async function suggestions(page, id, box, inspect, attachIcons) {
     menus.push({
       trigger,
       lookup: emoji?.lookup,
+      loading,
       prefix,
       gap,
       inset,

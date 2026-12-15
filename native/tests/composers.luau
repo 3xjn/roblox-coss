@@ -76,8 +76,56 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 		assert(editor.MultiLine and editor.Parent.Placeholder.Visible, id)
 		local send, attach = actions(host)
 		assert(not send.Interactable, id .. " empty")
-		local silent = id == "p-composer-5" or id == "p-composer-10"
-		if id == "p-composer-12" then
+		local silent = id == "p-composer-2" or id == "p-composer-5" or id == "p-composer-10"
+		if id == "p-composer-2" then
+			local first = text(host, "Search by name or team. Try @design, or @zz for no")
+			local last = text(host, "menu.")
+			assert(
+				last.AbsolutePosition.Y - first.AbsolutePosition.Y == 20
+					and first.TextXAlignment == Enum.TextXAlignment.Left,
+				"help line boxes"
+			)
+			local scope = host:FindFirstChildWhichIsA("Frame")
+			local narrow = scope.AbsoluteSize.Y
+			host.Size = UDim2.fromOffset(540, 190)
+			task.wait(0.15)
+			text(host, "Search by name or team. Try @design, or @zz for no menu.")
+			assert(scope.AbsoluteSize.Y == narrow - 20, "help did not collapse")
+			host.Size = UDim2.fromOffset(360, 190)
+			task.wait(0.15)
+			assert(scope.AbsoluteSize.Y == narrow, "help did not expand")
+			click(editor)
+			local function search(draft)
+				editor.Text = draft
+				editor.CursorPosition = #draft + 1
+				task.wait(0.11)
+				local screen = assert(gui.Parent:FindFirstChild("CossSuggestions"), "no async menu " .. draft)
+				text(screen, "Searching...")
+				assert(not screen:FindFirstChild("Suggestions", true), "stale results")
+				return screen
+			end
+			local panel = search("Hi @sam")
+			local spinner = assert(panel:FindFirstChild("Icon", true), "missing spinner")
+			local start = spinner.Rotation
+			task.wait(0.12)
+			assert(spinner.Rotation ~= start, "static spinner")
+			panel = search("Hi @design")
+			task.wait(0.21)
+			text(panel, "Searching...")
+			task.wait(0.30)
+			local list = assert(panel:FindFirstChild("Suggestions", true), "missing results")
+			assert(#list:GetChildren() == 1, "async filter")
+			text(list, "Design")
+			click(list["Alex Morgan"])
+			assert(editor.Text == "Hi @Alex Morgan ", "failed team selection " .. editor.Text)
+			search("@zz")
+			task.wait(0.55)
+			assert(not gui.Parent:FindFirstChild("CossSuggestions"), "unmatched search")
+			search("@s")
+			editor:ReleaseFocus()
+			task.wait(0.55)
+			assert(not gui.Parent:FindFirstChild("CossSuggestions"), "search reopened")
+		elseif id == "p-composer-12" then
 			click(editor)
 			editor.Text = "Hi :t"
 			editor.CursorPosition = #editor.Text + 1
@@ -200,5 +248,5 @@ for _, pair in require(storage.Coss.generated.fields).fieldExamples do
 end
 root:unmount()
 gui:Destroy()
-assert(count == 18)
+assert(count == 20)
 return { composers = count }

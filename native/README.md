@@ -264,11 +264,15 @@ Native text wrapping, read-only selection, shadows and manual resizing
 remain fidelity gaps.
 
 Examples → Fields includes the five plain Composer demos (4, 7, 8, 9, 11)
-and four with suggestions (1, 5, 10, 12). Type `@` for mentions or `/` for actions
+and five with suggestions (1, 2, 5, 10, 12). Type `@` for mentions or `/` for actions
 in 1 and 10. Composer 5 matches name prefixes and scrolls through the team.
 The compiler reads the popup, row labels, icons, spacing, highlights and
 descriptions from the live browser examples. Composer 10 also has buttons
 that insert a trigger at the caret.
+Composer 2 searches by name or team. Try `@design` or `@zz`. It uses the
+upstream 500 ms delay and spinner, cancels stale searches, and hides the
+popup when nothing matches. The help text follows Chromium's measured
+line breaks as the editor resizes.
 In Composer 12, type `:thu` or `:like` and select an emoji. The build runs
 the pinned Coss search function over shortcode and keyword substrings and
 emits ranked row indices. Roblox looks up the query and inserts ordinary

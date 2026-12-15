@@ -2459,7 +2459,7 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 76);
+  assert.equal(names.length, 77);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
@@ -2536,6 +2536,25 @@ test("native field views follow the upstream editor plans and capture focus ring
         );
       }
     }
+    const asyncComposer = mode["p-composer-2"];
+    for (const view of asyncComposer.views) {
+      const copy = view.children.find((n) => n.fieldCopy);
+      const wrap = (width) =>
+        copy.style.wraps.findLast(([min]) => width >= min);
+      assert.equal(wrap(360)[1], 40);
+      assert.equal(wrap(360)[2].split("\n")[1], "menu.");
+      assert.equal(wrap(540)[1], 20);
+      assert.equal(wrap(540)[2], copy.text);
+    }
+    const [people] = asyncComposer.menus;
+    assert.equal(people.loading.delay, 0.5);
+    assert.equal(people.loading.label.text, "Searching...");
+    assert.equal(people.loading.period, 1);
+    assert.ok(people.loading.spinner.runs.length);
+    assert.deepEqual(
+      people.rows.map((row) => row.description),
+      ["Design", "Engineering", "Product"],
+    );
     const [emoji] = mode["p-composer-12"].menus;
     assert.equal(emoji.trigger, ":");
     assert.equal(emoji.lookup.t, undefined);
@@ -2557,6 +2576,7 @@ test("native field views follow the upstream editor plans and capture focus ring
     }
     for (const [id, counts] of [
       [1, [4, 2]],
+      [2, [3]],
       [5, [8]],
       [10, [2, 2]],
     ]) {

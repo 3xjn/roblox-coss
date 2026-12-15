@@ -1,3 +1,4 @@
+import { textLayouts } from "./wrapping.mjs";
 import { suggestions } from "./composer.mjs";
 import { formStates } from "./form-states.mjs";
 import { captureCopy } from "./copy.mjs";
@@ -422,7 +423,14 @@ export async function captureFields(
                   editor.children = [];
                   tree.children = tree.children.filter((n) => n.tag !== "span");
                   const notice = tree.children.find((n) => n.tag === "p");
-                  if (notice) notice.counter = true;
+                  if (notice?.text) {
+                    const [wraps] = await main
+                      .locator(":scope > div > p")
+                      .evaluateAll(textLayouts);
+                    if (!wraps) throw Error("Missing composer description");
+                    notice.style.wraps = wraps;
+                    notice.fieldCopy = true;
+                  } else if (notice) notice.counter = true;
                 }
               }
               geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);

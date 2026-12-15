@@ -1,6 +1,6 @@
 import React from "@rbxts/react";
 import { createPortal } from "@rbxts/react-roblox";
-import { Rule, Region, Decor, colors } from "./Selection";
+import { Rule, Region, Decor, Spinner, colors } from "./Selection";
 import { ComposerDocument } from "./ComposerDocument";
 import { PageActive } from "./shared";
 
@@ -8,10 +8,18 @@ interface Row {
   label: string;
   search: string;
   insert?: string;
+  description?: string;
   layers: Rule[];
 }
 export interface Suggestions {
   trigger: string;
+  loading?: {
+    panel: Rule;
+    label: Rule;
+    spinner: Rule;
+    delay: number;
+    period: number;
+  };
   lookup?: { keys: Record<string, number>; matches: number[][] };
   prefix: boolean;
   folds: [string, string][];
@@ -26,6 +34,8 @@ export interface Suggestions {
   rows: Row[];
 }
 interface Query {
+  search: string;
+  pending?: boolean;
   menu: Suggestions;
   rows: Row[];
   before: string;
@@ -68,10 +78,14 @@ function queryAt(
     ? menu.lookup.matches[rank!].map((i) => menu.rows[i])
     : menu.rows.filter((r) => {
         const pos = r.search.find(search, 1, true)[0];
-        return menu.prefix ? pos === 1 : pos !== undefined;
+        return menu.prefix
+          ? pos === 1
+          : pos !== undefined ||
+              r.description?.lower().find(search, 1, true)[0] !== undefined;
       });
-  if (!rows.size()) return;
+  if (!rows.size() && !menu.loading) return;
   return {
+    search,
     menu,
     rows,
     before: left.sub(1, start - 1),
@@ -108,7 +122,13 @@ export function ComposerMenu({
     const document = new ComposerDocument();
     document.edit(box.Text);
     let writing = false;
+    let timer: thread | undefined;
+    function cancel() {
+      if (timer) task.cancel(timer);
+      timer = undefined;
+    }
     function close() {
+      cancel();
       current = undefined;
       pointer.current = false;
       show(undefined);
@@ -161,15 +181,28 @@ export function ComposerMenu({
       if (
         current?.before === q.before &&
         current.after === q.after &&
+        current.search === q.search &&
         current.menu === q.menu &&
         current.rows.size() === q.rows.size() &&
         current.rows.every((row, i) => row === q.rows[i])
       )
         return;
-      current = q;
+      cancel();
       index = 0;
       setSelected(0);
-      show(q);
+      if (q.menu.loading) {
+        current = { ...q, pending: true };
+        show(current);
+        timer = task.delay(q.menu.loading.delay, () => {
+          timer = undefined;
+          if (!q.rows.size()) return close();
+          current = q;
+          show(q);
+        });
+      } else {
+        current = q;
+        show(q);
+      }
       if (viewport.current) viewport.current.CanvasPosition = Vector2.zero;
     }
     function highlight(i: number) {
@@ -195,7 +228,7 @@ export function ComposerMenu({
       }
     }
     function choose(i: number) {
-      if (!current) return false;
+      if (!current || current.pending) return false;
       const { menu, before, after, rows } = current;
       const token = rows[i].insert ?? menu.trigger + rows[i].label;
       const space = after.find("^%s")[0] ? "" : " ";
@@ -236,7 +269,8 @@ export function ComposerMenu({
       input.InputBegan.Connect((key) => {
         if (!current || !box.IsFocused()) return;
         const code = key.KeyCode;
-        if (code === Enum.KeyCode.Escape) close();
+        if (code === Enum.KeyCode.Escape) return close();
+        if (current.pending) return;
         if (code === Enum.KeyCode.Down || code === Enum.KeyCode.Up)
           highlight(
             (index +
@@ -248,6 +282,7 @@ export function ComposerMenu({
     ];
     refresh();
     return () => {
+      cancel();
       for (const c of connections) c.Disconnect();
       handle.choose = undefined;
       handle.insert = undefined;
@@ -257,7 +292,9 @@ export function ComposerMenu({
     const host = boxes.get(0)?.FindFirstAncestor("composer");
     if (!query || !host?.IsA("GuiObject")) return;
     const { menu, rows } = query;
-    const h = math.min(menu.max, rows.size() * menu.height + menu.inset * 2);
+    const h = query.pending
+      ? menu.loading!.panel.size.Y.Offset
+      : math.min(menu.max, rows.size() * menu.height + menu.inset * 2);
     function position() {
       const popup = surface.current;
       if (!popup || !host?.IsA("GuiObject")) return;
@@ -291,6 +328,8 @@ export function ComposerMenu({
   if (!query) return <></>;
   const { menu, rows } = query;
   const pad = menu.inset;
+  const loading = query.pending ? menu.loading : undefined;
+  const panel = loading?.panel ?? menu.surface;
   return createPortal(
     <screengui
       key="CossSuggestions"
@@ -303,7 +342,7 @@ export function ComposerMenu({
         key="Popup"
         ref={surface}
         Active
-        {...colors(menu.surface)}
+        {...colors(panel)}
         Event={{
           MouseEnter: () => {
             pointer.current = true;
@@ -313,53 +352,60 @@ export function ComposerMenu({
           },
         }}
       >
-        <Decor s={menu.surface} />
-        <scrollingframe
-          key="Suggestions"
-          ref={viewport}
-          BackgroundTransparency={1}
-          BorderSizePixel={0}
-          Position={UDim2.fromOffset(pad, pad)}
-          Size={new UDim2(1, -2 * pad, 1, -2 * pad)}
-          CanvasSize={UDim2.fromOffset(0, rows.size() * menu.height)}
-          ScrollingDirection={Enum.ScrollingDirection.Y}
-          ScrollBarThickness={math.min(6, menu.scrollbar)}
-        >
-          {rows.map((row, i) => {
-            const style = i === selected ? menu.hot : menu.idle;
-            return (
-              <textbutton
-                key={row.label}
-                Text=""
-                AutoButtonColor={false}
-                {...colors(style)}
-                Position={UDim2.fromOffset(0, i * menu.height)}
-                Size={
-                  new UDim2(
-                    1,
-                    rows.size() * menu.height + 2 * pad > menu.max
-                      ? -menu.scrollbar
-                      : 0,
-                    0,
-                    menu.height,
-                  )
-                }
-                Event={{
-                  MouseEnter: () => pick.current?.(i),
-                  Activated: () => {
-                    pick.current?.(i);
-                    handle.choose?.();
-                  },
-                }}
-              >
-                <Decor s={style} />
-                {row.layers.map((s, j) => (
-                  <Region key={j} name="Content" s={s} />
-                ))}
-              </textbutton>
-            );
-          })}
-        </scrollingframe>
+        <Decor s={panel} />
+        {loading ? (
+          <>
+            <Region s={loading.label} name="Status" />
+            <Spinner s={loading.spinner} period={loading.period} />
+          </>
+        ) : (
+          <scrollingframe
+            key="Suggestions"
+            ref={viewport}
+            BackgroundTransparency={1}
+            BorderSizePixel={0}
+            Position={UDim2.fromOffset(pad, pad)}
+            Size={new UDim2(1, -2 * pad, 1, -2 * pad)}
+            CanvasSize={UDim2.fromOffset(0, rows.size() * menu.height)}
+            ScrollingDirection={Enum.ScrollingDirection.Y}
+            ScrollBarThickness={math.min(6, menu.scrollbar)}
+          >
+            {rows.map((row, i) => {
+              const style = i === selected ? menu.hot : menu.idle;
+              return (
+                <textbutton
+                  key={row.label}
+                  Text=""
+                  AutoButtonColor={false}
+                  {...colors(style)}
+                  Position={UDim2.fromOffset(0, i * menu.height)}
+                  Size={
+                    new UDim2(
+                      1,
+                      rows.size() * menu.height + 2 * pad > menu.max
+                        ? -menu.scrollbar
+                        : 0,
+                      0,
+                      menu.height,
+                    )
+                  }
+                  Event={{
+                    MouseEnter: () => pick.current?.(i),
+                    Activated: () => {
+                      pick.current?.(i);
+                      handle.choose?.();
+                    },
+                  }}
+                >
+                  <Decor s={style} />
+                  {row.layers.map((s, j) => (
+                    <Region key={j} name="Content" s={s} />
+                  ))}
+                </textbutton>
+              );
+            })}
+          </scrollingframe>
+        )}
       </frame>
     </screengui>,
     game.GetService("Players").LocalPlayer.WaitForChild("PlayerGui"),

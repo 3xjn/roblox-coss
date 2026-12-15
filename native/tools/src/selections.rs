@@ -388,6 +388,40 @@ impl Sheet {
     }
     fn node(&mut self, nodes: Vec<&Value>, hover: Vec<&Value>, tips: &[Value], root: bool) {
         let n = nodes[0];
+        if let Some(link) = n.get("inlineLink") {
+            let slot = self.slot(&nodes, &[]);
+            let href = link["href"].as_str().unwrap();
+            let underline = link["underline"].as_bool().unwrap();
+            writeln!(self.jsx, "<InlineLink s={{p[{slot}][i]}} href={href:?} underline={{{underline}}}/>").unwrap();
+            return;
+        }
+        if let Some(height) = n.get("validityHeight") {
+            let body = self.slot(&nodes, &[]);
+            let children = n["children"].as_array().unwrap();
+            let panel = children.last().unwrap();
+            let panel_slot = self.slot(&[panel], &[]);
+            let mut pre = panel["children"][0].clone();
+            // Retain Chromium's exact property order, whitespace and nulls.
+            // Replace only the two dynamic strings in the captured JSON.
+            let raw = pre["text"].as_str().unwrap();
+            let data: Value = serde_json::from_str(raw).unwrap();
+            let mut template = raw.to_owned();
+            if !data["value"].is_null() {
+                template = template.replace(&format!("\"value\": {}", data["value"]), "\"value\": {value}");
+            }
+            if data["error"] != "" {
+                template = template.replace(&data["error"].to_string(), "{message}");
+            }
+            pre["text"] = Value::String(template);
+            let text = self.slot(&[&pre], &[]);
+            write!(self.jsx, "<ValidityOutput s={{p[{body}][i]}} panel={{p[{panel_slot}][0]}} pre={{p[{text}][0]}} height={{{height}}}").unwrap();
+            if children.len() == 2 {
+                let error = self.slot(&[&children[0]], &[]);
+                write!(self.jsx, " error={{p[{error}][0]}}").unwrap();
+            }
+            self.jsx.push_str("/>");
+            return;
+        }
         if let Some(column) = n.get("sortColumn") {
             let slot = self.slot(&nodes, &[]);
             write!(
@@ -1344,7 +1378,8 @@ pub fn compile(particles: &Value) {
     let mut action_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {ActionExample,ActionButton,MotionIcon} from '../ActionExample';\nimport {SkeletonStrip,Reveal} from '../Skeleton';\nimport {AvatarPhoto} from '../AvatarPhoto';\nimport {Region,Spinner,Hint,HintGroup} from '../Selection';\n");
     imports.push_str("import {Hint,HintGroup} from '../Selection';\n");
     let mut field_common = None;
-    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCopy,FieldCounter,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
+    let mut field_imports=String::from("import React from '@rbxts/react';\nimport {Context} from '../shared';\nimport {Region,Spinner,Hint} from '../Selection';\nimport {Responsive} from '../Responsive';\nimport {QuantityScope,QuantityGroup,QuantityLabel,QuantityInput,QuantityButton,QuantitySubmit} from '../Quantity';\nimport {OtpScope,OtpLabel,OtpCell} from '../Otp';\nimport {FieldScope,Editor,FieldLabel,FieldAction,FieldCopy,FieldCounter,ValidityOutput,PopoverScope} from '../Editor';\nimport {StrengthBar} from '../Gauge';\n");
+    field_imports.push_str("import {InlineLink} from '../Joined';\n");
     field_imports.push_str("import {NativeSelect} from '../NativeSelect';\n");
     let mut picker_imports = String::from("import React from '@rbxts/react';\nimport { Context } from '../shared';\nimport {Region} from '../Selection';\n");
     picker_imports.push_str(
@@ -1557,6 +1592,13 @@ pub fn compile(particles: &Value) {
                         text_literal(&form["parts"])
                     )
                     .unwrap();
+                }
+                if let Some(messages) = group.get("messages").filter(|_| group["plan"] == "validity") {
+                    let heights = group["views"].as_array().unwrap().iter().step_by(2).map(|view| {
+                        let slot = sheet.slot(&[view], &[]);
+                        format!("p[{slot}][0].size.Y.Offset")
+                    }).collect::<Vec<_>>().join(",");
+                    write!(props, " validity={{{{messages:{messages},heights:[{heights}]}}}}").unwrap();
                 }
                 if group["plan"] == "email" {
                     let error = sheet.slot(&[&group["views"][2]], &[]);

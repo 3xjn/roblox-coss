@@ -1,3 +1,4 @@
+import { emailMessages } from "./email-validity.mjs";
 import { textLayouts } from "./wrapping.mjs";
 import { suggestions } from "./composer.mjs";
 import { formStates } from "./form-states.mjs";
@@ -278,6 +279,10 @@ export async function captureFields(
           )
             ? await formStates(page, id, group, inputs, buttons)
             : undefined;
+          if (plan === "validity") {
+            group.messages = await emailMessages(page);
+            lengths = [0, 1, 2, 3, 4];
+          }
           if (form) lengths = form.variants;
           if (form || id.startsWith("p-group-"))
             group.maxWidth = (await read(512)).bounds[2];
@@ -306,6 +311,14 @@ export async function captureFields(
             lengths = [0, 1, 2, 3];
           }
           for (const length of lengths) {
+            if (plan === "validity" && length) {
+              // Capture pristine, valid, malformed, required, and corrected
+              // states in order. Base UI exposes transitionStatus after an error.
+              await box.fill(["", "a@b.test", "bad", "", "b@c.test"][length]);
+              await box.press("Enter");
+              await box.blur();
+              await settle(page);
+            }
             if (form) await form.show(length);
             if (plan === "password") {
               const type = length ? "text" : "password";
@@ -436,6 +449,27 @@ export async function captureFields(
               geometry(view, other, [0, 0, large, 800], [0, 0, small, 800]);
               await resize(large);
               await measureGrowth(box, view, () => read(large));
+              if (plan === "validity") {
+                const output = view.children.at(-1);
+                const pre = output.children.at(-1).children[0];
+                if (pre.slot !== "pre")
+                  throw Error("Missing preformatted validity output");
+                const [raw, height] = await main
+                  .locator("pre")
+                  .evaluate((n) => [n.textContent, n.scrollHeight]);
+                const data = JSON.parse(raw);
+                if (
+                  data.state.valid !==
+                    [null, true, false, false, true][length] ||
+                  data.state.valueMissing !== (length === 3) ||
+                  data.state.typeMismatch !== (length === 2)
+                )
+                  throw Error("Unexpected validity state " + raw);
+                if (raw.split("\n").length * pre.style.line !== height)
+                  throw Error("Nonuniform validity lines");
+                pre.text = raw;
+                output.validityHeight = height;
+              }
               await attachIcons(root, view);
               if (group.strength) view.children.splice(1);
               let editor = 0,
@@ -474,6 +508,7 @@ export async function captureFields(
                   }
                   n.text = "";
                   if (
+                    plan === "validity" ||
                     form ||
                     ["search", "email", "counter", "clear"].includes(plan)
                   )

@@ -77,7 +77,9 @@ const actions =
   skeletons || avatars || process.argv[3] === "actions"
     ? JSON.parse(readFileSync("dist/actions.json"))[mode]
     : undefined;
-const cards = ["cards", "card-frames", "card-panels"].includes(process.argv[3]);
+const cards = ["cards", "card-frames", "card-panels", "card-logins"].includes(
+  process.argv[3],
+);
 const wrappers = process.argv[3] === "field-controls";
 const fields =
   cards ||
@@ -168,6 +170,7 @@ const names = Object.keys(
                   avatars: /^p-avatar-([1-9]|1[0-2])$/,
                   "avatar-groups": /^p-avatar-(1[3-9]|2[01])$/,
                   cards: /^p-card-(1|4|5)$/,
+                  "card-logins": /^p-card-[23]$/,
                   "card-frames": /^p-card-[678]$/,
                   "card-panels": /^p-card-(9|10|11)$/,
                   "field-controls": /^p-field-(7|8|9|1[1-7])$/,

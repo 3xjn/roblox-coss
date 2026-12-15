@@ -205,7 +205,10 @@ for name in items do
 		)
 	elseif cards then
 		assert(canvas[name]:FindFirstChild("card", true), name)
-		assert(canvas[name]:FindFirstChild(if name == "p-card-11" then "empty-title" else "Trigger", true), name)
+		local marker = if name == "p-card-11" then "empty-title"
+			elseif name == "p-card-2" or name == "p-card-3" then "Mask"
+			else "Trigger"
+		assert(canvas[name]:FindFirstChild(marker, true), name)
 	elseif fields then
 		assert(canvas[name]:FindFirstChildWhichIsA("TextBox", true), name)
 	else

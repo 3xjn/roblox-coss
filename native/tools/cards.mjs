@@ -37,8 +37,8 @@ export async function captureCards(
   inspect,
   attachIcons,
 ) {
-  const ids = Object.keys(inventory.examples).filter(
-    (id) => id.startsWith("p-card-") && !["p-card-2", "p-card-3"].includes(id),
+  const ids = Object.keys(inventory.examples).filter((id) =>
+    id.startsWith("p-card-"),
   );
   const forms = ids.filter((id) =>
     inventory.examples[id].components.includes("select"),
@@ -95,24 +95,46 @@ export async function captureCards(
             await document.fonts.ready;
           }, id);
           await settle(page);
-          const input = root.locator("input[type=text][data-slot=input]");
-          const count = await input.count();
+          const input = root.locator("input[data-slot=input]");
+          const types = await input.evaluateAll((ns) => ns.map((n) => n.type));
+          const count = types.length;
+          const login = types.join(",") === "email,password";
           const action = root.locator("button:not([data-slot=select-trigger])");
           if (
-            count !== Number(forms.includes(id)) ||
+            (!login && count !== Number(forms.includes(id))) ||
             (await action.count()) !== 1
           )
             throw Error("Unexpected card controls");
-          const labels = await root
-            .locator("label")
-            .evaluateAll((ns) => ns.map((n) => n.control?.dataset.slot));
+          const labels = await root.locator("label").evaluateAll((ns) =>
+            ns.map((n) => {
+              const control = n.control;
+              if (control?.dataset.slot === "select-trigger")
+                return "select-trigger";
+              return [
+                ...n
+                  .closest("[data-slot=card]")
+                  .querySelectorAll("input[data-slot=input]"),
+              ].indexOf(control);
+            }),
+          );
           const group = (groups[id] = {
             layouts: [],
+            login,
             select: selects[mode][id],
           });
           if (group.select) fitSelect(group.select, large[mode][id]);
           const ranges = await root.evaluate(intervals);
           await read(320);
+          const link = root.locator("a");
+          let anchor;
+          if (await link.count()) {
+            await link.hover();
+            await settle(page);
+            anchor = await link.evaluate((n) => ({
+              href: n.getAttribute("href"),
+              underline: getComputedStyle(n).textDecorationLine === "underline",
+            }));
+          }
           await action.hover();
           await settle(page);
           const hover = await action.evaluate(inspect);
@@ -124,9 +146,27 @@ export async function captureCards(
           await action.blur();
           await settle(page);
           group.layouts = ranges.map(() => []);
-          for (let state = 0; state <= count; state++) {
-            if (state) {
-              await input.focus();
+          const states = count + 1;
+          for (let state = 0; state < states * (login ? 2 : 1); state++) {
+            if (state === states) {
+              const email = input.first();
+              await email.fill("bad");
+              await action.click();
+              await settle(page);
+              if (
+                !(await email.evaluate(
+                  (n) =>
+                    document.activeElement === n &&
+                    n.getAttribute("aria-invalid") === "true",
+                ))
+              )
+                throw Error("Expected invalid submission to focus the email");
+              await email.blur();
+              await page.mouse.move(0, 750);
+              await settle(page);
+            }
+            if (state % states) {
+              await input.nth((state % states) - 1).focus();
               await settle(page);
             }
             for (const [j, [a, b]] of ranges.entries()) {
@@ -136,11 +176,15 @@ export async function captureCards(
               const other = await read(a);
               geometry(view, other, [0, 0, b, 800], [0, 0, a, 800]);
               view.style.minContainer = a;
-              let index = 0;
+              let index = 0,
+                editor = 0;
               for (const n of flat(view)) {
+                if (n.style.sides.some((v) => v !== n.style.sides[0]))
+                  n.partial = true;
                 if (n.tag === "label") {
                   const control = labels[index++];
-                  if (control === "input") n.editorIndex = 0;
+                  if (typeof control === "number" && control >= 0)
+                    n.editorIndex = control;
                   else if (control === "select-trigger") group.select.label = n;
                   else throw Error("Unbound form label");
                 }
@@ -154,12 +198,20 @@ export async function captureCards(
                   ).y;
                 }
                 if (n.tag === "button" && n.slot !== "select-trigger") {
-                  n.fieldAction = "button";
+                  n.fieldAction = login ? "submit" : "button";
                   n.hover = hover;
                   n.press = press;
                 }
+                if (n.tag === "a") n.inlineLink = anchor;
                 if (n.style.editor) {
-                  n.editorIndex = 0;
+                  n.editorIndex = editor;
+                  if (login) n.style.editor.value = "";
+                  if (types[editor++] === "password") {
+                    n.style.editor.masked = true;
+                    n.unsupported.push(
+                      "visual password mask only / native selection, cursor and clipboard differ",
+                    );
+                  }
                   n.text = "";
                 }
               }

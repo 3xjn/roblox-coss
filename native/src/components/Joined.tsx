@@ -47,6 +47,40 @@ type Props = {
 export const LinkHandler = React.createContext<(href: string) => void>((href) =>
   warn("No navigation handler for " + href),
 );
+export function InlineLink({
+  s,
+  href,
+  underline,
+}: {
+  s: Rule;
+  href: string;
+  underline: boolean;
+}) {
+  const follow = React.useContext(LinkHandler);
+  const [over, hover] = React.useBinding(false);
+  const [escaped] = s.text.gsub("&", "&amp;")[0].gsub("<", "&lt;");
+  return (
+    <textbutton
+      {...colors(s)}
+      {...label(s)}
+      AutoButtonColor={false}
+      Position={s.pos}
+      Size={s.size}
+      RichText={underline}
+      Text={
+        underline
+          ? over.map((on) => (on ? "<u>" + escaped + "</u>" : escaped))
+          : s.text
+      }
+      Event={{
+        Activated: () => follow(href),
+        MouseEnter: () => hover(true),
+        MouseLeave: () => hover(false),
+      }}
+    />
+  );
+}
+
 type TrailLayout = NonNullable<Rule["trail"]>[number];
 const Line = React.createContext<React.Binding<TrailLayout>>(undefined!);
 function Trail({

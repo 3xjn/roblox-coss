@@ -57,7 +57,7 @@ local function benchmark(a, b)
 	end
 end
 local checks, choices = 0, 0
-assert(#examples == 9)
+assert(#examples == 11)
 for _, mode in { "darkwide", "lightcompact", "lightwide", "darkcompact" } do
 	for _, pair in examples do
 		local id = pair[1]
@@ -83,6 +83,49 @@ for _, mode in { "darkwide", "lightcompact", "lightwide", "darkcompact" } do
 		if id == "p-card-11" then
 			text(host, "No projects yet")
 			click(get(host, "Button"))
+		elseif id == "p-card-2" or id == "p-card-3" then
+			assert(not host:FindFirstChild("Trigger", true) and not host:FindFirstChild("OpenSelect", true), id)
+			local labels, inputs = {}, {}
+			for _, child in host:GetDescendants() do
+				if child.Name == "Focus" then
+					table.insert(labels, child)
+				elseif child:IsA("TextBox") then
+					table.insert(inputs, child)
+				end
+			end
+			local function above(a, b)
+				return a.AbsolutePosition.Y < b.AbsolutePosition.Y
+			end
+			table.sort(labels, above)
+			table.sort(inputs, above)
+			assert(#labels == 2 and #inputs == 2, id .. " login controls")
+			local drafts = { "demo@example.test", "sample-only" }
+			for j, label in labels do
+				click(label)
+				assert(inputs[j]:IsFocused(), id .. " label " .. j)
+				inputs[j].Text = drafts[j]
+			end
+			inputs[2]:ReleaseFocus()
+			render(if compact then 400 else 235)
+			assert(inputs[1].TextTransparency < 1 and inputs[2].TextTransparency == 1, id .. " password visibility")
+			local mask = get(inputs[2].Parent, "Mask")
+			assert(mask.Text == string.rep(utf8.char(0x2022), #drafts[2]) and mask.TextTransparency < 1, id .. " mask")
+			for j, input in inputs do
+				assert(input:IsDescendantOf(host) and input.Text == drafts[j], id .. " draft lost on resize " .. j)
+			end
+			click(text(host, "Login"))
+			assert(inputs[1].Text == drafts[1] and inputs[2].Text == drafts[2], id .. " submit reset text")
+			inputs[1].Text = "bad"
+			click(text(host, "Login"))
+			assert(inputs[1]:IsFocused() and inputs[1].SelectionStart == 1, id .. " validation focus")
+			inputs[2]:CaptureFocus()
+			task.wait(0.1)
+			inputs[2]:ReleaseFocus(true)
+			task.wait(0.15)
+			assert(inputs[1]:IsFocused(), id .. " Enter redirects focus")
+			inputs[1].Text = drafts[1]
+			click(text(host, "Login"))
+			assert(not inputs[1]:IsFocused(), id .. " corrected submission")
 		else
 			local card = get(host, "card")
 			local editor = get(host, "Editor")

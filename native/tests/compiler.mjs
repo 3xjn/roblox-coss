@@ -2304,7 +2304,7 @@ test("project cards measure responsive form layouts and all framework choices", 
   const flat = (n) => [n, ...n.children.flatMap(flat)];
   for (const mode of ["darkwide", "lightwide", "darkcompact", "lightcompact"]) {
     const groups = samples[mode];
-    assert.equal(Object.keys(groups).length, 9);
+    assert.equal(Object.keys(groups).length, 11);
     const [frame] = groups["p-card-6"].layouts.findLast(
       ([view]) => view.style.minContainer <= 256,
     );
@@ -2317,7 +2317,8 @@ test("project cards measure responsive form layouts and all framework choices", 
       mode.startsWith("dark") ? [31, 31, 31, 255] : [248, 248, 248, 255],
     );
     for (const [id, { layouts, select }] of Object.entries(groups)) {
-      assert.equal(Boolean(select), id !== "p-card-11");
+      const login = id === "p-card-2" || id === "p-card-3";
+      assert.equal(Boolean(select), !login && id !== "p-card-11");
       assert.equal(layouts[0][0].style.minContainer, 180);
       if (select) {
         assert.deepEqual(select.initial, [0]);
@@ -2332,7 +2333,7 @@ test("project cards measure responsive form layouts and all framework choices", 
         assert.equal(layouts.at(-1)[0].style.minContainer, 320);
       }
       let previous = 0;
-      for (const [view, focus] of layouts) {
+      for (const [view, focus, password, ...invalid] of layouts) {
         assert.ok(view.style.minContainer > previous);
         previous = view.style.minContainer;
         const nodes = flat(view);
@@ -2340,8 +2341,49 @@ test("project cards measure responsive form layouts and all framework choices", 
         assert.ok(action.press && action.hover);
         assert.equal(
           nodes.filter((n) => n.style.editor).length,
-          Number(!!select),
+          login ? 2 : Number(!!select),
         );
+        if (login) {
+          assert.equal(action.fieldAction, "submit");
+          assert.equal(invalid.length, 3);
+          for (const [index, state] of [view, focus, password].entries()) {
+            const error = flat(invalid[index]);
+            assert.notDeepEqual(
+              error.find((n) => n.slot === "input-control").style.edge,
+              flat(state).find((n) => n.slot === "input-control").style.edge,
+            );
+            assert.ok(
+              error
+                .filter((n) => n.style.editor)
+                .every((n) => n.style.editor.value === ""),
+            );
+            const tree = flat(state);
+            assert.deepEqual(
+              tree.filter((n) => n.tag === "label").map((n) => n.editorIndex),
+              [0, 1],
+            );
+            assert.deepEqual(
+              tree
+                .filter((n) => n.style.editor)
+                .map((n) => [n.editorIndex, !!n.style.editor.masked]),
+              [
+                [0, false],
+                [1, true],
+              ],
+            );
+            assert.deepEqual(
+              tree
+                .filter((n) => n.slot === "input-control")
+                .map((n) => !!n.style.ring),
+              [index === 1, index === 2],
+            );
+            if (id === "p-card-2")
+              assert.deepEqual(tree.find((n) => n.tag === "a").inlineLink, {
+                href: "#",
+                underline: true,
+              });
+          }
+        }
         if (select) {
           assert.equal(nodes.filter((n) => n.cardSelect).length, 1);
           assert.equal(
@@ -2459,11 +2501,27 @@ test("native field views follow the upstream editor plans and capture focus ring
   const inventory = JSON.parse(readFileSync("dist/registry.json")).examples;
   const fields = JSON.parse(readFileSync("dist/fields.json"));
   const names = Object.keys(inventory).filter((n) => inventory[n].editorPlan);
-  assert.equal(names.length, 77);
+  assert.equal(names.length, 78);
   assert.ok(!names.includes("p-input-5") && names.includes("p-input-18"));
   assert.equal(Object.keys(fields).length, 4);
   for (const mode of Object.values(fields)) {
     assert.deepEqual(Object.keys(mode), names);
+    const validity = mode["p-field-5"];
+    assert.equal(validity.plan, "validity");
+    for (const [i, view] of validity.views.entries()) {
+      const state = Math.floor(i / 2);
+      const output = view.children.at(-1);
+      const pre = output.children.at(-1).children[0];
+      const data = JSON.parse(pre.text);
+      assert.equal(output.validityHeight, [512, 512, 544, 544, 528][state]);
+      assert.equal(
+        data.value,
+        [null, "a@b.test", "bad", "", "b@c.test"][state],
+      );
+      assert.equal(data.state.valid, [null, true, false, false, true][state]);
+      assert.equal(data.transitionStatus, state === 4 ? "ending" : undefined);
+      assert.equal(data.error !== "", state === 2 || state === 3);
+    }
     assert.ok(mode["p-input-group-26"].strength);
     const flat = (n) => [n, ...n.children.flatMap(flat)];
     for (const [id, group] of Object.entries(mode)) {
@@ -2606,23 +2664,25 @@ test("native field views follow the upstream editor plans and capture focus ring
       );
       assert.equal(
         views.length,
-        plan === "emailForm" || plan === "messageForm"
-          ? 6
-          : plan === "profileForm"
-            ? 21
-            : plan === "counter"
-              ? limit === 280
-                ? 6
-                : 4
-              : plan === "composer"
-                ? 6
-                : plan === "format"
-                  ? 8
-                  : ["clear", "email", "search", "copy", "password"].includes(
-                        plan,
-                      )
-                    ? 4
-                    : count + 1,
+        plan === "validity"
+          ? 10
+          : plan === "emailForm" || plan === "messageForm"
+            ? 6
+            : plan === "profileForm"
+              ? 21
+              : plan === "counter"
+                ? limit === 280
+                  ? 6
+                  : 4
+                : plan === "composer"
+                  ? 6
+                  : plan === "format"
+                    ? 8
+                    : ["clear", "email", "search", "copy", "password"].includes(
+                          plan,
+                        )
+                      ? 4
+                      : count + 1,
       );
       for (const view of views) {
         const nodes = flatten(view);

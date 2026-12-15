@@ -30,7 +30,7 @@ local popovers = {
 	["p-input-group-7"] = "Min. 8 characters",
 	["p-input-group-12"] = "We'll use this to send you notifications",
 }
-assert(#examples == 75)
+assert(#examples == 78)
 for _, mode in { "darkwide", "lightwide", "darkcompact", "lightcompact" } do
 	local width = if mode:find("wide") then 1024 else 390
 	local hosts = {}

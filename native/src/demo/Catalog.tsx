@@ -512,6 +512,7 @@ export function Catalog({
     change(value);
   }
   function follow(href: string) {
+    if (href === "#") return openSection(section);
     if (href === "/") return route("Controls");
     const destination =
       href === "/docs"

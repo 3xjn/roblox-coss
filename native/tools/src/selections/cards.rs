@@ -18,7 +18,13 @@ impl Sheet {
             }
             // Keep a single React tree across layout and focus changes so that
             // editing, selection and the popup don't reset on resize.
-            write!(self.jsx,"return <Responsive order={{order}} rules={{p[{rules}]}} render={{layout=><FieldScope plan='plain' height={{p[{rules}][layout].size.Y.Offset}} render={{focus=>{{const i=layout*{count}+focus;return ").unwrap();
+            let (plan, variant) = if g["login"] == true {
+                assert_eq!(count, 6);
+                ("login", "+variant*3")
+            } else {
+                ("plain", "")
+            };
+            write!(self.jsx,"return <Responsive order={{order}} rules={{p[{rules}]}} render={{layout=><FieldScope plan='{plan}' height={{p[{rules}][layout].size.Y.Offset}} render={{(focus,variant)=>{{const i=layout*{count}+focus{variant};return ").unwrap();
             let mut nodes = vec![];
             for layout in layouts {
                 let states = layout.as_array().unwrap();

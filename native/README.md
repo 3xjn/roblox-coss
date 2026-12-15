@@ -184,15 +184,18 @@ The provider selects compact styles below 640 px. The gallery uses a separate
 820 px breakpoint for its two columns.
 
 The Cards section under Examples compiles the eight Create project variants
-and the empty project example. The Display page uses the first compiled card.
-The two login examples remain unported. The compiler measures container widths
+plus two login forms and the empty project example. The login demos prevent
+submission. Submitting a malformed address focuses the email and shows the
+captured invalid style. Use dummy values only, since the native password mask is visual
+and the local TextBox still holds the underlying text.
+The Display page uses the first compiled card. The compiler measures container widths
 from 180 to 1536 px, resolves field labels through the browser's control
 association and fits the framework menu to the trigger. The upstream form
 prevents submission, so Deploy leaves the entered text in place.
 Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/cards.luau`
 to check label activation, selection and resize in four modes. Use
-`node tools/tab-grid.mjs lightcompact cards` and repeat with `card-frames`
-and `card-panels` for screenshot comparisons. Text rasterization, shadow
+`node tools/tab-grid.mjs lightcompact cards` and repeat with `card-frames`,
+`card-logins` and `card-panels` for screenshot comparisons. Text rasterization, shadow
 layers, focus, clipping and menu collision handling still need visual review.
 
 The Tooltips section under Examples includes all four pinned tooltip demos.
@@ -255,6 +258,11 @@ addons and counter widths. Roblox TextBox owns editing. Counters follow
 JavaScript UTF-16 length and use bindings between digit-width changes.
 Run `stud exec -p dist/native.rbxlx --play
 --timeout 120s tests/fields.luau` to check the four theme and viewport modes.
+
+`p-field-5` displays the captured FieldValidity JSON in a scrollable panel.
+Enter submits the address. Editing after an error updates the validation state.
+Run `stud exec -p dist/native.rbxlx --play --timeout 120s tests/field-validity.luau`
+to check focus, scrolling, submission and recovery.
 Run `node tools/tab-grid.mjs darkwide fields` for a Studio/browser pixel report.
 Use `inputs`, `textareas` or `input-groups` in place of `fields` for the other grids.
 The field compiler measures which elements resize or move when a textarea

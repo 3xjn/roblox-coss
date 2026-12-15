@@ -33,6 +33,12 @@ export const visualGrids = (mode) => ({
   binary: [320, 134, 4, "binary-grid"],
   accordion: [390, 330, 2, "accordion-grid"],
   cards: [mode.endsWith("compact") ? 280 : 344, 450, 3, "card-grid"],
+  "card-logins": [
+    mode.endsWith("compact") ? 280 : 344,
+    450,
+    2,
+    "card-login-grid",
+  ],
   "card-frames": [
     mode.endsWith("compact") ? 280 : 344,
     450,
@@ -45,7 +51,7 @@ export const visualGrids = (mode) => ({
     3,
     "card-panel-grid",
   ],
-  fields: [280, 300, 4, "field-grid"],
+  fields: [280, 400, 4, "field-grid"],
   otp: [360, 154, 3, "otp-grid"],
   routes: [536, 130, 2, "route-grid"],
   "picker-groups": [

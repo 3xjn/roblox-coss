@@ -1,7 +1,16 @@
 import { ComposerMenu, MenuHandle, Suggestions } from "./ComposerMenu";
 import { CopyLink, selectValue } from "./Clipboard";
 import React from "@rbxts/react";
-import { FormResult, HintGroup, Region, Rule, label } from "./Selection";
+import { emailError, emailValue, jsonString } from "./EmailValidity";
+import {
+  FormResult,
+  HintGroup,
+  Region,
+  Rule,
+  label,
+  colors,
+  Decor,
+} from "./Selection";
 import { AnchoredSurface } from "./AnchoredSurface";
 import { DisplayButton } from "./Responsive";
 
@@ -15,6 +24,8 @@ type Plan =
   | "search"
   | "composer"
   | "copy"
+  | "login"
+  | "validity"
   | "email"
   | "emailForm"
   | "messageForm"
@@ -26,6 +37,7 @@ interface ControlledField {
   blur: (box: TextBox) => void;
 }
 const Owner = React.createContext<{
+  result?: { value: string; message: string };
   controlled?: ControlledField;
   password: boolean;
   composer: boolean;
@@ -40,6 +52,7 @@ const Owner = React.createContext<{
   grow: (extra: number) => void;
   counter: React.Binding<string>;
   toggle: (mask: number) => void;
+  retainFocus?: boolean;
   submit: (text: string) => void;
 }>(undefined!);
 
@@ -131,10 +144,12 @@ export function FieldScope({
   controlled,
   dismiss,
   menus,
+  validity,
   form,
 }: {
   dismiss?: () => void;
   menus?: Suggestions[];
+  validity?: { messages: Record<string, string>; heights: number[] };
   form?: { delay: number; parts: string[]; heights: number[] };
   controlled?: ControlledField;
   width?: UDim;
@@ -250,13 +265,52 @@ export function FieldScope({
         );
     });
   }
+  const [result, publish] = React.useState<{
+    value: string;
+    message: string;
+  }>();
+  const edited = React.useRef(false);
+  function validate(text: string, commit: boolean) {
+    if (!validity) return;
+    const value = emailValue(text);
+    const message =
+      (!edited.current && value === "") || (!commit && value !== "")
+        ? ""
+        : emailError(value, validity.messages);
+    // The captured state following an error includes transitionStatus.
+    setVariant(message !== "" ? (value === "" ? 3 : 2) : variant >= 2 ? 4 : 1);
+    publish({ value, message });
+  }
   function submit(text: string) {
+    if (plan === "login") {
+      const email = boxes.get(0);
+      if (!email) return;
+      const invalid = !validEmail(emailValue(email.Text));
+      edited.current = true;
+      setVariant(invalid ? 1 : 0);
+      if (invalid)
+        task.defer(() => {
+          if (email.Parent) selectValue(email);
+        });
+      return;
+    }
+    if (validity) validate(text, true);
     if (form) submitForm();
     if (plan === "composer") send();
     if (plan === "email") setVariant(validEmail(text) ? 0 : 1);
   }
   const [bits, setBits] = React.useState(0);
   function change(box: TextBox) {
+    if (plan === "login") {
+      if (edited.current && box === boxes.get(0))
+        setVariant(validEmail(emailValue(box.Text)) ? 0 : 1);
+      return;
+    }
+    if (validity) {
+      if (box.Text !== "") edited.current = true;
+      if (result && result.message !== "") validate(box.Text, false);
+      return;
+    }
     if (form && !timer.current && variant !== 0) {
       if (plan === "profileForm") {
         const nameError = variant % 2;
@@ -362,13 +416,15 @@ export function FieldScope({
           new UDim(
             0,
             extra +
-              (form
-                ? form.heights[variant]
-                : variant === 2 && expandedHeight !== undefined
-                  ? expandedHeight
-                  : variant === 1
-                    ? (invalidHeight ?? height)
-                    : height),
+              (validity
+                ? validity.heights[variant]
+                : form
+                  ? form.heights[variant]
+                  : variant === 2 && expandedHeight !== undefined
+                    ? expandedHeight
+                    : variant === 1
+                      ? (invalidHeight ?? height)
+                      : height),
           ),
         )
       }
@@ -379,6 +435,7 @@ export function FieldScope({
       <Owner.Provider
         value={{
           controlled,
+          result,
           password: plan === "password",
           composer: plan === "composer",
           send,
@@ -392,6 +449,7 @@ export function FieldScope({
           grow,
           counter,
           toggle,
+          retainFocus: validity !== undefined,
           submit,
         }}
       >
@@ -406,6 +464,88 @@ export function FieldScope({
         bits,
         tests?.filter((_, index) => bit32.btest(bits, 2 ** index)).size() ?? 0,
       )}
+    </frame>
+  );
+}
+
+export function ValidityOutput({
+  s,
+  panel,
+  pre,
+  height,
+  error: errorRule,
+}: {
+  s: Rule;
+  panel: Rule;
+  pre: Rule;
+  height: number;
+  error?: Rule;
+}) {
+  const { result, grow } = React.useContext(Owner);
+  const [extra, resize] = React.useBinding(0);
+  React.useLayoutEffect(() => {
+    if (!errorRule) {
+      grow(0);
+      resize(0);
+    }
+  }, [errorRule]);
+  const [text] = pre.text.gsub("{(%a+)}", (key) =>
+    jsonString(
+      key === "value" ? (result?.value ?? "") : (result?.message ?? ""),
+    ),
+  );
+  return (
+    <frame BackgroundTransparency={1} Position={s.pos} Size={s.size}>
+      {errorRule && (
+        <textlabel
+          {...label(errorRule)}
+          BackgroundTransparency={1}
+          Text={result?.message ?? ""}
+          TextXAlignment={Enum.TextXAlignment.Left}
+          TextWrapped
+          AutomaticSize={Enum.AutomaticSize.Y}
+          Size={errorRule.size}
+          Position={errorRule.pos}
+          LineHeight={errorRule.size.Y.Offset / errorRule.px}
+          Change={{
+            AbsoluteSize: (n) => {
+              const delta = math.max(
+                0,
+                n.AbsoluteSize.Y - errorRule.size.Y.Offset,
+              );
+              grow(delta);
+              resize(delta);
+            },
+          }}
+        />
+      )}
+      <frame
+        {...colors(panel)}
+        Position={extra.map((y) => panel.pos.add(UDim2.fromOffset(0, y)))}
+        Size={panel.size}
+      >
+        <Decor s={panel} />
+        <scrollingframe
+          key="pre"
+          BackgroundTransparency={1}
+          BorderSizePixel={0}
+          Size={pre.size}
+          Position={pre.pos}
+          CanvasSize={UDim2.fromOffset(0, height)}
+          AutomaticCanvasSize={Enum.AutomaticSize.X}
+          ScrollBarThickness={0}
+        >
+          <textlabel
+            {...label(pre)}
+            Text={text}
+            BackgroundTransparency={1}
+            TextXAlignment={Enum.TextXAlignment.Left}
+            LineHeight={height / (text.split("\n").size() * pre.px)}
+            Size={UDim2.fromOffset(0, height)}
+            AutomaticSize={Enum.AutomaticSize.X}
+          />
+        </scrollingframe>
+      </frame>
     </frame>
   );
 }
@@ -561,8 +701,16 @@ export function FieldLabel({
 // compiled view. The hint has independent alpha, which PlaceholderColor3 lacks.
 export function Editor({ s, name, index }: Props) {
   const e = s.editor!;
-  const { boxes, focus, change, grow, submit, controlled, password } =
-    React.useContext(Owner);
+  const {
+    boxes,
+    focus,
+    change,
+    grow,
+    submit,
+    retainFocus,
+    controlled,
+    password,
+  } = React.useContext(Owner);
   const box = React.useCallback(
     (node: TextBox | undefined) => {
       if (node) boxes.set(index, node);
@@ -613,7 +761,17 @@ export function Editor({ s, name, index }: Props) {
         FocusLost: (node, enter) => {
           controlled?.blur(node);
           focus(index, false);
-          if (enter && !e.multi) submit(node.Text);
+          if (enter && !e.multi) {
+            submit(node.Text);
+            if (retainFocus)
+              task.defer(() => {
+                if (
+                  node.Parent &&
+                  !game.GetService("UserInputService").GetFocusedTextBox()
+                )
+                  node.CaptureFocus();
+              });
+          }
         },
       }}
       Change={{
